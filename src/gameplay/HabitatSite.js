@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HabitatLayout, ROOM_WALLS, ROOF, WINDOW } from './HabitatLayout.js';
+import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HabitatLayout, LOCKER, ROOM_WALLS, ROOF, WINDOW } from './HabitatLayout.js';
+import { inspectLocker, transferLocker } from './HabitatLocker.js';
 
 const MATERIAL = {
   deck:new THREE.MeshStandardMaterial({color:'#3b4b58', roughness:.75}),
@@ -46,6 +47,14 @@ function partMesh(kind, material, room) {
       add(g,m.base,x,mid,WINDOW.rear,.08,paneHeight,.22);
       add(g,m.field,x,mid,WINDOW.rear+.126,.045,paneHeight*.62,.022);
     }
+  } else if (kind==='locker') {
+    const {x,z,w,d,height}=LOCKER;
+    const front=x-w/2;
+    add(g,m.base,x,height/2,z,w,height,d);
+    add(g,m.shell,front-.009,height/2,z,.038,height-.11,d-.09);
+    for (const y of [.13,height-.13]) add(g,m.trim,front-.037,y,z,.025,.09,d-.14);
+    add(g,m.field,front-.04,1.25,z-.24,.029,.12,.048);
+    add(g,m.base,front-.066,1.01,z-.22,.1,.29,.075);
   } else if (kind==='connector') {
     add(g,m.deck,0,-.078,0,CORRIDOR_WIDTH,.15,CORRIDOR_LENGTH);
     add(g,m.base,0,2.34,0,CORRIDOR_WIDTH,.14,CORRIDOR_LENGTH);
@@ -93,7 +102,7 @@ export class HabitatSite {
     for (const part of this.parts) dispose(part.group,this.scene);
     this.parts=[];
     for (const r of this.layout.rooms) {
-      for (const kind of ['foundation','shell','seal','window']) {
+      for (const kind of ['foundation','shell','seal','window','locker']) {
         if (kind!=='foundation' && !r[kind]) continue;
         const group=partMesh(kind,null,r);
         place(group,r);
@@ -162,7 +171,17 @@ export class HabitatSite {
     while (object && !object.userData.habitat) object=object.parent;
     return object ? {...object.userData.habitat,distance:hit.distance} : null;
   }
+  lockerStatus(room,player) {
+    if (!room?.locker || !this.layout.rooms.includes(room) || !player ||
+      !this.layout.insideFootprint(room,player.x,player.z,-.13) || player.y<=room.y || player.y>=room.y+ROOF) return null;
+    return inspectLocker(room.locker);
+  }
+  lockerTransfer(room,player,direction,id,qty) {
+    if (!this.lockerStatus(room,player)) return {ok:false,reason:'Step inside the room to use its locker.'};
+    return transferLocker(room,this.inventory,direction,id,qty);
+  }
   remove({room,kind},player) {
+    if (kind==='locker' && !this.lockerStatus(room,player)) return {ok:false,reason:'Step inside the room to dismantle its locker.'};
     const result=this.layout.remove(room,kind,player,this.inventory);
     if (result.ok) this.sync();
     return result;

@@ -1,13 +1,17 @@
+import { restoreLocker } from './HabitatLocker.js';
+
 export const HABITAT = Object.freeze({
   foundation: {label:'Habitat Foundation', cost:{iron:3,titanium:1}},
   shell: {label:'Habitat Room', cost:{iron:4,titanium:2}},
   seal: {label:'Pressure Door', cost:{silicon:2,cobalt:1}},
   connector: {label:'Pressure Connector', cost:{iron:2,titanium:1,silicon:1}},
   window: {label:'Sealed Window', cost:{silicon:3,titanium:1}},
+  locker: {label:'Habitat Locker', cost:{iron:2,titanium:1}},
 });
 export const EDGE = 2.4;
 export const ROOF = 2.85;
 export const WINDOW = Object.freeze({width:2.2,bottom:.97,top:2.13,rear:-2.32});
+export const LOCKER = Object.freeze({x:2.07,z:.76,w:.5,d:.84,height:1.82});
 export const CORRIDOR_LENGTH = 1.24;
 export const CORRIDOR_WIDTH = 1.92;
 const ROOM_SPACING = 6;
@@ -94,7 +98,7 @@ export class HabitatLayout {
     }
     const room = this.rooms.filter(r => Math.hypot(r.x-x,r.z-z) <= 3.2).sort((a,b) => Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
     if (!room) return {ok:false,reason:kind==='shell' ? 'Aim at a Habitat Foundation.' : 'Aim at a Habitat Room.'};
-    if ((kind === 'seal' || kind === 'window') && !room.shell) return {ok:false,reason:'Fit a Habitat Room first.',anchor:room};
+    if ((kind === 'seal' || kind === 'window' || kind === 'locker') && !room.shell) return {ok:false,reason:'Fit a Habitat Room first.',anchor:room};
     if (room[kind]) return {ok:false,reason:'This socket is occupied.',anchor:room};
     if (player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before fitting this part.',anchor:room};
     if (this.world.submerged(room.x,room.z)) return {ok:false,reason:'Choose a dry foundation.',anchor:room};
@@ -111,7 +115,7 @@ export class HabitatLayout {
       room={...room,id:this.nextId++,shell:false,seal:false};
       this.rooms.push(room);
     } else if (kind==='connector') this.connectors.push(room);
-    else room[kind]=true;
+    else room[kind]=kind==='locker' ? {} : true;
     return {ok:true,room};
   }
 
@@ -120,12 +124,13 @@ export class HabitatLayout {
     if (!Object.hasOwn(HABITAT,kind) || (isConnector ? !this.connectors.includes(room)
       : !this.rooms.includes(room) || (kind!=='foundation' && !room[kind]))) return {ok:false,reason:'Part no longer exists.'};
     if (kind==='seal' && this.connected(room.id)) return {ok:false,reason:'Dismantle the attached connector first.'};
-    if ((kind==='foundation' && room.shell) || (kind==='shell' && (room.seal || room.window))) return {ok:false,reason:'Dismantle attached parts first.'};
-    if (player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before dismantling.'};
+    if ((kind==='foundation' && room.shell) || (kind==='shell' && (room.seal || room.window || room.locker))) return {ok:false,reason:'Dismantle attached parts first.'};
+    if (kind==='locker' && Object.keys(room.locker).length) return {ok:false,reason:'Empty the locker before dismantling.'};
+    if (kind!=='locker' && player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before dismantling.'};
     if (!inventory.exchange({credit:HABITAT[kind].cost}).ok) return {ok:false,reason:'Make room for the refunded habitat materials.'};
     if (kind==='foundation') this.rooms = this.rooms.filter(r => r !== room);
     else if (isConnector) this.connectors=this.connectors.filter(c=>c!==room);
-    else if (kind==='window') delete room.window;
+    else if (kind==='window' || kind==='locker') delete room[kind];
     else room[kind]=false;
     return {ok:true};
   }
@@ -151,7 +156,8 @@ export class HabitatLayout {
   }
 
   atWall(x,z) {
-    return this.rooms.some(r => r.shell && this.insideFootprint(r,x,z,.3) && ROOM_WALLS.some(w => wallDepth(roomLocal(r,x,z),w)>0)) ||
+    return this.rooms.some(r => r.shell && this.insideFootprint(r,x,z,.3) && (ROOM_WALLS.some(w => wallDepth(roomLocal(r,x,z),w)>0) ||
+        (r.locker && wallDepth(roomLocal(r,x,z),LOCKER)>0))) ||
       this.connectors.some(c=>this.insideFootprint(c,x,z,.3) && CORRIDOR_WALLS.some(w=>wallDepth(roomLocal(c,x,z),w)>0));
   }
 
@@ -168,7 +174,8 @@ export class HabitatLayout {
       let last=roomLocal(r,fx,fz);
       for (let i=1;i<=steps;i++) {
         const next=roomLocal(r,fx+(x-fx)*i/steps,fz+(z-fz)*i/steps);
-        if (walls.some(w => wallDepth(next,w)>0 && wallDepth(next,w)>wallDepth(last,w)+1e-7)) return true;
+        const entered = w => wallDepth(next,w)>0 && wallDepth(next,w)>wallDepth(last,w)+1e-7;
+        if (walls.some(entered) || (r.locker && entered(LOCKER))) return true;
         last=next;
       }
     }
@@ -176,7 +183,7 @@ export class HabitatLayout {
   }
 
   serialize() {
-    return this.rooms.length ? {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room})),
+    return this.rooms.length ? {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room,...(room.locker ? {locker:{...room.locker}} : {})})),
       ...(this.connectors.length ? {connectors:this.connectors.map(({a,b})=>({a,b}))} : {})} : undefined;
   }
 
@@ -191,8 +198,9 @@ export class HabitatLayout {
       const samples = [0,-EDGE,EDGE].flatMap(dx => [0,-EDGE,EDGE].map(dz => this.world.height(r.x+dx,r.z+dz)));
       if (Math.abs(Math.max(...samples)+.09-r.y)>1e-5) continue;
       const shell=r.shell===true;
+      const locker=shell ? restoreLocker(r.locker) : undefined;
       this.rooms.push({id:r.id,x:r.x,z:r.z,y:r.y,turn:r.turn,shell,seal:shell && r.seal===true,
-        ...(shell && r.window===true ? {window:true} : {})});
+        ...(shell && r.window===true ? {window:true} : {}), ...(locker ? {locker} : {})});
       this.nextId=Math.max(this.nextId,r.id+1);
     }
     if (Array.isArray(data.connectors)) for (const row of data.connectors.slice(0,MAX_ROOMS/2)) {
