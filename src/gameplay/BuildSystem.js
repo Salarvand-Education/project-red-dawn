@@ -122,7 +122,8 @@ export class BuildSystem {
     }
 
     if (!this.inventory.canAfford(cost)) return { valid: false, reason: 'Not enough materials' };
-    return { valid: true, reason: '' };
+    const automation = this.world.automationPlacement?.(kind, x, z);
+    return { valid: automation?.ok ?? true, reason: automation?.text ?? '' };
   }
 
   update(dt, elapsed, camera) {
@@ -214,6 +215,12 @@ export class BuildSystem {
       this.bus.emit('toast', this._reason || 'Cannot build here');
       return false;
     }
+    const automation = this.world.automationPlacement?.(kind, this._x, this._z);
+    if (automation && !automation.ok) {
+      this.bus.emit('audio:denied');
+      this.bus.emit('toast', automation.text);
+      return false;
+    }
     if (!this.inventory.pay(cost)) {
       this.bus.emit('audio:denied');
       this.bus.emit('toast', 'Not enough materials');
@@ -224,7 +231,7 @@ export class BuildSystem {
     const z = this._z;
     const rotY = this.placing.rotY;
     const y = this.terrain.getHeightAt(x, z);
-    this.placeAt(kind, x, z, rotY);
+    this.placeAt(kind, x, z, rotY, automation);
     this.particles.burst(x, y + 1.0, z, '#ffd9a8', 20, 2.2, 0.6, 2.4, 1.0);
     this.bus.emit('audio:build');
     this.bus.emit('toast', `Built ${def.name}`);
@@ -233,7 +240,7 @@ export class BuildSystem {
   }
 
   /** Add a structure to the world (used by placement and by save loading). */
-  placeAt(kind, x, z, rotY = 0) {
+  placeAt(kind, x, z, rotY = 0, automation = null) {
     const def = STRUCTURES[kind];
     if (!Object.hasOwn(STRUCTURES, kind)) return null;
     const y = this.terrain.getHeightAt(x, z);
@@ -261,6 +268,7 @@ export class BuildSystem {
     this.buildings.push(building);
     this.byId.set(building.id, building);
     this._groups.push(api.group);
+    if (automation) this.world.automationPlaced?.(building, automation.vein);
     this.bus.emit('build:changed', { count: this.buildings.length });
     return building;
   }
@@ -271,6 +279,13 @@ export class BuildSystem {
     if (index < 0) return false;
     const refund = opts.refund !== false;
     const def = STRUCTURES[building.kind];
+    if (refund) {
+      const guard = this.world.automationRemoval?.(building);
+      if (guard && !guard.ok) {
+        if (!opts.silent) { this.bus.emit('audio:denied'); this.bus.emit('toast', guard.text); }
+        return false;
+      }
+    }
     const cost = refund ? STRUCTURE_COSTS[building.kind] : null;
     if (cost) {
       const result = this.inventory.exchange({ credit: cost });
@@ -290,6 +305,7 @@ export class BuildSystem {
     });
     this.buildings.splice(index, 1);
     this.byId.delete(building.id);
+    this.world.automationRemoved?.(building);
     const gi = this._groups.indexOf(building.group);
     if (gi >= 0) this._groups.splice(gi, 1);
 

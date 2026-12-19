@@ -19,6 +19,8 @@ const visuals = {
   oxygen_outpost: structure('Oxygen Outpost', 'A refill point when network power is sufficient.', 1.4, 1),
   ecosystem_array: structure('Ecosystem Array', 'Establishes a larger oxygen-and-biomass cycle.', 1.6, 1.1),
   restoration_hub: structure('Restoration Hub', 'A late-game power and resupply hub.', 1.6, 1.1),
+  field_crate: structure('Field Crate', 'Stores 24 units of basic ore. Transfer directly from your suit.', 1.0, 0.72),
+  extractor_t1: structure('Extractor T1', 'Mine a basic vein by hand, then build within 8 m. Uses only spare power.', 1.25, 0.86),
 };
 export const STRUCTURES = Object.fromEntries(Object.entries(visuals).map(([kind, art]) =>
   [kind, { ...art, ...MACHINES[kind] }]));
@@ -89,6 +91,29 @@ function makeAdd(group, M, ghost) {
 }
 
 const BUILDERS = {
+  field_crate(M, ghost) {
+    const g = new THREE.Group();
+    const add = makeAdd(g, M, ghost);
+    add(new THREE.BoxGeometry(1.4, 0.82, 1.02), M.dark, 0, 0.41, 0);
+    add(new THREE.BoxGeometry(1.45, 0.12, 1.07), M.hull, 0, 0.88, 0);
+    for (const x of [-0.53, 0.53]) add(new THREE.BoxGeometry(0.13, 0.76, 0.07), M.hull, x, 0.42, 0.52);
+    add(new THREE.BoxGeometry(0.37, 0.13, 0.08), M.accent, 0, 0.64, 0.56);
+    return { group: g, refs: {}, tick() {} };
+  },
+
+  extractor_t1(M, ghost) {
+    const g = new THREE.Group();
+    const add = makeAdd(g, M, ghost);
+    add(new THREE.CylinderGeometry(0.77, 0.88, 0.31, 6), M.dark, 0, 0.15, 0);
+    add(new THREE.BoxGeometry(0.74, 1.15, 0.7), M.hull, -0.35, 0.85, 0);
+    add(new THREE.BoxGeometry(0.8, 0.26, 0.74), M.accent, -0.35, 1.52, 0);
+    add(new THREE.BoxGeometry(0.72, 0.21, 0.47), M.dark, 0.23, 1.25, 0);
+    add(new THREE.CylinderGeometry(0.15, 0.18, 0.88, 7), M.hull, 0.50, 0.75, 0);
+    add(new THREE.ConeGeometry(0.27, 0.42, 7), M.accent, 0.50, 0.19, 0, Math.PI);
+    add(new THREE.BoxGeometry(0.28, 0.2, 0.08), M.cyan, -0.35, 1.10, 0.37);
+    return { group: g, refs: {}, tick() {} };
+  },
+
   wind_turbine(M, ghost) {
     const g = new THREE.Group();
     const add = makeAdd(g, M, ghost);
@@ -354,5 +379,6 @@ export function describeStructure(kind) {
   if (def.powerProduce) parts.push(`+${def.powerProduce.toFixed(1)} kW`);
   if (def.powerProduceDay) parts.push(`+${def.powerProduceDay.toFixed(1)} kW day`);
   if (def.powerUse) parts.push(`-${def.powerUse.toFixed(1)} kW`);
+  if (def.automationKw) parts.push(`${def.automationKw.toFixed(1)} kW spare`);
   return parts.join('  |  ');
 }

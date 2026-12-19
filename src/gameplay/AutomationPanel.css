@@ -1,0 +1,7 @@
+#game-menu[data-menu="automation"] .automation-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.3rem;
+  justify-content:flex-end;
+}
+#game-menu[data-menu="automation"] .item button { min-height:38px; }

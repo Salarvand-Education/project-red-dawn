@@ -29,6 +29,8 @@ import { Interaction } from './gameplay/Interaction.js';
 import { BALANCE, EXPEDITION_SITES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
 import { Hud } from './ui/Hud.js';
 import { createOrbitPreview } from './ui/OrbitPreview.js';
+import { SoloAutomation, isAutomationStructure } from './gameplay/SoloAutomation.js';
+import { automationRows } from './gameplay/AutomationPanel.js';
 
 const element = id => document.getElementById(id);
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -148,6 +150,16 @@ function createGame(hud, bus, engine) {
   const particles = new ParticlePool(scene);
   const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
   const resources = new Resources(scene, bus, terrain);
+  const automation = new SoloAutomation({ resources, buildings: () => build.buildings, inventory, corePower: () => build.power,
+    stage: world.getStage, submerged: world.isSubmerged, names: ITEMS });
+  Object.assign(world, {
+    isAutomationStructure,
+    automationPlacement: (kind, x, z) => isAutomationStructure(kind) ? automation.placement(kind, x, z) : null,
+    automationPlaced: (b, vein) => automation.placed(b, vein),
+    automationRemoval: b => isAutomationStructure(b.kind) ? automation.removal(b) : null,
+    automationRemoved: b => automation.removed(b),
+    discoverAutomationVein: node => automation.discover(node),
+  });
   world.blocksMove = createSolidWorld(pod, props, resources, () => world.buildings);
   world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => world.buildings);
   // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
@@ -171,9 +183,10 @@ function createGame(hud, bus, engine) {
     expeditions,
   });
   const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
-  for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, audio]) engine.addSystem(system);
+  for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, automation, audio]) engine.addSystem(system);
 
   let orbit = null;
+  let automationTarget = null;
   const recovery = createSoloRecovery(() => window.localStorage);
   let pendingNew = null;
   let recoverySession = null;
@@ -207,6 +220,7 @@ function createGame(hud, bus, engine) {
     environment: environment.getTime(), stats: stats.serialize(), inventory: inventory.serialize(),
     buildings: build.serialize(), resources: resources.serialize(), terraform: terraform.serialize(),
     expeditions: expeditions.serialize(),
+    automation: automation.serialize(),
   });
   const validSave = data => Boolean(data && !Array.isArray(data) && (
     [data.player, data.stats, data.inventory, data.terraform, data.terraforming, data.environment, data.time].some(value => value && typeof value === 'object' && !Array.isArray(value)) ||
@@ -248,6 +262,8 @@ function createGame(hud, bus, engine) {
   function resetWorld() {
     build.cancelPlacement();
     build.clearAll();
+    automation.reset();
+    automationTarget = null;
     resources.reset();
     terraform.reset();
     expeditions.reset();
@@ -283,6 +299,7 @@ function createGame(hud, bus, engine) {
     build.restore(data.buildings ?? data.structures);
     resources.setStage(terraform.stage);
     resources.restore(data.resources);
+    automation.restore(data.automation);
     expeditions.restore(data.expeditions);
     syncFrame();
     return true;
@@ -299,6 +316,7 @@ function createGame(hud, bus, engine) {
 
   function resume() {
     if (orbit && !orbit.canPlay) return;
+    automationTarget = null;
     mode = 'play';
     hud.setMode(mode);
     input.setActive(!document.hidden);
@@ -457,6 +475,13 @@ function createGame(hud, bus, engine) {
   hud.connect({ inventory, build, settings, actions: {
     start: requestNew, confirmNew, cancelNew: () => { pendingNew = null; hud.closeNewConfirmation(); },
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
+    automationTitle: () => automationTarget?.api.def.name ?? 'Field storage',
+    automationRows: () => automationRows(automation.inspect(automationTarget), (action, item, quantity) => {
+      if (mode !== 'menu' || hud.menu !== 'automation' || !automationTarget) return;
+      const result = action === 'toggle' ? automation.toggle(automationTarget) : automation.transfer(automationTarget, item, quantity, action);
+      hud.renderMenu();
+      hud.menuMessage(result.text);
+    }),
     save: () => persist(true), setting: setPreference,
     load: () => {
       if (orbit) { void orbit.start(true); return; }
@@ -479,6 +504,11 @@ function createGame(hud, bus, engine) {
   bus.on('build:modechange', ({ active }) => hud.setPlacement(active));
   bus.on('build:ghost', ({ valid }) => hud.setPlacement(true, valid));
   bus.on('ui:craftingrequest', () => menu('craft'));
+  bus.on('ui:automationrequest', target => {
+    if (mode !== 'play' || !automation.inspect(target)) return;
+    automationTarget = target;
+    menu('automation');
+  });
   bus.on('input:touchmode', ({ touchUI }) => hud.setSettings({ ...settings, touch: touchUI }));
   bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });
   bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Click to retry or hold left mouse and drag.'));

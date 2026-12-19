@@ -100,7 +100,7 @@ export class Interaction {
   _updatePlacementPrompt() {
     if (!this._modeName) return;
     const validText = this._ghostValid
-      ? '<span class="prompt-ok">Valid spot</span>'
+      ? `<span class="prompt-ok">${this._ghostReason || 'Valid spot'}</span>`
       : `<span class="prompt-bad">${this._ghostReason}</span>`;
     let html;
     if (this.input.touchUI) {
@@ -190,7 +190,13 @@ export class Interaction {
       this._setTarget(b, { kind: isStation ? 'station' : 'building', id: b.id, name: def.name });
 
       const info = describeStructure(b.kind);
-      if (isStation) {
+      if (this.buildSystem.world.isAutomationStructure?.(b.kind)) {
+        this.hud.setPrompt(this.input.touchUI
+          ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Open storage</span>`
+          : `<kbd>E</kbd> Inspect ${def.name} · <kbd>F</kbd> Deconstruct`);
+        if (pressedDeconstruct) this.buildSystem.remove(b, { refund: true });
+        else if (pressedInteract) this.bus.emit('ui:automationrequest', b);
+      } else if (isStation) {
         const prompt = this.input.touchUI
           ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">${info}</span>`
           : `<kbd>E</kbd> Use ${def.name} <span class="prompt-sub">${info}</span>`;
@@ -220,7 +226,10 @@ export class Interaction {
 
       const holding = this.input.isInteractHeld() || pressedInteract;
       const interval = MINE_INTERVAL / (1 + (this.buildSystem.world.getExpeditionPerks?.()?.mining ?? 0));
-      if (holding) {
+      if (holding && this.inventory.capacityFor(def.item) < 1) {
+        this._stopMining();
+        this.hud.setPrompt(`<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Suit storage is full</span>`);
+      } else if (holding) {
         if (this._miningNode !== node) this._startMining(node);
         // Progress belongs to the ore, not to the held input or the current target.
         node.mineProgress += dt / interval;
@@ -251,9 +260,11 @@ export class Interaction {
   }
 
   _mineUnit(node, def, point, elapsed) {
+    if (this.inventory.capacityFor(def.item) < 1) return;
     const result = this.resources.mine(node, elapsed);
     if (!result.ok) return;
     this.inventory.add(def.item, 1);
+    this.buildSystem.world.discoverAutomationVein?.(node);
     this.particles.burst(point.x, point.y, point.z, def.color, 11, 2.0, 0.45, 3.2, 0.3);
     this.bus.emit('audio:collect', { type: node.type });
     if (result.depleted) {

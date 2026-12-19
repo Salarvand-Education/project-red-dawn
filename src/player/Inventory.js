@@ -53,6 +53,8 @@ export class Inventory {
     return this.items[id] || 0;
   }
 
+  capacityFor(id) { return Object.hasOwn(ITEMS, id) ? MAX_STACK - this.count(id) : 0; }
+
   add(id, amount = 1) {
     if (!Object.hasOwn(ITEMS, id) || amount <= 0) return 0;
     const before = this.count(id);

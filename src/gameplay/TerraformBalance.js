@@ -1,3 +1,5 @@
+import { AUTOMATION } from './SoloAutomation.js';
+
 /** All terraforming, expedition and machine balance knobs. Geometry and visual easing are separate. */
 export const METRICS = ['oxygen', 'heat', 'pressure', 'biomass', 'water'];
 const machine = (stage, cost, powerUse, outputs = {}, powerProduce = 0, powerProduceDay = 0) =>
@@ -15,6 +17,10 @@ export const MACHINES = {
   oxygen_outpost: machine(3, { titanium: 2, cobalt: 2, nutrient: 2 }, 2),
   ecosystem_array: machine(4, { titanium: 3, magnesium: 2, spore: 3 }, 12, { oxygen: 0.32, biomass: 0.26 }),
   restoration_hub: machine(5, { iron: 3, cobalt: 2, crystal: 2 }, 0, {}, 30),
+  // Flexible consumers do not count against the campaign grid's core power factor.
+  ...Object.fromEntries(Object.entries(AUTOMATION).map(([kind, config]) => [kind, {
+    ...machine(config.stage, config.cost, 0), automationKw: config.kw,
+  }])),
 };
 
 // Thresholds are absolute. Each phase can fill only the metrics its next gate

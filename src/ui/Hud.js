@@ -41,6 +41,7 @@ function hudIcon(name) {
 function structurePower(struct) {
   if (struct.powerProduce) return [`+${struct.powerProduce.toFixed(1)} kW`, 'Adds to grid'];
   if (struct.powerProduceDay) return [`+${struct.powerProduceDay.toFixed(1)} kW`, 'Adds to grid in daylight'];
+  if (struct.automationKw) return [`${struct.automationKw.toFixed(1)} kW spare`, 'Uses surplus only'];
   if (struct.powerUse) return [`−${struct.powerUse.toFixed(1)} kW`, 'Draws from grid'];
   return ['0.0 kW', 'No grid load'];
 }
@@ -591,15 +592,15 @@ export class Hud {
 
   renderMenu(initial = false) {
     const kind = this.menu;
-    const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
-    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: '', guide: 'A quick field guide for your first expedition.' };
+    const titles = { automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
+    const notes = { automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: '', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
     el('game-menu').dataset.menu = kind;
     el('build-layout').hidden = kind !== 'build';
-    list.hidden = kind !== 'expedition';
+    list.hidden = kind !== 'expedition' && kind !== 'automation';
     el('item-layout').hidden = kind !== 'inventory' && kind !== 'craft';
     el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
@@ -617,6 +618,9 @@ export class Hud {
           focused ? button.dataset.testid === focused : focusedRoute && button.closest('.route-card')?.dataset.testid === focusedRoute
         )?.focus({ preventScroll: true });
       }
+    } else if (kind === 'automation') {
+      list.replaceChildren(...(this.actions.automationRows?.() ?? []));
+      if (!initial && focused) [...list.querySelectorAll('button:not(:disabled)')].find(button => button.dataset.testid === focused)?.focus({ preventScroll: true });
     } else list.replaceChildren();
     el('game-menu').scrollTop = initial ? 0 : scroll;
   }
