@@ -1,0 +1,38 @@
+/* Keep the approved solo HUD and touch lanes. Extend them only while connected. */
+#rd-coop-entry {color:#ffd7ac;}
+#rd-coop-panel[hidden], #rd-coop-panel [hidden], #rd-coop-badge[hidden] {display:none!important;}
+#rd-coop-panel {position:absolute;inset:0;z-index:100;display:grid;place-items:center;padding:12px;background:rgba(14,11,12,.75);pointer-events:auto;}
+.rd-coop-inner {padding:clamp(12px,3vw,24px);max-height:100%;overflow:auto;width:min(100%,480px);color:#fff4e7;background:#201617;border:1px solid #805642;border-radius:14px;}
+.rd-coop-top,.rd-coop-row {display:flex;align-items:center;gap:8px;}
+.rd-coop-top {justify-content:space-between;}
+.rd-coop-inner h2,.rd-coop-inner p {margin:.45rem 0;}
+.rd-coop-inner label {display:block;margin:.35rem 0;}
+.rd-coop-inner :is(input,button) {min-height:36px;}
+.rd-coop-inner input {min-width:0;flex:1;color:#fff4e7;background:#130e0e;border:1px solid #805642;border-radius:5px;padding:6px;}
+.rd-coop-inner details {margin:.5rem 0;}
+.rd-coop-inner summary {cursor:pointer;}
+#rd-coop-badge {position:absolute;z-index:12;top:11px;right:12px;display:grid;text-align:center;padding:.35rem .75rem;line-height:1.15;background:#281c19;color:#ffe6c7;border:1px solid #a76b43;pointer-events:auto;}
+#rd-campaign-clock {font-size:.72rem;font-weight:500;color:#ffd2a0;font-variant-numeric:tabular-nums;}
+html.rd-coop-on :is(#save,#load,#touch-deconstruct) {display:none!important;}
+html.rd-coop-on #mission {pointer-events:auto;}
+html.rd-coop-on #game-menu .menu-header {position:sticky;top:0;z-index:2;background:#1e2925;box-shadow:0 4px 8px #18211e;}
+
+@media (orientation:landscape) and (max-height:560px), (orientation:portrait) and (max-width:560px) {
+  html.rd-coop-on.phone-landscape #mission {max-height:min(calc(var(--play-h) * .53),180px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+  html.rd-coop-on.phone-landscape #telemetry {max-height:calc(var(--play-h) * .40);overflow:auto;}
+  html.rd-coop-on.phone-landscape .show-touch #telemetry {width:max(var(--ls-right-panel),min(172px,calc(var(--play-w) * .27)));}
+  #rd-coop-badge {top:6px;right:79px;padding:3px 7px;font-size:.75rem;}
+}
+
+@media (max-height:380px) {
+  html.rd-coop-preview #landing:not([hidden]) {pointer-events:auto;}
+  html.rd-coop-preview #landing .landing-frame {justify-content:flex-start;overflow:auto;overscroll-behavior:contain;}
+  html.rd-coop-preview #landing .landing-copy {padding-block:4px;}
+  html.rd-coop-preview #landing .landing-brand {margin-bottom:6px;}
+  html.rd-coop-preview #landing h1 {font-size:clamp(42px,10.6vw,68px);}
+  html.rd-coop-preview #landing .landing-copy p {margin:5px 0 8px;}
+  html.rd-coop-preview #landing .landing-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+  html.rd-coop-preview #landing .landing-actions button {min-height:38px;min-width:0;padding:5px 7px;font-size:clamp(.72rem,2vw,.93rem);line-height:1.15;white-space:normal;}
+  html.rd-coop-preview #landing .landing-actions #continue[hidden]+#rd-coop-entry {grid-column:2;}
+  html.rd-coop-preview #landing #new-confirm {margin-top:6px;}
+}

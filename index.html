@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#1b1513">
   <meta name="description" content="Red Dawn, a first-person survival and terraforming game.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath fill=%27%23ff9d66%27 d=%27M16 2 31 29h-7L16 13 8 29H1z%27/%3E%3C/svg%3E">
+  <meta name="rd-v4-preview-origin" content="">
+  <meta name="rd-v4-pilot-owner" content="">
+  <meta name="rd-v4-allowed-join" content="">
   <title>Red Dawn | Terraforming Expedition</title>
 </head>
 <body>
@@ -112,6 +115,7 @@
             <button type="button" id="deploy" data-testid="deploy">Begin expedition <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
             <button type="button" id="continue-recovery" data-testid="continue-recovery" hidden>Continue recovery copy</button>
             <a id="root-online-entry" hidden>Play online</a>
+            <button type="button" id="rd-coop-entry" hidden>Three-player co-op preview</button>
           </div>
           <div id="new-confirm" hidden>
             <div class="title-note" id="confirm-start-copy"><strong>Start a new expedition?</strong><p id="new-copy-warning"></p></div>
@@ -127,6 +131,22 @@
         <div class="landing-footer"><span>PLANETARY TERRAFORMING PROGRAM</span><span>01 / FIELD OPERATIONS</span></div>
       </div>
     </section>
+    <section id="rd-coop-panel" role="dialog" aria-modal="true" aria-labelledby="rd-coop-heading" hidden>
+  <div class="rd-coop-inner">
+    <div class="rd-coop-top"><div class="panel-kicker"><span class="signal"></span> CREW LINK / OFFLINE REVIEW</div><button id="rd-coop-close" type="button" aria-label="Close co-op">×</button></div>
+    <h2 id="rd-coop-heading">Three-player co-op</h2>
+    <p class="detail">This standalone preview opens the co-op interface only. There is no relay or sign-in in this build. Your solo save stays separate.</p>
+    <div id="rd-coop-admission" hidden><label for="rd-coop-input">Invite code</label><div class="rd-coop-row"><input id="rd-coop-input" placeholder="ABCD-EFGH-JKMN" maxlength="20" spellcheck="false" autocapitalize="characters" autocomplete="off"><button type="button" id="rd-coop-join">Join room</button></div>
+    <details><summary>Host the private test</summary><div class="rd-coop-row"><button type="button" id="rd-coop-create">Create room</button></div></details>
+    <button type="button" id="rd-coop-resume" hidden>Return to my room</button></div>
+    <div id="rd-coop-share" hidden><span>Room code</span> <strong id="rd-coop-code"></strong><div class="rd-coop-row"><button id="rd-coop-copy-code" type="button">Copy code</button><button id="rd-coop-copy-link" type="button">Copy invite link</button></div></div>
+    <input id="rd-coop-copiable" aria-label="Invitation to copy" readonly hidden>
+    <p id="rd-coop-crew" class="detail" hidden></p>
+    <p id="rd-coop-status" role="status" aria-live="polite" class="detail"></p>
+    <button type="button" id="rd-coop-leave" hidden>Leave room</button><button type="button" id="rd-coop-end-pilot" hidden>End test for everyone</button><a id="rd-coop-operator" href="/seat/operator" target="_blank" rel="noopener noreferrer" hidden>Guest approval</a>
+  </div>
+</section>
+    <button id="rd-coop-badge" type="button" aria-label="Open multiplayer room" aria-describedby="rd-campaign-clock" hidden><span id="rd-campaign-badge-label"></span><span id="rd-campaign-clock"></span></button>
     <dialog id="game-menu" aria-labelledby="menu-title">
       <div class="menu-header"><div><div class="panel-kicker"><span class="signal"></span> EXPEDITION CONTROL <span class="menu-header-division">/</span> SURFACE OPERATIONS</div><h2 id="menu-title"></h2></div><button type="button" id="close-menu" aria-label="Close menu" data-testid="close-menu">×</button></div>
       <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="expedition" id="expedition-tab" hidden>Expeditions</button><button type="button" data-open="pause">Pause</button><button type="button" data-open="guide" data-testid="open-guide">Guide</button></div>

@@ -30,6 +30,29 @@ const node = (tag, content, cls) => {
   return result;
 };
 
+// Preserve focused/pressed expedition buttons across repeated relay snapshots.
+function reconnectRows(container,kind,rows,initial) {
+  if(!document.documentElement.classList.contains('rd-coop-on')||initial||container.dataset.crewRows!==kind) {
+    container.dataset.crewRows=kind;
+    container.replaceChildren(...rows);
+    return;
+  }
+  function update(parent,children) {
+    for(const [index,newNode] of children.entries()) {
+      const old=parent.childNodes[index];
+      const same=old&&old.nodeType===newNode.nodeType&&old.nodeName===newNode.nodeName&&
+        (old.nodeType!==1||(old.getAttribute('data-testid')===newNode.getAttribute('data-testid')&&old.namespaceURI===newNode.namespaceURI));
+      if(!same){if(old)old.replaceWith(newNode);else parent.append(newNode);continue;}
+      if(old.nodeType!==1){if(old.nodeValue!==newNode.nodeValue)old.nodeValue=newNode.nodeValue;continue;}
+      for(const {name} of [...old.attributes])if(!newNode.hasAttribute(name))old.removeAttribute(name);
+      for(const {name,value} of newNode.attributes)if(old.getAttribute(name)!==value)old.setAttribute(name,value);
+      update(old,[...newNode.childNodes]);
+    }
+    while(parent.childNodes.length>children.length)parent.lastChild.remove();
+  }
+  update(container,rows);
+}
+
 const svgNamespace = 'http://www.w3.org/2000/svg';
 function hudIcon(name) {
   const icon = document.createElementNS(svgNamespace, 'svg');
@@ -267,10 +290,11 @@ export class Hud {
     } else oxygen.removeAttribute('aria-valuetext');
     const low = data.oxygen < BALANCE.survival.warningBelow.oxygen;
     oxygen.parentElement.dataset.state = data.inSafeZone ? 'refill' : low ? 'low' : 'normal';
-    const noDrain = BALANCE.survival.phaseOxygenUse[this.phase?.stage ?? 0] === 0;
+    const sustained=document.documentElement.classList.contains('rd-coop-on')&&this.phase?.oxygenSustained===true;
+    const noDrain = sustained || BALANCE.survival.phaseOxygenUse[this.phase?.stage ?? 0] === 0;
     const note = el('oxygen-note');
-    note.dataset.tone = low && !data.inSafeZone ? 'warn' : data.inSafeZone || noDrain ? 'good' : '';
-    const advice = data.inSafeZone ? 'Refilling in a safe zone' : noDrain ? 'Atmosphere sustains oxygen' : low
+    note.dataset.tone = sustained ? 'good' : low && !data.inSafeZone ? 'warn' : data.inSafeZone || noDrain ? 'good' : '';
+    const advice = sustained ? 'Atmosphere sustains oxygen' : data.inSafeZone ? 'Refilling in a safe zone' : noDrain ? 'Atmosphere sustains oxygen' : low
       ? 'Low oxygen. Use a capsule or return to safety.' : this.daylight === 0 ? 'Night increases oxygen use' : 'Return to the pod to refill';
     text(note, advice);
     this.updateHunger(data.hunger);
@@ -668,7 +692,7 @@ export class Hud {
   renderMenu(initial = false) {
     const kind = this.menu;
     const titles = { automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', locker: 'Habitat Locker', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
-    const notes = { automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: '', guide: 'A quick field guide for your first expedition.' };
+    const notes = { automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: document.documentElement.classList.contains('rd-coop-on') ? 'Crew progress is saved in the room until it expires.' : '', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
@@ -687,7 +711,8 @@ export class Hud {
     if (kind === 'build') this.renderBuild();
     if (kind === 'inventory' || kind === 'craft') this.renderItemCatalog(kind);
     if (kind === 'expedition') {
-      list.replaceChildren(...this.expeditionRows());
+      if(document.documentElement.classList.contains('rd-coop-on'))reconnectRows(list,kind,this.expeditionRows(),initial);
+      else list.replaceChildren(...this.expeditionRows());
       if (!initial) {
         [...list.querySelectorAll('button:not(:disabled)')].find(button =>
           focused ? button.dataset.testid === focused : focusedRoute && button.closest('.route-card')?.dataset.testid === focusedRoute

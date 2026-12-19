@@ -1,4 +1,10 @@
 import './ui/hud.css';
+import './coop/crew.css';
+import {mountCrew} from './coop/transport.js';
+import {bindCrewWorld} from './coop/world.js';
+import {crewAvatar} from './coop/avatar.js';
+import {roomMachine,roomCraft,roomSupply,SOLO_ONLY} from './coop/relay-catalog.js';
+import {campaignProjection,safeResumePose} from './coop/campaign.js';
 import { EventBus } from './core/EventBus.js';
 import { Engine } from './core/Engine.js';
 import { InputManager } from './core/InputManager.js';
@@ -27,8 +33,8 @@ import { HABITAT } from './gameplay/HabitatLayout.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { GridBattery, powerAfterReserve } from './gameplay/GridBattery.js';
-import { computePower } from './gameplay/Machines.js';
-import { CRAFT_RECIPES, craftSupplies, recipeStageLock } from './gameplay/Recipes.js';
+import { STRUCTURES, computePower } from './gameplay/Machines.js';
+import { CRAFT_RECIPES, STRUCTURE_COSTS, craftSupplies, recipeStageLock } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
 import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
@@ -301,6 +307,53 @@ function createGame(hud, bus, engine, orbitScene) {
     basin = advanceBasin(basin,dt,stageId());
     drawBasin(dt);
   } });
+  // The reviewed room adapter is present, but the standalone has no relay or admission.
+  // Keep solo paths unmodified when the room is inactive.
+  const roomProjection=campaignProjection({bus,build,environment,expeditions,hud,player,resources,stats,terraform});
+  const roomWorld=bindCrewWorld({resources,build,inventory,sceneBus:bus,hud,itemTable:ITEMS,buildingTable:STRUCTURES,
+    buildCosts:STRUCTURE_COSTS,startItems:BALANCE.startingItems,reach:BALANCE.mining.reach,
+    buildingReach:BALANCE.build.distance+2,allowedMachine:roomMachine,applyCampaign:roomProjection.apply});
+  const crew=mountCrew({previewOnly:true,previewRequested:!previewSlot&&localFlags.get('coop-preview')==='1',scene,world:roomWorld,buildActor:crewAvatar,
+    pose:()=>[player.position.x,player.position.y,player.position.z,player.yaw],
+    toast:text=>hud.toast(text),input:enabled=>input.setActive(enabled&&mode==='play'&&!document.hidden),
+    start(seat,position,room,expires){
+      roomProjection.enter(room,expires);resetWorld();
+      if(!safeResumePose(player,pod,position)&&seat>1)player.setPose({x:seat===2?1.2:-1.2,z:POD.spawn.z+2,yaw:0});
+      resume(false);
+    },
+    rejoin(position){safeResumePose(player,pod,position);},
+    exit(keep){
+      input.setActive(false);input.exitPointerLock();engine.setPaused(true);
+      audio.setMining(false);audio.setGamePlaying(false);
+      roomProjection.exit(keep);resetWorld();mode='title';hud.setMode(mode);
+      hud.setSaved(Boolean(validSave(saves.load())));
+      camera.position.set(11.6,5.6,16.8);camera.lookAt(-3.7,1.2,-0.5);
+      environment.update(0,0,camera);
+    },
+  });
+  for(const system of [stats,resources,expeditions,terraform,automation,fabricator]) {
+    const update=system.update.bind(system);
+    system.update=(...args)=>{if(!crew.active)update(...args);};
+  }
+  build.roomPower=()=>crew.active?build.power:null;
+  const mineSolo=interaction._mineUnit.bind(interaction), confirmSolo=build.confirm.bind(build), removeSolo=build.remove.bind(build);
+  interaction._mineUnit=(node,...args)=>crew.active?crew.requestWorld('mine',{id:node.id}):mineSolo(node,...args);
+  build.confirm=()=>{
+    if(!crew.active)return confirmSolo();
+    if(build.placing&&!roomMachine(build.placing.kind)){hud.toast(SOLO_ONLY);return false;}
+    if(!build.placing||!build._valid){hud.toast(build._reason||'Cannot build here.');return false;}
+    return crew.requestWorld('build',{kind:build.placing.kind,x:build._x,z:build._z,r:build.placing.rotY});
+  };
+  build.remove=(building,options)=>{
+    if(crew.active&&!options?.silent){hud.toast('Deconstruction is not available in crew rooms.');return false;}
+    return removeSolo(building,options);
+  };
+  bus.on('inventory:changed',()=>{
+    if(!crew.active)return;
+    player.jetpackUnlocked=inventory.count('jetpack')>0;
+    hud.updateFuel(player.jetpackFuel,player.jetpackUnlocked);
+  });
+  engine.addSystem({priority:interaction.priority+0.05,update(){crew.update();roomProjection.paintTime();}});
   let saveTime = 0;
   let guideTime = 0;
   const direction = (x, z) => {
@@ -343,6 +396,7 @@ function createGame(hud, bus, engine, orbitScene) {
     Array.isArray(data.buildings) || Array.isArray(data.resources)));
 
   function persist(manual = false) {
+    if(crew.active){if(manual)hud.menuMessage('Crew progress is saved automatically.');return;}
     if (orbit) { saveTime = 0; void orbit.save(manual); return; }
     if (temporarySession) { if (manual) hud.menuMessage('This temporary expedition does not write any saves.'); return; }
     if (recoverySession) {
@@ -493,7 +547,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (field) saves.saveSettings(settings);
   }
 
-  function resume() {
+  function resume(capturePointer=true) {
     if (orbit && !orbit.canPlay) return;
     automationTarget = null;
     openLocker = null;
@@ -504,7 +558,7 @@ function createGame(hud, bus, engine, orbitScene) {
     engine.setPaused(document.hidden);
     audio.unlock();
     audio.setGamePlaying(!document.hidden);
-    if (settings.pointerLock && !input.touchUI) input.requestPointerLock();
+    if (capturePointer && settings.pointerLock && !input.touchUI) input.requestPointerLock();
   }
 
   function park(modeToShow) {
@@ -521,6 +575,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function menu(kind, room = null) {
     if (mode === 'title' || (orbit && !orbit.canPlay)) return;
+    if(crew.active&&['locker','automation'].includes(kind)){hud.toast(SOLO_ONLY);return;}
     if (kind === 'locker' && !habitat.lockerStatus(room,camera.position)) return;
     openLocker = kind === 'locker' ? room : null;
     park('menu');
@@ -613,6 +668,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function use(index) {
     if (mode !== 'play') return;
+    if(crew.active){const item=inventory.slots[index];if(roomSupply(item))crew.requestCampaign({kind:'use',stage:terraform.stage,item});return;}
     const result = inventory.useSlot(index);
     if (!result.empty) {
       bus.emit(result.ok ? 'audio:use' : 'audio:denied');
@@ -623,6 +679,7 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function growTrayAction(action) {
+    if(crew.active)return;
     if (mode !== 'menu' || hud.menu !== 'craft' || !growConditions().stationPresent) return;
     const complete = { claim:'Received one ration and one seed.', plant:'Seed planted. Resume play for it to grow.', harvest:'Harvested one Field Ration.' };
     if (!Object.hasOwn(complete, action)) return;
@@ -651,6 +708,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function craft(id) {
     if (mode !== 'menu' || hud.menu !== 'craft' || !Object.hasOwn(CRAFT_RECIPES, id)) return;
+    if(crew.active){if(roomCraft(id))crew.requestCampaign({kind:'craft',stage:terraform.stage,item:id});else hud.menuMessage(SOLO_ONLY);return;}
     const locked = craftLock(id);
     if (locked) { hud.menuMessage(locked); return; }
     const recipe = CRAFT_RECIPES[id];
@@ -692,22 +750,29 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function survey() {
     if (mode !== 'play') return;
+    if(crew.active){crew.requestCampaign({kind:'survey',stage:terraform.stage});return;}
     hud.toast(terraform.supplySurvey() ? 'Survey sample submitted.' : 'Survey needs more progress or materials.');
   }
 
   function fieldJob() {
     if (mode !== 'play' || !terraform.completeFieldJob) return;
+    if(crew.active){if(roomProjection.readyField!==null)crew.requestCampaign({kind:'field',stage:terraform.stage,job:roomProjection.readyField});return;}
     if (!terraform.completeFieldJob()) hud.toast('Field job requirements not yet met.');
   }
 
   function startExpedition(id) {
     if (!(mode === 'play' || (mode === 'menu' && hud.menu === 'expedition'))) return false;
     if (!expeditions.start(id)) { hud.toast('That expedition is not available.'); return false; }
+    if(crew.active)roomProjection.chooseRoute(id);
     return true;
   }
 
   function expeditionAction(choiceId) {
     if (!(mode === 'play' || (mode === 'menu' && hud.menu === 'expedition'))) return false;
+    if(crew.active){
+      const entry=expeditions.current();
+      return Boolean(entry&&crew.requestCampaign({kind:'operation',stage:terraform.stage,route:entry.route.id,step:entry.record.step,running:entry.record.running,...(choiceId===undefined?{}:{choice:choiceId})}));
+    }
     if (!expeditions.perform(choiceId)) {
       const message = choiceId === undefined ? 'Check the expedition prerequisites.' : 'That choice did not pass. Recheck the observations and site requirements.';
       if (mode === 'menu') hud.menuMessage(message);
@@ -730,6 +795,7 @@ function createGame(hud, bus, engine, orbitScene) {
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
     hungerMode: () => stats.hunger.mode,
     setHunger: selected => {
+      if(crew.active)return;
       if (mode === 'menu' && hud.menu === 'pause' && stats.setHungerMode(selected)) {
         hud.menuMessage(selected === 'off' ? 'Hunger off for this expedition.' : 'Hunger enabled. Eat Field Rations when food runs low.');
       }
@@ -753,6 +819,7 @@ function createGame(hud, bus, engine, orbitScene) {
     },
     save: () => persist(true), setting: setPreference,
     load: () => {
+      if(crew.active)return;
       if (orbit) { void orbit.start(true); return; }
       if (temporarySession) return;
       const data = recoverySession ? recoverySession.loadLatest() : saves.load();
@@ -763,6 +830,7 @@ function createGame(hud, bus, engine, orbitScene) {
     },
     lockerStatus: () => mode === 'menu' && hud.menu === 'locker' ? habitat.lockerStatus(openLocker,camera.position) : null,
     lockerTransfer: (direction,id) => {
+      if(crew.active)return;
       if (mode !== 'menu' || hud.menu !== 'locker' || !openLocker) return;
       const result = habitat.lockerTransfer(openLocker,camera.position,direction,id,1);
       hud.menuMessage(result.ok ? 'Transferred one item.' : result.reason);
@@ -770,11 +838,13 @@ function createGame(hud, bus, engine, orbitScene) {
     habitatChoices: () => HABITAT,
     habitatBuilding: () => habitat.isPlacing,
     habitatPlace: kind => {
+      if(crew.active){hud.menuMessage(SOLO_ONLY);return;}
       build.cancelPlacement();
       if (habitat.start(kind)) resume();
       else hud.menuMessage('Not enough habitat materials.');
     },
     build: kind => {
+      if(crew.active&&!roomMachine(kind)){hud.menuMessage(SOLO_ONLY);return;}
       if (habitat.isPlacing) cancelHabitatPlacement();
       if (build.startPlacement(kind)) resume();
       else hud.menuMessage(build.lockReason(kind) || 'Not enough materials.');
@@ -833,6 +903,10 @@ function createGame(hud, bus, engine, orbitScene) {
   });
   document.addEventListener('visibilitychange', () => {
     if (mode !== 'play') return;
+    if(crew.active){
+      input.setActive(!document.hidden&&!crew.open);
+      engine.setPaused(document.hidden);audio.setGamePlaying(!document.hidden);return;
+    }
     if (document.hidden) {
       menu('pause');
       hud.menuMessage('Paused while this tab was hidden.');
@@ -860,12 +934,14 @@ function createGame(hud, bus, engine, orbitScene) {
   } });
 
   engine.addSystem({ priority:build.priority + 0.2, update(dt) {
+    if(crew.active)return;
     condenserWater.update(dt, build.buildings, condenserConditions());
     if (growTray.planted) growTray.update(dt,growConditions());
   } });
 
   engine.addSystem({ priority:interaction.priority - 0.1, update() {
     interaction.enabled = true;
+    if(crew.active)return;
     if (build.isPlacing || (!habitat.isPlacing && !habitat.cameraPieces.length)) return;
     if (habitat.isPlacing) {
       interaction.enabled = false;

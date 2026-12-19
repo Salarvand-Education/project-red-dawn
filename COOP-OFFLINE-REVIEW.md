@@ -1,0 +1,18 @@
+# Red Dawn: solo and co-op client port, offline review
+
+This local candidate preserves the snap-extension solo path from `77e1cfa5cd67b7f19f5190f35b59fa9558dd73ac` and adds an opt-in three-player co-op interface. It is not a playable online release. The bundled review always refuses to create or join a room: it does not open a WebSocket, send an admission request, accept credentials, or touch a co-op or solo save when you open the panel. The live relay and its catalog remain separate and unchanged. Hunger and the newer habitat parts are not co-op features in this build.
+
+## Open and test
+
+- Open `red-dawn-da42-coop-offline.html` in a current WebGL 2 desktop browser for the normal solo path. To see the co-op preview, append `?coop-preview=1` to the local file address, then choose **Three-player co-op preview**. No local or external server is needed. Close the preview to return to the solo title.
+- Rebuild the supplied source with Node.js 22: `npm ci && npm run build:standalone`. Output is `dist/solo-standalone.html`. `npm test` runs all 140 checks.
+- For the desktop comparison, install/use Chromium and an available Playwright package, then run `PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node qa-red-dawn/browser-coop-offline-review.mjs /path/to/original-snap-extension.html dist/solo-standalone.html /path/to/screenshots`. Set `CHROME_BIN` if Chrome is not at `/usr/bin/google-chrome`. The test uses separate browser contexts without internet and no relay. It compares title, HUD, Wind Turbine lock, manual-save inventory/world/schema, and verifies that Continue preserves the exact existing solo bytes. The co-op path shows the offline notice and leaves all observed storage untouched; it makes no HTTP or WebSocket request.
+
+## Exact inputs and test boundary
+
+- Base solo source: `da42ba5a1c8e7d7e35ba398033bf462a7a230f7f`, source archive SHA-256 `aba62b8b29b2cbea8e011de4e5d3134968ed86753f38fb7ca125d8bc12361458`. Its original standalone HTML remained untouched, SHA-256 `b2907f407c10472811e906e1465f1a91da50bc87c83069056f73b7360a5453ff`.
+- Three-way common base: shipped editable `b9ddfae29407e18cb4edc32178034cffb785eb63`. Co-op inputs: local base `f3c49e45662c5b3e73cbfc3adc70a898e75956538961edf42232108b97ac18d3`, continuity patch `615880fedc69236d10750a760d38549c120334239c7962976d1d78b55a715f46`, timed client adapter `196b8e300a0934185048f58fd6420b57a98d361b26b5188793ef6b5e01380ea9`. No timed Worker, provisioning config or generated credentials in this source.
+- Merge seams: landing and gate in `index.html`, room-vs-solo actions in `src/main.js`, the shared HUD and build power path, and additive `src/coop/`. Client-only room fences use IDs mirrored from the pinned relay, not from the newer solo catalog. They cannot grant items or advance a room. The review build compiles the closed preview path; the guarded transport lives in source for later integration and must not be enabled by changing the file URL or copying in an endpoint. Any network-enabled build requires a separate gate and verification, including current client and relay catalog parity.
+- The standalone HTML has different bytes from the original because it includes the review UI. Evidence covers matched desktop behavior and unchanged existing save bytes, not pixel-for-pixel rendered frames, physical touch, a hosted session, nor end-to-end co-op on this merged pin.
+
+The offline port originally reviewed on `da42ba5a` has been stacked after the snap extension. The four shared-file edits and the additive co-op client do not overlap the snap model. Differential replay also supports rotated touch via `RED_DAWN_REVIEW_TOUCH=1`. The co-op selector remains opt-in and transport stays disabled.
