@@ -69,7 +69,7 @@ function partMesh(kind, material, room) {
     for (const y of [.13,height-.13]) add(g,m.trim,front-.037,y,z,.025,.09,d-.14);
     add(g,m.field,front-.04,1.25,z-.24,.029,.12,.048);
     add(g,m.base,front-.066,1.01,z-.22,.1,.29,.075);
-  } else if (kind==='connector') {
+  } else if (kind==='connector' || kind==='branchConnector') {
     add(g,m.deck,0,-.078,0,CORRIDOR_WIDTH,.15,CORRIDOR_LENGTH);
     add(g,m.base,0,2.34,0,CORRIDOR_WIDTH,.14,CORRIDOR_LENGTH);
     for (const w of CORRIDOR_WALLS) {
@@ -128,7 +128,7 @@ export class HabitatSite {
       }
     }
     for (const r of this.layout.connectors) {
-      const kind='connector', group=partMesh(kind);
+      const kind=r.branch?'branchConnector':'connector', group=partMesh(kind);
       place(group,r);
       group.userData.habitat={room:r,kind};
       this.parts.push({group,room:r,kind,x:r.x,z:r.z,radius:Math.hypot(CORRIDOR_WIDTH,CORRIDOR_LENGTH)/2});

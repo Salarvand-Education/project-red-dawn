@@ -3,11 +3,17 @@
 ## Solo habitat: Left Pressure Door
 
 - Build > Habitat > Left Pressure Door. Costs **2 Silicon and 1 Cobalt**. Fit the room's front Pressure Door first, then use the fixed left wall. You can walk through both doors. Oxygen is restored inside a dry sealed habitat, not outside.
-- Remove the left door from outside before taking down the front door or room shell. The left door returns the exact materials if the suit has space and restores the solid wall. It does not accept a Pressure Connector.
+- Remove the left door from outside before taking down the front door or room shell. The left door returns the exact materials if the suit has space and restores the solid wall. A standard front-to-front connector does not fit the left door. Use the Side Pressure Connector below.
 - The side door can coexist with the rear window, locker and ceiling light. Saves with no left door keep the previous shape. Use a separate local origin or back up the current save before switching builds: saving with an older build can drop new habitat fields and other progress.
+
+## Solo habitat: Side Pressure Connector
+
+- Build > Habitat > Side Pressure Connector costs **2 Iron, 1 Titanium and 1 Silicon**. A room with a Left Pressure Door can now link to a third room via its facing front Pressure Door, six metres centre-to-centre on level, dry ground. The central room can keep both a front and a left link; each socket only holds one link.
+- Aim at the gap to fit it. When an endpoint floods, the branch stays installed but stops restoring oxygen until dry. Dismantle the connector from outside before trying to remove either attached door. The materials are refunded in full if the suit has space.
+- Existing v1 front links keep their original `connectors` rows. A side link adds an optional `branchLinks` field; removing the final side link removes that field. **Saving on an older build drops the branch.** Keep the exact newer save bytes before any downgrade and do not press Save on the older build to test a rollback.
 
 ## Existing review limits
 
 - Snap Extension Foundation chooses orientation from the front doorway. The generic Rotate control is visible but has no effect on it. Build the shell, door and connector separately.
-- The opt-in `?coop-preview=1` panel is an offline interface only. It cannot create or join rooms and does not change the solo save. The Left Pressure Door is solo-only in this review.
+- The opt-in `?coop-preview=1` panel is an offline interface only. It cannot create or join rooms and does not change the solo save. The Left Pressure Door and Side Pressure Connector are solo-only in this review.
 - Desktop and emulated touch review does not establish physical-device performance or a full campaign. The 6–8 hour active pacing target is still unmet.

@@ -1,13 +1,15 @@
 import { restoreLocker } from './HabitatLocker.js';
 
 const FOUNDATION_COST = {iron:3,titanium:1};
+const CONNECTOR_COST = {iron:2,titanium:1,silicon:1};
 export const HABITAT = Object.freeze({
   foundation: {label:'Habitat Foundation', cost:FOUNDATION_COST},
   extension: {label:'Snap Extension Foundation', cost:FOUNDATION_COST},
   shell: {label:'Habitat Room', cost:{iron:4,titanium:2}},
   seal: {label:'Pressure Door', cost:{silicon:2,cobalt:1}},
   leftDoor: {label:'Left Pressure Door', cost:{silicon:2,cobalt:1}},
-  connector: {label:'Pressure Connector', cost:{iron:2,titanium:1,silicon:1}},
+  connector: {label:'Pressure Connector', cost:CONNECTOR_COST},
+  branchConnector: {label:'Side Pressure Connector', cost:CONNECTOR_COST},
   window: {label:'Sealed Window', cost:{silicon:3,titanium:1}},
   locker: {label:'Habitat Locker', cost:{iron:2,titanium:1}},
   lamp: {label:'Battery Ceiling Light', cost:{silicon:2,cobalt:1}},
@@ -56,30 +58,43 @@ function connectorBetween(a,b) {
     a:a.id, b:b.id, seal:true, connector:true };
 }
 
+function sideConnectorBetween(a,b) {
+  if (!a?.seal || !a.leftDoor || !b?.seal || a===b || Math.abs(a.y-b.y)>HALL_MAX_STEP) return null;
+  const turn=mod4(a.turn+3);
+  if (mod4(turn+2)!==b.turn) return null;
+  const relative=roomLocal({...a,turn},b.x,b.z);
+  if (Math.abs(relative.x)>1e-5 || Math.abs(relative.z-ROOM_SPACING)>1e-5) return null;
+  return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,y:Math.max(a.y,b.y),turn,a:a.id,b:b.id,seal:true,connector:true,branch:true};
+}
+
 export class HabitatLayout {
   constructor(world) { this.world = world; this.reset(); }
   reset() { this.rooms = []; this.connectors=[]; this.nextId = 1; }
 
-  connected(roomId) { return this.connectors.some(c=>c.a===roomId || c.b===roomId); }
+  connected(roomId,port='front') {
+    return this.connectors.some(c=>c.branch ? (port==='left' ? c.a===roomId : c.b===roomId)
+      : port==='front' && (c.a===roomId || c.b===roomId));
+  }
 
-  connectorCandidate(x,z,player) {
+  connectorCandidate(x,z,player,branch=false) {
     let nearest=null;
     let distance=HALL_SNAP_RADIUS;
     const positions=new Map(this.rooms.filter(room=>room.seal).map(room=>[`${room.x}:${room.z}`,room]));
     for (const room of this.rooms) {
-      if (!room.seal) continue;
-      const yaw=room.turn*QUARTER;
+      if (!room.seal || (branch && !room.leftDoor)) continue;
+      const yaw=(branch ? mod4(room.turn+3) : room.turn)*QUARTER;
       const x2=room.x+Math.round(ROOM_SPACING*Math.sin(yaw));
       const z2=room.z+Math.round(ROOM_SPACING*Math.cos(yaw));
       const other=positions.get(`${x2}:${z2}`);
-      if (!other || other.id<=room.id) continue;
-      const c=connectorBetween(room,other);
+      if (!other || (!branch && other.id<=room.id)) continue;
+      const c=branch ? sideConnectorBetween(room,other) : connectorBetween(room,other);
       if (!c) continue;
       const delta=Math.hypot(c.x-x,c.z-z);
       if (delta<distance) { nearest=c; distance=delta; }
     }
-    if (!nearest) return {ok:false,reason:'Aim between two facing Pressure Doors, six metres apart on level ground.'};
-    if (this.connected(nearest.a) || this.connected(nearest.b)) return {ok:false,reason:'A doorway already has a connector.',anchor:nearest};
+    if (!nearest) return {ok:false,reason:branch ? 'Aim between a Left Pressure Door and a facing front Pressure Door.'
+      : 'Aim between two facing Pressure Doors, six metres apart on level ground.'};
+    if (this.connected(nearest.a,branch?'left':'front') || this.connected(nearest.b)) return {ok:false,reason:'A doorway already has a connector.',anchor:nearest};
     const ends=this.rooms.filter(r=>r.id===nearest.a || r.id===nearest.b);
     if (this.world.submerged(nearest.x,nearest.z) || [nearest,...ends].some(r=>this.world.flooded?.(r.x,r.y,r.z)))
       return {ok:false,reason:'Choose two dry rooms and a dry gap.',anchor:nearest};
@@ -115,7 +130,7 @@ export class HabitatLayout {
 
   candidate(kind,{x,z,turn=0,player,sourceId}) {
     if (!Object.hasOwn(HABITAT,kind) || !Number.isFinite(x) || !Number.isFinite(z)) return {ok:false,reason:'Invalid habitat placement.'};
-    if (kind==='connector') return this.connectorCandidate(x,z,player);
+    if (kind==='connector' || kind==='branchConnector') return this.connectorCandidate(x,z,player,kind==='branchConnector');
     if (kind==='extension') return this.extensionCandidate(sourceId,player);
     if (kind === 'foundation') {
       if (this.rooms.length >= MAX_ROOMS) return {ok:false,reason:'Habitat limit reached.'};
@@ -151,15 +166,16 @@ export class HabitatLayout {
     if (kind==='foundation' || kind==='extension') {
       room={...room,id:this.nextId++,shell:false,seal:false};
       this.rooms.push(room);
-    } else if (kind==='connector') this.connectors.push(room);
+    } else if (kind==='connector' || kind==='branchConnector') this.connectors.push(room);
     else room[kind]=kind==='locker' ? {} : true;
     return {ok:true,room};
   }
 
   remove(room,kind,player,inventory) {
-    const isConnector=kind==='connector';
-    if (!Object.hasOwn(HABITAT,kind) || (isConnector ? !this.connectors.includes(room)
+    const isConnector=kind==='connector' || kind==='branchConnector';
+    if (!Object.hasOwn(HABITAT,kind) || (isConnector ? !this.connectors.includes(room) || Boolean(room.branch)!==(kind==='branchConnector')
       : !this.rooms.includes(room) || (kind!=='foundation' && !room[kind]))) return {ok:false,reason:'Part no longer exists.'};
+    if (kind==='leftDoor' && this.connected(room.id,'left')) return {ok:false,reason:'Dismantle the attached side connector first.'};
     if (kind==='seal' && room.leftDoor) return {ok:false,reason:'Dismantle the left Pressure Door first.'};
     if (kind==='seal' && this.connected(room.id)) return {ok:false,reason:'Dismantle the attached connector first.'};
     if ((kind==='foundation' && room.shell) || (kind==='shell' && (room.seal || room.leftDoor || room.window || room.locker || room.lamp))) return {ok:false,reason:'Dismantle attached parts first.'};
@@ -189,7 +205,7 @@ export class HabitatLayout {
       const p=roomLocal(c,x,z);
       if (y<=c.y || y>=c.y+2.3 || Math.abs(p.x)>=.74 || Math.abs(p.z)>=CORRIDOR_LENGTH/2+.24) return false;
       const ends=this.rooms.filter(room=>room.id===c.a || room.id===c.b);
-      return ends.length===2 && ends.every(room=>room.seal && !this.world.flooded?.(room.x,room.y,room.z)) && !this.world.flooded?.(c.x,c.y,c.z);
+      return ends.length===2 && ends.every(room=>room.seal && (!c.branch || room.id!==c.a || room.leftDoor) && !this.world.flooded?.(room.x,room.y,room.z)) && !this.world.flooded?.(c.x,c.y,c.z);
     });
   }
 
@@ -221,8 +237,11 @@ export class HabitatLayout {
   }
 
   serialize() {
-    return this.rooms.length ? {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room,...(room.locker ? {locker:{...room.locker}} : {})})),
-      ...(this.connectors.length ? {connectors:this.connectors.map(({a,b})=>({a,b}))} : {})} : undefined;
+    if (!this.rooms.length) return undefined;
+    const connectors=[], branchLinks=[];
+    for (const {a,b,branch} of this.connectors) (branch ? branchLinks : connectors).push({a,b});
+    return {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room,...(room.locker ? {locker:{...room.locker}} : {})})),
+      ...(connectors.length ? {connectors} : {}), ...(branchLinks.length ? {branchLinks} : {})};
   }
 
   restore(data) {
@@ -248,6 +267,13 @@ export class HabitatLayout {
       if (!row || this.connected(row.a) || this.connected(row.b)) continue;
       const a=this.rooms.find(r=>r.id===row.a), b=this.rooms.find(r=>r.id===row.b);
       const c=connectorBetween(a,b);
+      if (c && this.world.height(c.x,c.z)<=c.y+.06) this.connectors.push(c);
+    }
+    // Legacy links keep precedence at their front sockets. A branch owns A's left and B's front only.
+    if (Array.isArray(data.branchLinks)) for (const row of data.branchLinks.slice(0,MAX_ROOMS)) {
+      if (!row || this.connected(row.a,'left') || this.connected(row.b)) continue;
+      const a=this.rooms.find(r=>r.id===row.a), b=this.rooms.find(r=>r.id===row.b);
+      const c=sideConnectorBetween(a,b);
       if (c && this.world.height(c.x,c.z)<=c.y+.06) this.connectors.push(c);
     }
     if (integer(data.nextId) && data.nextId<=1000000) this.nextId=Math.max(this.nextId,data.nextId);
