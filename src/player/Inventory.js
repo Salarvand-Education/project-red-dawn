@@ -142,7 +142,10 @@ export class Inventory {
       if (this.count(id) <= 0) return false;
       if (item.effect === 'oxygen') this.stats.addOxygen(item.amount);
       else if (item.effect === 'hydration') this.stats.addHydration(item.amount);
-      else if (item.effect === 'health' && !this.stats.addHealth?.(item.amount)) return false;
+      else if (item.effect === 'health') {
+        const accepted = this.stats.eatRation?.(item.amount) ?? this.stats.addHealth?.(item.amount);
+        if (!accepted) return false;
+      }
       this.items[id] -= 1;
       if (this.items[id] <= 0) delete this.items[id];
       this._emit();

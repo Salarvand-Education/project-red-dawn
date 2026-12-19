@@ -1,6 +1,7 @@
 import { POD } from '../world/LandingPod.js';
 import { BALANCE, clamp01 } from '../gameplay/TerraformBalance.js';
 import { tankCapacity, tankTier } from './OxygenEquipment.js';
+import { Hunger } from './Hunger.js';
 
 const S = BALANCE.survival;
 const SAFE_RADIUS = POD.padRadius + S.safePadding;
@@ -20,6 +21,7 @@ export class Stats {
     this.bus = bus;
     this.world = world;
     this.priority = 15;
+    this.hunger = new Hunger();
 
     this.oxygenTankTier = 0;
     this.oxygen = S.vitalsMax;
@@ -59,7 +61,8 @@ export class Stats {
     let damage = 0;
     if (this.oxygen <= 0) damage += S.oxygenEmptyDamage;
     if (this.hydration <= 0) damage += S.waterEmptyDamage;
-    if (damage > 0) this.health = Math.max(0, this.health - damage * dt);
+    const hungerDamage = this.hunger.tick(dt, inPod);
+    if (damage > 0 || hungerDamage > 0) this.health = Math.max(0, this.health - damage * dt - hungerDamage);
     else if (this.oxygen > S.regenerateAbove.oxygen && this.hydration > S.regenerateAbove.hydration) {
       this.health = Math.min(S.vitalsMax, this.health + S.healthRegen * (1 + (perks?.health ?? 0)) * dt);
     }
@@ -93,6 +96,7 @@ export class Stats {
       hydration: this.hydration,
       health: this.health,
       inSafeZone: this.inSafeZone,
+      ...(this.hunger.active ? {hunger:this.hunger.snapshot()} : {}),
     };
   }
 
@@ -114,7 +118,22 @@ export class Stats {
     return true;
   }
 
+  setHungerMode(mode) {
+    if (!this.hunger.setMode(mode)) return false;
+    this.bus.emit('stats:change', this.getSnapshot());
+    return true;
+  }
+
+  eatRation(amount) {
+    if (this.health <= 0) return false;
+    const nourished = this.hunger.eat();
+    const healed = this.addHealth(amount);
+    if (nourished && !healed) this.bus.emit('stats:change', this.getSnapshot());
+    return nourished || healed;
+  }
+
   revive() {
+    this.hunger.revive();
     this.oxygen = S.revive.oxygen;
     this.hydration = Math.max(this.hydration, S.revive.hydrationFloor);
     this.health = S.revive.health;
@@ -123,6 +142,7 @@ export class Stats {
   }
 
   reset() {
+    this.hunger.reset();
     this.oxygenTankTier = 0;
     this.oxygen = S.vitalsMax;
     this.hydration = S.vitalsMax;
@@ -132,12 +152,14 @@ export class Stats {
   }
 
   serialize() {
+    const hunger=this.hunger.serialize();
     return { oxygen: this.oxygen, hydration: this.hydration, health: this.health,
-      ...(this.oxygenTankTier ? { oxygenTankTier: this.oxygenTankTier } : {}) };
+      ...(this.oxygenTankTier ? { oxygenTankTier: this.oxygenTankTier } : {}), ...(hunger ? {hunger} : {}) };
   }
 
   restore(data) {
     if (!data) return;
+    this.hunger.restore(data.hunger);
     this.oxygenTankTier = tankTier(data.oxygenTankTier);
     this.oxygen = clamp(Number(data.oxygen) || 0, 0, this.oxygenCapacity);
     this.hydration = clamp(Number(data.hydration) || 0, 0, S.vitalsMax);

@@ -612,7 +612,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (!result.empty) {
       bus.emit(result.ok ? 'audio:use' : 'audio:denied');
       const message = result.ok ? `Used ${ITEMS[result.id].name}` : result.id === 'field_ration'
-        ? 'No healing needed right now.' : `No ${ITEMS[result.id].name} left`;
+        ? (stats.hunger.active ? 'Health and food are already full.' : 'No healing needed right now.') : `No ${ITEMS[result.id].name} left`;
       hud.toast(message);
     }
   }
@@ -723,6 +723,12 @@ function createGame(hud, bus, engine, orbitScene) {
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
+    hungerMode: () => stats.hunger.mode,
+    setHunger: selected => {
+      if (mode === 'menu' && hud.menu === 'pause' && stats.setHungerMode(selected)) {
+        hud.menuMessage(selected === 'off' ? 'Hunger off for this expedition.' : 'Hunger enabled. Eat Field Rations when food runs low.');
+      }
+    },
     growTrayStatus: () => growTray.snapshot(growConditions()), growTrayAction,
     automationTitle: () => automationTarget?.api.def.name ?? 'Field storage',
     automationRows: () => {

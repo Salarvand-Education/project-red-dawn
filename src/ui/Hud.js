@@ -1,4 +1,5 @@
 import { ITEMS, CONSUMABLE_IDS } from '../player/Inventory.js';
+import { HUNGER_MODES } from '../player/Hunger.js';
 import { authoredRuinRow } from './AuthoredRuinMap.js';
 import { surveyWreckRow } from './SurveyWreckMap.js';
 import { STRUCTURES, describeStructure } from '../gameplay/Machines.js';
@@ -138,6 +139,7 @@ export class Hud {
     for (const [id, field] of Object.entries({ 'pointer-lock': 'pointerLock', 'pause-pointer-lock': 'pointerLock', mute: 'mute', 'touch-setting': 'touch', shadows: 'shadows' })) {
       el(id).addEventListener('change', () => actions.setting(field, el(id).checked));
     }
+    if (actions.setHunger) this.mountHungerPreference();
     this.setSettings(settings);
     if (this.expedition) this.updateExpedition(this.expedition);
   }
@@ -271,6 +273,54 @@ export class Hud {
     const advice = data.inSafeZone ? 'Refilling in a safe zone' : noDrain ? 'Atmosphere sustains oxygen' : low
       ? 'Low oxygen. Use a capsule or return to safety.' : this.daylight === 0 ? 'Night increases oxygen use' : 'Return to the pod to refill';
     text(note, advice);
+    this.updateHunger(data.hunger);
+  }
+
+  updateHunger(status) {
+    if (status && !this.hungerMeter) {
+      const row=node('div',null,'vital hunger');
+      row.dataset.testid='hunger-status';
+      const label=node('span','Food');
+      const value=node('strong','100%');
+      const meter=node('progress');
+      meter.max=100;
+      meter.setAttribute('aria-label','Food');
+      row.append(label,value,meter);
+      el('fuel-row').after(row);
+      this.hungerMeter={row,value,meter};
+    }
+    if (this.hungerMeter) {
+      const {row,value,meter}=this.hungerMeter;
+      row.hidden=!status;
+      if (status) {
+        const shown=Math.round(status.food);
+        text(value,status.low ? `Low ${shown}%` : `${shown}%`);
+        meter.value=status.food;
+        row.dataset.state=status.low ? 'low' : 'normal';
+      }
+    }
+    const selected=this.actions?.hungerMode?.();
+    for (const button of this.hungerButtons ?? []) button.setAttribute('aria-pressed',String(button.dataset.hunger===selected));
+  }
+
+  mountHungerPreference() {
+    const group=node('div');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','Expedition hunger');
+    const buttons=node('div',null,'menu-tabs');
+    this.hungerButtons=Object.entries(HUNGER_MODES).map(([id,option])=>{
+      const button=node('button',option.label);
+      button.type='button';
+      button.dataset.hunger=id;
+      button.dataset.testid=`hunger-mode-${id}`;
+      button.setAttribute('aria-pressed',String(id===this.actions.hungerMode()));
+      button.addEventListener('click',()=>this.actions.setHunger(id));
+      return button;
+    });
+    buttons.append(...this.hungerButtons);
+    group.append(node('p','Hunger for this expedition','controls-help'),buttons,
+      node('p','Relaxed drains half as fast as Standard. Empty food costs health; rations and the landing pod help. Saved with this expedition.','controls-help'));
+    el('pause-actions').querySelector('.game-settings').after(group);
   }
 
   meter(id, value) {
