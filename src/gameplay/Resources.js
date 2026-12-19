@@ -1,0 +1,390 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const REACH = 4.8;
+const RESPAWN_TIME = 120;
+
+export const RESOURCE_TYPES = {
+  iron: {
+    name: 'Iron', item: 'iron', color: '#9aa1ab', emissive: '#3c434d', emissiveIntensity: 0.4,
+    roughness: 0.42, metalness: 0.75, yields: 5, count: 14, edge: 0.85,
+  },
+  titanium: {
+    name: 'Titanium', item: 'titanium', color: '#6f86a8', emissive: '#21395c', emissiveIntensity: 0.9,
+    roughness: 0.34, metalness: 0.8, yields: 4, count: 14, edge: 0.9,
+  },
+  silicon: {
+    name: 'Silicon', item: 'silicon', color: '#e09a2d', emissive: '#8a4a08', emissiveIntensity: 1.0,
+    roughness: 0.2, metalness: 0.35, yields: 4, count: 13, edge: 1.0,
+  },
+  ice: {
+    name: 'Ice', item: 'ice', color: '#c9f3ff', emissive: '#3aa8cc', emissiveIntensity: 0.9,
+    roughness: 0.12, metalness: 0.05, yields: 4, count: 13, edge: 0.82, transparent: true, opacity: 0.8,
+  },
+  cobalt: {
+    name: 'Cobalt', item: 'cobalt', color: '#1c3a9a', emissive: '#2f6bff', emissiveIntensity: 1.8,
+    roughness: 0.3, metalness: 0.5, yields: 3, count: 15, edge: 0.78,
+  },
+  magnesium: {
+    name: 'Magnesium', item: 'magnesium', color: '#f1d7dc', emissive: '#6b4a52', emissiveIntensity: 0.45,
+    roughness: 0.55, metalness: 0.3, yields: 4, count: 13, edge: 0.9,
+  },
+};
+
+const TYPE_ORDER = ['iron', 'titanium', 'silicon', 'ice', 'cobalt', 'magnesium'];
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function random() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Non-indexed, UV-free transformed copy of a primitive for merging. */
+function part(geo, opts = {}) {
+  const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = opts;
+  let g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  g.deleteAttribute('uv');
+  g.scale(sx, sy, sz);
+  if (rx) g.rotateX(rx);
+  if (ry) g.rotateY(ry);
+  if (rz) g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+}
+
+function mergeCluster(parts) {
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
+  merged.computeVertexNormals();
+  merged.computeBoundingSphere();
+  merged.computeBoundingBox();
+  return merged;
+}
+
+function buildNodeGeometry(type) {
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  switch (type) {
+    case 'iron':
+      return mergeCluster([
+        part(box(0.95, 0.8, 0.95), { x: 0, y: 0.4, ry: 0.3 }),
+        part(box(0.62, 0.55, 0.62), { x: 0.56, y: 0.27, z: 0.12, ry: 0.7 }),
+        part(box(0.5, 0.44, 0.5), { x: -0.52, y: 0.22, z: -0.15, ry: 1.1 }),
+      ]);
+    case 'titanium':
+      return mergeCluster([
+        part(new THREE.OctahedronGeometry(0.42, 0), { y: 0.85, sx: 0.8, sy: 2.3, sz: 0.8 }),
+        part(new THREE.OctahedronGeometry(0.36, 0), { x: 0.44, y: 0.55, z: 0.18, rz: -0.36, sx: 0.65, sy: 1.7, sz: 0.65 }),
+        part(new THREE.OctahedronGeometry(0.34, 0), { x: -0.42, y: 0.45, z: -0.12, rz: 0.4, rx: 0.2, sx: 0.62, sy: 1.45, sz: 0.62 }),
+      ]);
+    case 'silicon':
+      return mergeCluster([
+        part(new THREE.OctahedronGeometry(0.5, 0), { y: 0.72, sy: 1.55 }),
+        part(new THREE.OctahedronGeometry(0.3, 0), { x: 0.5, y: 0.42, z: 0.2, rz: -0.42, sy: 1.15 }),
+        part(new THREE.OctahedronGeometry(0.28, 0), { x: -0.46, y: 0.36, z: -0.16, rz: 0.46, sy: 1.05 }),
+      ]);
+    case 'ice':
+      return mergeCluster([
+        part(box(0.95, 0.9, 0.95), { y: 0.44, ry: 0.25 }),
+        part(box(0.6, 0.72, 0.6), { x: 0.55, y: 0.34, z: 0.2, ry: 0.5 }),
+        part(box(0.5, 0.5, 0.5), { x: -0.5, y: 0.23, z: -0.2, ry: 0.85 }),
+      ]);
+    case 'cobalt':
+      return mergeCluster([
+        part(new THREE.IcosahedronGeometry(0.45, 0), { y: 0.4 }),
+        part(new THREE.OctahedronGeometry(0.3, 0), { x: 0.28, y: 0.72, z: -0.06, sx: 0.7, sy: 1.85, sz: 0.7 }),
+        part(new THREE.OctahedronGeometry(0.22, 0), { x: -0.3, y: 0.56, z: 0.1, rz: 0.32, sx: 0.7, sy: 1.6, sz: 0.7 }),
+      ]);
+    case 'magnesium':
+    default:
+      return mergeCluster([
+        part(new THREE.DodecahedronGeometry(0.48, 0), { y: 0.36 }),
+        part(box(0.5, 0.4, 0.5), { x: 0.48, y: 0.2, z: 0.15, ry: 0.8 }),
+        part(box(0.42, 0.34, 0.42), { x: -0.42, y: 0.17, z: -0.1, ry: 0.4 }),
+      ]);
+  }
+}
+
+/**
+ * Collectible low-poly resource nodes: six types drawn as InstancedMesh,
+ * raycast targeting within reach, per-node yields and respawn.
+ */
+export class Resources {
+  constructor(scene, bus, terrain) {
+    this.scene = scene;
+    this.bus = bus;
+    this.terrain = terrain;
+    this.priority = 35;
+
+    this.group = new THREE.Group();
+    this.group.name = 'Resources';
+    scene.add(this.group);
+
+    this.meshes = [];
+    this.nodes = [];
+    this.highlighted = null;
+    this._respawnPending = false;
+
+    const random = mulberry32(0x0c0b417);
+    const sites = [];
+
+    for (const type of TYPE_ORDER) {
+      const def = RESOURCE_TYPES[type];
+      const geometry = buildNodeGeometry(type);
+      const material = new THREE.MeshStandardMaterial({
+        name: `Resource_${type}`,
+        color: def.color,
+        emissive: def.emissive,
+        emissiveIntensity: def.emissiveIntensity,
+        roughness: def.roughness,
+        metalness: def.metalness,
+        flatShading: true,
+        transparent: Boolean(def.transparent),
+        opacity: def.opacity ?? 1,
+      });
+
+      const typeNodes = [];
+      for (let i = 0; i < def.count; i++) {
+        let site = null;
+        for (let attempt = 0; attempt < 80 && !site; attempt++) {
+          const near = i < 6;
+          const angle = random() * Math.PI * 2;
+          const radius = near ? 13 + random() * 22 : 15 + random() * 66;
+          const x = Math.cos(angle) * radius;
+          const z = Math.sin(angle) * radius;
+          if (Math.hypot(x, z) < 12) continue;
+          if (this.terrain.getSlopeAt(x, z) > def.edge) continue;
+          // keep the pod ramp path clear
+          if (Math.abs(x) < 3 && z > 0 && z < 12) continue;
+          let clear = true;
+          for (const other of sites) {
+            const dx = other.x - x;
+            const dz = other.z - z;
+            if (dx * dx + dz * dz < 4.2 * 4.2) {
+              clear = false;
+              break;
+            }
+          }
+          if (!clear) continue;
+          site = { x, z };
+        }
+        if (!site) continue;
+
+        const scale = 0.95 + random() * 0.45;
+        const y = this.terrain.getHeightAt(site.x, site.z) - 0.06;
+        sites.push(site);
+        typeNodes.push({
+          id: `${type}_${i}`,
+          type,
+          x: site.x,
+          y,
+          z: site.z,
+          scale,
+          rot: random() * Math.PI * 2,
+          remaining: def.yields,
+          max: def.yields,
+          alive: true,
+          respawnAt: 0,
+          index: typeNodes.length,
+          hitRadius: 0.95 * scale,
+        });
+      }
+
+      const mesh = new THREE.InstancedMesh(geometry, material, typeNodes.length);
+      mesh.name = `ResourceNodes_${type}`;
+      mesh.castShadow = !def.transparent;
+      mesh.receiveShadow = true;
+      mesh.userData.nodes = typeNodes;
+      mesh.userData.type = type;
+      mesh.userData.dirty = false;
+
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < typeNodes.length; i++) {
+        const n = typeNodes[i];
+        dummy.position.set(n.x, n.y, n.z);
+        dummy.rotation.set(0, n.rot, 0);
+        dummy.scale.setScalar(n.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+
+      this.group.add(mesh);
+      this.meshes.push(mesh);
+      this.nodes.push(...typeNodes);
+    }
+
+    // Single reusable highlight cage around the targeted node.
+    this.highlight = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0x8dffe4,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        toneMapped: false,
+      })
+    );
+    this.highlight.name = 'ResourceHighlight';
+    this.highlight.visible = false;
+    this.highlight.frustumCulled = false;
+    scene.add(this.highlight);
+
+    this._raycaster = new THREE.Raycaster();
+    this._raycaster.far = REACH + 0.5;
+  }
+
+  /** Find the closest alive node under the view ray within reach. */
+  pick(origin, direction, reach = REACH) {
+    const ray = this._raycaster.ray;
+    ray.origin.copy(origin);
+    ray.direction.copy(direction);
+    this._raycaster.far = reach + 0.5;
+    const hits = this._raycaster.intersectObjects(this.meshes, false);
+    for (let i = 0; i < hits.length; i++) {
+      const hit = hits[i];
+      if (hit.distance > reach) break;
+      const nodes = hit.object.userData.nodes;
+      const node = nodes && nodes[hit.instanceId];
+      if (node && node.alive) {
+        return { node, point: hit.point, distance: hit.distance, mesh: hit.object };
+      }
+    }
+    return null;
+  }
+
+  setHighlight(node) {
+    if (this.highlighted === node) return;
+    this.highlighted = node;
+    if (!node) {
+      this.highlight.visible = false;
+      return;
+    }
+    this.highlight.visible = true;
+    this.highlight.position.set(node.x, node.y + 0.62 * node.scale, node.z);
+    this.highlight.scale.setScalar(node.hitRadius * 1.5);
+  }
+
+  /** Remove one unit from a node. Returns { ok, depleted }. */
+  mine(node, elapsed) {
+    if (!node || !node.alive) return { ok: false, depleted: false };
+    node.remaining -= 1;
+    let depleted = false;
+    if (node.remaining <= 0) {
+      node.remaining = 0;
+      node.alive = false;
+      node.respawnAt = elapsed + RESPAWN_TIME;
+      depleted = true;
+      this._setNodeMatrix(node);
+    }
+    return { ok: true, depleted };
+  }
+
+  _setNodeMatrix(node) {
+    const mesh = this.meshes.find((m) => m.userData.type === node.type);
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    if (node.alive) {
+      dummy.position.set(node.x, node.y, node.z);
+      dummy.rotation.set(0, node.rot, 0);
+      dummy.scale.setScalar(node.scale);
+    } else {
+      dummy.position.set(node.x, node.y - 50, node.z);
+      dummy.scale.setScalar(0.0001);
+    }
+    dummy.updateMatrix();
+    mesh.setMatrixAt(node.index, dummy.matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }
+
+  update(dt, elapsed) {
+    // Respawn depleted nodes.
+    if (!this._respawnPending) {
+      for (let i = 0; i < this.nodes.length; i++) {
+        const n = this.nodes[i];
+        if (!n.alive && n.respawnAt !== 0) {
+          this._respawnPending = true;
+          break;
+        }
+      }
+    }
+    if (this._respawnPending) {
+      let pending = false;
+      for (let i = 0; i < this.nodes.length; i++) {
+        const n = this.nodes[i];
+        if (!n.alive && n.respawnAt !== 0) {
+          if (n.respawnAt < 0) n.respawnAt = elapsed + RESPAWN_TIME;
+          if (elapsed >= n.respawnAt) {
+            n.alive = true;
+            n.remaining = n.max;
+            n.respawnAt = 0;
+            this._setNodeMatrix(n);
+            if (this.highlighted === n) this.setHighlight(n);
+            this.bus.emit('resources:respawn', { type: n.type });
+          } else {
+            pending = true;
+          }
+        }
+      }
+      this._respawnPending = pending;
+    }
+
+    if (this.highlight.visible) {
+      const pulse = 1 + Math.sin(elapsed * 6) * 0.05;
+      this.highlight.rotation.y += dt * 1.2;
+      if (this.highlighted) {
+        this.highlight.scale.setScalar(this.highlighted.hitRadius * 1.5 * pulse);
+      }
+    }
+  }
+
+  reset() {
+    for (const n of this.nodes) {
+      if (n.remaining === n.max && n.alive) continue;
+      n.remaining = n.max;
+      n.alive = true;
+      n.respawnAt = 0;
+      this._setNodeMatrix(n);
+    }
+    this._respawnPending = false;
+    this.setHighlight(null);
+  }
+
+  serialize() {
+    const changed = [];
+    for (const n of this.nodes) {
+      if (n.remaining !== n.max) changed.push({ id: n.id, remaining: n.remaining });
+    }
+    return changed;
+  }
+
+  restore(saved) {
+    if (!Array.isArray(saved)) return;
+    const map = new Map();
+    for (const entry of saved) if (entry && entry.id) map.set(entry.id, entry.remaining);
+    for (const n of this.nodes) {
+      if (!map.has(n.id)) continue;
+      const rem = Math.max(0, Math.min(n.max, Math.floor(Number(map.get(n.id)) || 0)));
+      if (rem === n.remaining && (rem > 0) === n.alive) continue;
+      n.remaining = rem;
+      if (rem <= 0) {
+        n.alive = false;
+        n.respawnAt = -1; // pending: update() starts the respawn timer
+      } else {
+        n.alive = true;
+        n.respawnAt = 0;
+      }
+      this._setNodeMatrix(n);
+    }
+    // Dead nodes with a pending timer need the respawn scan.
+    this._respawnPending = true;
+  }
+}
