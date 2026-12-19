@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { STRUCTURES, createStructure, createGhost, computePower } from './Machines.js';
 import { STRUCTURE_COSTS } from './Recipes.js';
+import { BALANCE, machineUnlocked, STAGES } from './TerraformBalance.js';
 
-const PLACE_DISTANCE = 4.6;
-const MAX_SLOPE = 0.55;
-const WORLD_LIMIT = 80;
-const POD_CLEAR_RADIUS = 7.6;
+const { distance: PLACE_DISTANCE, maxSlope: MAX_SLOPE, worldLimit: WORLD_LIMIT,
+  podClearance: POD_CLEAR_RADIUS, separation, playerClearance } = BALANCE.build;
 
 /**
  * Ghost preview placement, terrain alignment, the building registry, power
@@ -50,10 +49,19 @@ export class BuildSystem {
     return this.placing !== null;
   }
 
+  get stage() { return this.world.getStage?.() ?? 0; }
+
+  lockReason(kind) {
+    return Object.hasOwn(STRUCTURES, kind) && !machineUnlocked(kind, this.stage)
+      ? `Unlocks at ${STAGES[STRUCTURES[kind].stage].name}` : '';
+  }
+
   startPlacement(kind) {
     const def = STRUCTURES[kind];
     const cost = STRUCTURE_COSTS[kind];
-    if (!def || !cost) return false;
+    if (!Object.hasOwn(STRUCTURES, kind) || !cost) return false;
+    const locked = this.lockReason(kind);
+    if (locked) { this.bus.emit('toast', locked); return false; }
     if (!this.inventory.canAfford(cost)) {
       this.bus.emit('audio:denied');
       return false;
@@ -92,6 +100,9 @@ export class BuildSystem {
     const cost = STRUCTURE_COSTS[kind];
     const r = Math.hypot(x, z);
 
+    const locked = this.lockReason(kind);
+    if (locked) return { valid: false, reason: locked };
+    if (this.world.isSubmerged?.(x, z)) return { valid: false, reason: 'Choose dry ground' };
     if (r > WORLD_LIMIT) return { valid: false, reason: 'Outside the survey zone' };
     if (r < POD_CLEAR_RADIUS + def.radius) return { valid: false, reason: 'Too close to the landing pod' };
     if (this.terrain.getSlopeAt(x, z) > MAX_SLOPE) return { valid: false, reason: 'Ground too steep' };
@@ -99,13 +110,13 @@ export class BuildSystem {
     // Not on top of the player.
     const pdx = x - camera.position.x;
     const pdz = z - camera.position.z;
-    if (Math.hypot(pdx, pdz) < def.blockRadius + 1.0) return { valid: false, reason: 'Too close to you' };
+    if (Math.hypot(pdx, pdz) < def.blockRadius + playerClearance) return { valid: false, reason: 'Too close to you' };
 
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
       const dx = x - b.x;
       const dz = z - b.z;
-      const min = def.radius + STRUCTURES[b.kind].radius + 0.25;
+      const min = def.radius + STRUCTURES[b.kind].radius + separation;
       if (dx * dx + dz * dz < min * min) return { valid: false, reason: 'Blocked by another structure' };
     }
 
@@ -168,12 +179,14 @@ export class BuildSystem {
 
     // --- power grid & machine animation
     const daylight = this.world.getDaylight ? this.world.getDaylight() : 1;
-    const power = computePower(this.buildings, daylight);
+    const power = computePower(this.buildings, daylight, this.stage);
     this.power = power;
     const ctx = { daylight, speed: power.low ? Math.max(0, power.factor) : 1 };
 
     for (let i = 0; i < this.buildings.length; i++) {
-      this.buildings[i].api.update(dt, elapsed, ctx);
+      const building = this.buildings[i];
+      const unlocked = machineUnlocked(building.kind, this.stage);
+      building.api.update(dt, elapsed, { ...ctx, unlocked, speed: unlocked ? ctx.speed : 0 });
     }
 
     this._powerTimer += dt;
@@ -194,7 +207,8 @@ export class BuildSystem {
     const kind = this.placing.kind;
     const def = STRUCTURES[kind];
     const cost = STRUCTURE_COSTS[kind];
-    if (!this._valid) {
+    if (this.lockReason(kind)) return false;
+    if (!this._valid || this.world.isSubmerged?.(this._x, this._z)) {
       this.bus.emit('audio:denied');
       this.bus.emit('toast', this._reason || 'Cannot build here');
       return false;
@@ -220,7 +234,7 @@ export class BuildSystem {
   /** Add a structure to the world (used by placement and by save loading). */
   placeAt(kind, x, z, rotY = 0) {
     const def = STRUCTURES[kind];
-    if (!def) return null;
+    if (!Object.hasOwn(STRUCTURES, kind)) return null;
     const y = this.terrain.getHeightAt(x, z);
     const api = createStructure(kind, this.particles);
     api.group.position.set(x, y, z);
@@ -318,7 +332,7 @@ export class BuildSystem {
     this.clearAll();
     if (!Array.isArray(saved)) return;
     for (const entry of saved) {
-      if (!entry || !STRUCTURES[entry.kind]) continue;
+      if (!entry || !Object.hasOwn(STRUCTURES, entry.kind)) continue;
       const x = Number(entry.x);
       const z = Number(entry.z);
       if (!Number.isFinite(x) || !Number.isFinite(z)) continue;

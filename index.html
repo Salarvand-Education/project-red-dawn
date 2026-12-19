@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1513">
+  <meta name="description" content="Red Dawn, a first-person survival and terraforming game.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath fill=%27%23ff9d66%27 d=%27M16 2 31 29h-7L16 13 8 29H1z%27/%3E%3C/svg%3E">
+  <title>Red Dawn | Terraforming Expedition</title>
+</head>
+<body>
+  <canvas id="world" aria-label="Red Dawn first-person world"></canvas>
+  <main id="game-ui">
+    <section id="mission" class="mission panel" aria-label="Terraforming mission" hidden>
+      <div class="panel-kicker"><span class="signal"></span> TERRAFORMING <span id="stage-index" class="stage-index"></span></div>
+      <h2 id="stage-name">Barren Wasteland</h2>
+      <div class="next-line"><span>NEXT STAGE</span><strong id="next-stage" data-testid="next-stage">Blue Sky</strong></div>
+      <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
+      <div class="section-label">NEXT OBJECTIVE</div>
+      <p id="next-objective" data-testid="next-objective"></p>
+      <p id="resource-guide" class="detail" hidden></p>
+      <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
+      <button type="button" id="submit-survey" data-testid="submit-survey" hidden></button>
+      <div id="field-job" hidden><strong id="field-job-title"></strong><p id="field-job-detail" class="detail"></p><p id="field-job-reward" class="detail"></p><button type="button" id="finish-field-job" data-testid="finish-field-job">Claim reward (J)</button></div>
+      <div id="stage-unlocks" class="unlocks" hidden></div>
+      <div id="metrics" class="metrics" aria-label="Planet conditions"></div>
+    </section>
+    <section id="telemetry" aria-label="Suit and power grid" hidden>
+      <div class="panel telemetry">
+        <div class="panel-kicker"><span class="signal"></span> SUIT TELEMETRY</div>
+        <div class="vital oxygen" data-testid="oxygen-status"><span>Oxygen</span><strong id="oxygen-number">100%</strong><progress id="oxygen" max="100" value="100" aria-label="Oxygen"></progress></div>
+        <p id="oxygen-note" class="detail"></p>
+        <div class="vital water"><span>Hydration</span><strong id="hydration-number">100%</strong><progress id="hydration" max="100" value="100" aria-label="Hydration"></progress></div>
+        <div class="vital health"><span>Health</span><strong id="health-number">100%</strong><progress id="health" max="100" value="100" aria-label="Health"></progress></div>
+        <div class="vital fuel" id="fuel-row" hidden><span>Jetpack</span><strong id="fuel-number">100%</strong><progress id="fuel" max="100" value="100" aria-label="Jetpack fuel"></progress></div>
+      </div>
+      <div class="panel telemetry grid" data-testid="power-status">
+        <div class="panel-kicker"><span class="signal"></span> POWER GRID <span id="clock"></span></div>
+        <div class="reading" id="power-number">0 / 0</div>
+        <p class="detail" id="power-note">Supply / demand</p>
+      </div>
+    </section>
+    <div id="crosshair" aria-hidden="true" hidden><i></i></div>
+    <div id="prompt" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="placement-controls" hidden><button type="button" id="place">Place</button><button type="button" id="rotate">Rotate</button><button type="button" id="cancel-placement">Cancel</button></div>
+    <div id="quickbar" hidden>
+      <div id="hotbar" aria-label="Quick items"></div>
+      <div id="shortcuts" aria-label="Game controls">
+        <button type="button" id="open-build" data-testid="open-build"><kbd>B</kbd> Build</button>
+        <button type="button" id="open-inventory" data-testid="open-inventory"><kbd>I</kbd> Inventory</button>
+        <button type="button" id="open-pause" data-testid="open-pause"><kbd>Esc</kbd> Pause</button>
+      </div>
+    </div>
+    <div id="touch-controls" hidden>
+      <div id="joystick" aria-label="Move joystick"><i></i></div>
+      <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-interact">Interact / mine</button><button type="button" id="touch-jump">Jump</button></div>
+    </div>
+    <section id="landing" class="landing" aria-labelledby="landing-title">
+      <div class="landing-frame">
+        <div class="landing-brand"><span class="brand-mark" aria-hidden="true"></span> EXPEDITION CONTROL</div>
+        <div class="landing-copy">
+          <div class="landing-kicker"><span class="signal"></span> SURFACE OPERATIONS / 01</div>
+          <h1 id="landing-title">RED<br><em>DAWN</em></h1>
+          <p id="landing-caption">Land on a barren world. Build the machines that make it livable.</p>
+          <div class="landing-actions"><button type="button" id="deploy" class="primary" data-testid="deploy">Begin expedition <span aria-hidden="true">↗</span></button><button type="button" id="continue" data-testid="continue-game" hidden>Continue saved expedition</button></div>
+          <label class="setting"><input type="checkbox" id="pointer-lock" checked> Capture mouse for first-person look</label>
+          <p id="startup-error" role="alert" hidden></p>
+        </div>
+        <div class="landing-footer"><span>PLANETARY TERRAFORMING PROGRAM</span><span>01 // FIELD OPERATIONS</span></div>
+      </div>
+    </section>
+    <dialog id="game-menu" aria-labelledby="menu-title">
+      <div class="menu-header"><div><div class="panel-kicker"><span class="signal"></span> EXPEDITION CONTROL</div><h2 id="menu-title"></h2></div><button type="button" id="close-menu" aria-label="Close menu" data-testid="close-menu">×</button></div>
+      <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="pause">Pause</button></div>
+      <p id="menu-note" class="detail" role="status"></p>
+      <div id="menu-list" class="menu-list"></div>
+      <div id="pause-actions" hidden>
+        <div class="save-actions"><button type="button" id="resume" class="primary">Resume</button><button type="button" id="save" data-testid="save-game">Save game</button><button type="button" id="load" data-testid="load-game">Load game</button></div>
+        <div id="load-confirm" class="save-actions" hidden><span>Replace unsaved progress with your saved expedition?</span><button type="button" id="confirm-load" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div>
+        <div class="game-settings"><label class="setting"><input type="checkbox" id="mute"> Mute audio</label><label class="setting"><input type="checkbox" id="pause-pointer-lock" checked> Capture mouse</label><label class="setting"><input type="checkbox" id="touch-setting"> Show touch controls</label><label class="setting"><input type="checkbox" id="shadows" checked> Render shadows</label></div>
+        <p class="controls-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>E</kbd> Interact / hold to mine · <kbd>F</kbd> Remove · <kbd>R</kbd> Rotate · <kbd>Space</kbd> Jump · <kbd>Shift</kbd> Sprint · <kbd>1</kbd><kbd>2</kbd> Use supplies</p>
+        <p class="controls-help">If mouse capture is off or unavailable, drag in the world to look. On touch devices, use the joystick and drag the world to aim.</p>
+      </div>
+    </dialog>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

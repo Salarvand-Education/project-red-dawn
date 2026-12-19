@@ -1,13 +1,9 @@
 import { POD } from '../world/LandingPod.js';
+import { BALANCE, clamp01 } from '../gameplay/TerraformBalance.js';
 
-const O2_DRAIN = 0.7; // per second outside the pod safe zone
-const O2_REFILL = 20; // per second inside the pod safe zone
-const WATER_DRAIN = 0.3;
-const HEALTH_REGEN = 1.4;
-const O2_EMPTY_DAMAGE = 4;
-const WATER_EMPTY_DAMAGE = 2.2;
-const SAFE_RADIUS = POD.padRadius + 1.2;
-const SAVE_EVERY = 0.1;
+const S = BALANCE.survival;
+const SAFE_RADIUS = POD.padRadius + S.safePadding;
+const REPORT_EVERY = 0.1;
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -19,13 +15,14 @@ function clamp(v, min, max) {
  * drops and the player is sent back to the pod.
  */
 export class Stats {
-  constructor(bus) {
+  constructor(bus, world = {}) {
     this.bus = bus;
+    this.world = world;
     this.priority = 15;
 
-    this.oxygen = 100;
-    this.hydration = 100;
-    this.health = 100;
+    this.oxygen = S.vitalsMax;
+    this.hydration = S.vitalsMax;
+    this.health = S.vitalsMax;
 
     this.enabled = true;
     this.inSafeZone = true;
@@ -38,22 +35,29 @@ export class Stats {
     if (!this.enabled) return;
     const x = camera.position.x;
     const z = camera.position.z;
-    this.inSafeZone = Math.hypot(x, z) <= SAFE_RADIUS;
+    const inPod = Math.hypot(x, z) <= SAFE_RADIUS;
+    this.inSafeZone = inPod || (this.world.isOxygenOutpostNear?.(x, z) ?? false);
+    const stage = this.world.getStage?.() ?? 0;
+    const oxygenUse = S.phaseOxygenUse[stage] ?? 1;
+    const darkness = 1 - clamp01(this.world.getDaylight?.() ?? 1);
 
     // Oxygen
-    if (this.inSafeZone) this.oxygen = Math.min(100, this.oxygen + O2_REFILL * dt);
-    else this.oxygen = Math.max(0, this.oxygen - O2_DRAIN * dt);
+    if (this.inSafeZone || oxygenUse === 0) this.oxygen = Math.min(S.vitalsMax, this.oxygen + S.oxygenRefill * dt);
+    else this.oxygen = Math.max(0, this.oxygen - (S.oxygenOutside + S.oxygenNightExtra * darkness) * oxygenUse * dt);
 
     // Hydration
-    this.hydration = Math.max(0, this.hydration - WATER_DRAIN * dt);
+    // The pod can always get a stranded player back on their feet.
+    if (inPod && this.hydration < S.waterRecoveryBelow) {
+      this.hydration = Math.min(S.waterRecoveryBelow, this.hydration + S.podWaterRefill * dt);
+    } else if (!inPod) this.hydration = Math.max(0, this.hydration - S.waterDrain * dt);
 
     // Health
     let damage = 0;
-    if (this.oxygen <= 0) damage += O2_EMPTY_DAMAGE;
-    if (this.hydration <= 0) damage += WATER_EMPTY_DAMAGE;
+    if (this.oxygen <= 0) damage += S.oxygenEmptyDamage;
+    if (this.hydration <= 0) damage += S.waterEmptyDamage;
     if (damage > 0) this.health = Math.max(0, this.health - damage * dt);
-    else if (this.oxygen > 25 && this.hydration > 15) {
-      this.health = Math.min(100, this.health + HEALTH_REGEN * dt);
+    else if (this.oxygen > S.regenerateAbove.oxygen && this.hydration > S.regenerateAbove.hydration) {
+      this.health = Math.min(S.vitalsMax, this.health + S.healthRegen * dt);
     }
 
     if (this.health <= 0 && !this._deathEmitted) {
@@ -62,14 +66,14 @@ export class Stats {
     }
     if (this.health > 0) this._deathEmitted = false;
 
-    const low = this.oxygen < 25 || this.health < 30;
+    const low = this.oxygen < S.warningBelow.oxygen || this.health < S.warningBelow.health;
     if (low !== this._low) {
       this._low = low;
       this.bus.emit('stats:low', low);
     }
 
     this._emitTimer += dt;
-    if (this._emitTimer >= SAVE_EVERY) {
+    if (this._emitTimer >= REPORT_EVERY) {
       this._emitTimer = 0;
       this.bus.emit('stats:change', this.getSnapshot());
     }
@@ -85,27 +89,27 @@ export class Stats {
   }
 
   addOxygen(amount) {
-    this.oxygen = clamp(this.oxygen + amount, 0, 100);
+    this.oxygen = clamp(this.oxygen + amount, 0, S.vitalsMax);
     this.bus.emit('stats:change', this.getSnapshot());
   }
 
   addHydration(amount) {
-    this.hydration = clamp(this.hydration + amount, 0, 100);
+    this.hydration = clamp(this.hydration + amount, 0, S.vitalsMax);
     this.bus.emit('stats:change', this.getSnapshot());
   }
 
   revive() {
-    this.oxygen = 75;
-    this.hydration = Math.max(this.hydration, 60);
-    this.health = 75;
+    this.oxygen = S.revive.oxygen;
+    this.hydration = Math.max(this.hydration, S.revive.hydrationFloor);
+    this.health = S.revive.health;
     this._deathEmitted = false;
     this.bus.emit('stats:change', this.getSnapshot());
   }
 
   reset() {
-    this.oxygen = 100;
-    this.hydration = 100;
-    this.health = 100;
+    this.oxygen = S.vitalsMax;
+    this.hydration = S.vitalsMax;
+    this.health = S.vitalsMax;
     this._deathEmitted = false;
     this.bus.emit('stats:change', this.getSnapshot());
   }
@@ -116,9 +120,9 @@ export class Stats {
 
   restore(data) {
     if (!data) return;
-    this.oxygen = clamp(Number(data.oxygen) || 0, 0, 100);
-    this.hydration = clamp(Number(data.hydration) || 0, 0, 100);
-    this.health = clamp(Number(data.health) || 0, 0.01, 100);
+    this.oxygen = clamp(Number(data.oxygen) || 0, 0, S.vitalsMax);
+    this.hydration = clamp(Number(data.hydration) || 0, 0, S.vitalsMax);
+    this.health = clamp(Number(data.health) || 0, 0.01, S.vitalsMax);
     this._deathEmitted = false;
     this.bus.emit('stats:change', this.getSnapshot());
   }

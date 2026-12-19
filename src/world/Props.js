@@ -420,6 +420,13 @@ export class Props {
     }
   }
 
+  setFloraInstant(value) {
+    this.setFloraTarget(value);
+    this.flora = this.floraTarget;
+    this._floraDirty = false;
+    this._applyFlora();
+  }
+
   _applyFlora() {
     const f = this.flora;
     const dummy = this._dummy;

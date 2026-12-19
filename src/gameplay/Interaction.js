@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { RESOURCE_TYPES } from './Resources.js';
 import { STRUCTURES, describeStructure } from './Machines.js';
 
-const RESOURCE_REACH = 4.8;
-const BUILDING_REACH = 6.5;
-const MINE_INTERVAL = 0.5;
+import { BALANCE } from './TerraformBalance.js';
+const { reach: RESOURCE_REACH, buildReach: BUILDING_REACH, interval: MINE_INTERVAL } = BALANCE.mining;
 
 /**
  * Main interaction coordinator: raycast targeting (machines first, then
@@ -190,7 +189,7 @@ export class Interaction {
     if (buildingWins) {
       const b = buildingHit.building;
       const def = STRUCTURES[b.kind];
-      const isStation = b.kind === 'crafting_station';
+      const isStation = (b.kind === 'crafting_station' || b.kind === 'restoration_hub') && !this.buildSystem.lockReason(b.kind);
       this.resources.setHighlight(null);
       this._stopMining();
       this._setTarget(b, { kind: isStation ? 'station' : 'building', id: b.id, name: def.name });
@@ -198,8 +197,8 @@ export class Interaction {
       const info = describeStructure(b.kind);
       if (isStation) {
         const prompt = this.input.touchUI
-          ? `<span class="prompt-title">Crafting Station</span> <span class="prompt-sub">${info}</span>`
-          : `<kbd>E</kbd> Use Crafting Station <span class="prompt-sub">${info}</span>`;
+          ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">${info}</span>`
+          : `<kbd>E</kbd> Use ${def.name} <span class="prompt-sub">${info}</span>`;
         this.hud.setPrompt(prompt);
         if (pressedInteract) this.bus.emit('ui:craftingrequest');
       } else {

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { POD } from '../world/LandingPod.js';
+import { BALANCE } from '../gameplay/TerraformBalance.js';
 
 const EYE_HEIGHT = 1.7;
-const WALK_SPEED = 5.4;
-const SPRINT_SPEED = 8.8;
+const { walk: WALK_SPEED, sprint: SPRINT_SPEED } = BALANCE.player;
 const GRAVITY = 24;
 const JUMP_SPEED = 8.4;
 const GROUND_ACCEL = 14;

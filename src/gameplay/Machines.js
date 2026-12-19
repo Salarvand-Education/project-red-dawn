@@ -1,71 +1,27 @@
 import * as THREE from 'three';
+import { BALANCE, MACHINES, machineUnlocked } from './TerraformBalance.js';
 
 /**
  * Functional low-poly sci-fi structures built from composed Three.js
  * primitives with emissive accents, plus the power grid calculation.
  */
-export const STRUCTURES = {
-  wind_turbine: {
-    name: 'Wind Turbine',
-    desc: 'Spins day and night to make power.',
-    radius: 1.5,
-    blockRadius: 1.0,
-    powerProduce: 6,
-    powerProduceDay: 0,
-    powerUse: 0,
-    outputs: {},
-  },
-  solar_panel: {
-    name: 'Solar Panel',
-    desc: 'Makes more power in daylight, none at night.',
-    radius: 1.4,
-    blockRadius: 0.9,
-    powerProduce: 0,
-    powerProduceDay: 9,
-    powerUse: 0,
-    outputs: {},
-  },
-  drill_t1: {
-    name: 'Drill T1',
-    desc: 'Vibrating shaft that builds atmospheric pressure.',
-    radius: 1.4,
-    blockRadius: 0.95,
-    powerProduce: 0,
-    powerProduceDay: 0,
-    powerUse: 1.5,
-    outputs: { pressure: 1.0 },
-  },
-  heater_t1: {
-    name: 'Heater T1',
-    desc: 'Glowing core that raises the temperature.',
-    radius: 1.3,
-    blockRadius: 0.9,
-    powerProduce: 0,
-    powerProduceDay: 0,
-    powerUse: 1.0,
-    outputs: { heat: 1.0 },
-  },
-  vegetube_t1: {
-    name: 'Vegetube T1',
-    desc: 'Glass tube with a growing plant. Makes oxygen and biomass.',
-    radius: 1.3,
-    blockRadius: 0.9,
-    powerProduce: 0,
-    powerProduceDay: 0,
-    powerUse: 1.0,
-    outputs: { oxygen: 1.0, biomass: 0.5 },
-  },
-  crafting_station: {
-    name: 'Crafting Station',
-    desc: 'Crafts Oxygen Capsules, Water Bottles and the Jetpack Upgrade.',
-    radius: 1.7,
-    blockRadius: 1.1,
-    powerProduce: 0,
-    powerProduceDay: 0,
-    powerUse: 0.5,
-    outputs: {},
-  },
+const structure = (name, desc, radius, blockRadius) => ({ name, desc, radius, blockRadius });
+const visuals = {
+  wind_turbine: structure('Wind Turbine', 'Day-and-night power.', 1.5, 1),
+  solar_panel: structure('Solar Panel', 'High power in daylight; none at night.', 1.4, 0.9),
+  drill_t1: structure('Drill T1', 'Builds atmospheric pressure.', 1.4, 0.95),
+  heater_t1: structure('Heater T1', 'Raises the temperature.', 1.3, 0.9),
+  vegetube_t1: structure('Vegetube T1', 'Produces oxygen and biomass after liquid water.', 1.3, 0.9),
+  crafting_station: structure('Crafting Station', 'Craft supplies and upgrades.', 1.7, 1.1),
+  climate_array: structure('Climate Array', 'Boosts heat and pressure together.', 1.5, 1),
+  condenser: structure('Condenser', 'Condenses moisture after the rains begin.', 1.5, 1),
+  thermal_generator: structure('Thermal Generator', 'Reliable power in any weather.', 1.5, 1),
+  oxygen_outpost: structure('Oxygen Outpost', 'A refill point when network power is sufficient.', 1.4, 1),
+  ecosystem_array: structure('Ecosystem Array', 'Establishes a larger oxygen-and-biomass cycle.', 1.6, 1.1),
+  restoration_hub: structure('Restoration Hub', 'A late-game power and resupply hub.', 1.6, 1.1),
 };
+export const STRUCTURES = Object.fromEntries(Object.entries(visuals).map(([kind, art]) =>
+  [kind, { ...art, ...MACHINES[kind] }]));
 
 let realMats = null;
 let ghostMat = null;
@@ -318,6 +274,23 @@ const BUILDERS = {
   },
 };
 
+// Reuse existing mesh kits. Distinct proportions identify each new function.
+function variant(builder, x, y, z) {
+  return (materials, ghost) => {
+    const built = builder(materials, ghost);
+    built.group.scale.set(x, y, z);
+    return built;
+  };
+}
+Object.assign(BUILDERS, {
+  climate_array: variant(BUILDERS.drill_t1, 1.1, 1.38, 1.1),
+  condenser: variant(BUILDERS.crafting_station, 0.9, 1.35, 1.2),
+  thermal_generator: variant(BUILDERS.heater_t1, 1.1, 1.55, 1.1),
+  oxygen_outpost: variant(BUILDERS.solar_panel, 0.75, 1.45, 0.75),
+  ecosystem_array: variant(BUILDERS.vegetube_t1, 1.22, 1.60, 1.22),
+  restoration_hub: variant(BUILDERS.crafting_station, 1.2, 1.2, 1.35),
+});
+
 /** Build a live structure instance. */
 export function createStructure(kind, particles) {
   const def = STRUCTURES[kind];
@@ -333,6 +306,7 @@ export function createStructure(kind, particles) {
     particleSink: particles,
     update(dt, elapsed, ctx) {
       ctx.particles = particles;
+      if (built.refs.plant) built.refs.plant.visible = ctx.unlocked;
       built.tick(built.refs, dt, elapsed, ctx, phase, group.position);
     },
   };
@@ -346,21 +320,23 @@ export function createGhost(kind) {
 }
 
 /** Power grid summary for all built structures. */
-export function computePower(buildings, daylight) {
+export function computePower(buildings, daylight, stage = 0) {
   let produced = 0;
   let consumed = 0;
   for (let i = 0; i < buildings.length; i++) {
-    const def = STRUCTURES[buildings[i].kind];
-    if (!def) continue;
+    const kind = buildings[i].kind;
+    if (!machineUnlocked(kind, stage)) continue;
+    const def = STRUCTURES[kind];
     produced += def.powerProduce + def.powerProduceDay * daylight;
     consumed += def.powerUse;
   }
-  const factor = consumed <= 0.0001 ? 1 : Math.min(1, produced / consumed);
+  const { epsilon } = BALANCE.power;
+  const factor = consumed <= epsilon ? 1 : Math.min(1, produced / consumed);
   return {
     produced,
     consumed,
     factor,
-    low: consumed > 0.0001 && produced + 0.0001 < consumed,
+    low: consumed > epsilon && produced + epsilon < consumed,
   };
 }
 
@@ -370,6 +346,7 @@ export function describeStructure(kind) {
   if (!def) return '';
   const parts = [];
   const o = def.outputs;
+  if (o.water) parts.push(`+${o.water.toFixed(2)} water/s`);
   if (o.pressure) parts.push(`+${o.pressure.toFixed(2)} nPa/s`);
   if (o.heat) parts.push(`+${o.heat.toFixed(2)} pK/s`);
   if (o.oxygen) parts.push(`+${o.oxygen.toFixed(2)} ppq/s O2`);

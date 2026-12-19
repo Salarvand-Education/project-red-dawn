@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BALANCE, daylightAt } from '../gameplay/TerraformBalance.js';
 
 const SKY_VERTEX = /* glsl */ `
 varying vec3 vWorldPosition;
@@ -62,9 +63,7 @@ const DUST_HEIGHT = 11;
 
 const CLOUD_COUNT = 18;
 const RAIN_COUNT = 180;
-const RAIN_PERIOD = 24;
-const RAIN_START = 15;
-const DAY_LENGTH = 420; // seconds for one full day/night cycle
+const { length: DAY_LENGTH, rainPeriod: RAIN_PERIOD, rainStart: RAIN_START } = BALANCE.day;
 
 function createDustTexture() {
   const canvas = document.createElement('canvas');
@@ -142,7 +141,7 @@ export class Environment {
     this.terrain = null;
 
     // Day/night: 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset.
-    this.dayTime = 0.32;
+    this.dayTime = BALANCE.day.startsAt;
     this.dayCount = 1;
     this.daylight = 1;
     this.sunElevation = 1;
@@ -320,6 +319,18 @@ export class Environment {
     this.targetTerrain = terrainValue === undefined ? this.targetTerraform : clamp01(Number(terrainValue) || 0);
   }
 
+  setTerraformInstant(sky, terrain, cloud) {
+    this.setTerraformTarget(sky, terrain);
+    this.setCloudTarget(cloud);
+    this.terraform = this.targetTerraform;
+    this.terrainLush = this.targetTerrain;
+    this.cloud = this.targetCloud;
+    this.cloudMesh.visible = this.cloud > 0.02;
+    this.cloudMaterial.opacity = this.cloud * 0.92;
+    this.rain.visible = this.raining = false;
+    this._applyTerraform();
+  }
+
   getTerraform() {
     return this.targetTerraform;
   }
@@ -353,7 +364,7 @@ export class Environment {
     }
     const elev = Math.sin((this.dayTime - 0.25) * Math.PI * 2);
     this.sunElevation = elev;
-    const daylight = clamp01(elev * 1.3);
+    const daylight = daylightAt(this.dayTime);
     this.daylight = daylight;
 
     // --- ease visual targets
@@ -443,7 +454,7 @@ export class Environment {
 
   _updateRain(dt, elapsed, camera) {
     const time = elapsed % RAIN_PERIOD;
-    const raining = this.cloud > 0.6 && time > RAIN_START;
+    const raining = this.cloud > BALANCE.day.rainCloudThreshold && time > RAIN_START;
     this.raining = raining;
     this.rain.visible = raining;
     if (!raining) return;

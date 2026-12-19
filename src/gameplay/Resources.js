@@ -1,37 +1,44 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const REACH = 4.8;
-const RESPAWN_TIME = 120;
+import { BALANCE, PHASE_RESOURCES } from './TerraformBalance.js';
+
+const mining = BALANCE.mining;
+const { reach: REACH, respawn: RESPAWN_TIME, nodeSeparation } = mining;
 
 export const RESOURCE_TYPES = {
   iron: {
     name: 'Iron', item: 'iron', color: '#9aa1ab', emissive: '#3c434d', emissiveIntensity: 0.4,
-    roughness: 0.42, metalness: 0.75, yields: 5, count: 14, edge: 0.85,
+    roughness: 0.42, metalness: 0.75,
   },
   titanium: {
     name: 'Titanium', item: 'titanium', color: '#6f86a8', emissive: '#21395c', emissiveIntensity: 0.9,
-    roughness: 0.34, metalness: 0.8, yields: 4, count: 14, edge: 0.9,
+    roughness: 0.34, metalness: 0.8,
   },
   silicon: {
     name: 'Silicon', item: 'silicon', color: '#e09a2d', emissive: '#8a4a08', emissiveIntensity: 1.0,
-    roughness: 0.2, metalness: 0.35, yields: 4, count: 13, edge: 1.0,
+    roughness: 0.2, metalness: 0.35,
   },
   ice: {
     name: 'Ice', item: 'ice', color: '#c9f3ff', emissive: '#3aa8cc', emissiveIntensity: 0.9,
-    roughness: 0.12, metalness: 0.05, yields: 4, count: 13, edge: 0.82, transparent: true, opacity: 0.8,
+    roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.8,
   },
   cobalt: {
     name: 'Cobalt', item: 'cobalt', color: '#1c3a9a', emissive: '#2f6bff', emissiveIntensity: 1.8,
-    roughness: 0.3, metalness: 0.5, yields: 3, count: 15, edge: 0.78,
+    roughness: 0.3, metalness: 0.5,
   },
   magnesium: {
     name: 'Magnesium', item: 'magnesium', color: '#f1d7dc', emissive: '#6b4a52', emissiveIntensity: 0.45,
-    roughness: 0.55, metalness: 0.3, yields: 4, count: 13, edge: 0.9,
+    roughness: 0.55, metalness: 0.3,
   },
 };
 
-const TYPE_ORDER = ['iron', 'titanium', 'silicon', 'ice', 'cobalt', 'magnesium'];
+for (const [id, config] of Object.entries(mining.deposits)) Object.assign(RESOURCE_TYPES[id], config);
+const TYPE_ORDER = [...Object.keys(RESOURCE_TYPES), ...Object.keys(PHASE_RESOURCES)];
+for (const [item, def] of Object.entries(PHASE_RESOURCES)) {
+  RESOURCE_TYPES[item] = { ...def, item, emissive: def.color, emissiveIntensity: 0.28,
+    roughness: 0.48, metalness: 0.34, edge: 0.9 };
+}
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -68,6 +75,11 @@ function mergeCluster(parts) {
 }
 
 function buildNodeGeometry(type) {
+  if (Object.hasOwn(PHASE_RESOURCES, type)) return mergeCluster([
+    part(new THREE.DodecahedronGeometry(0.56, 0), { y: 0.5, sy: 1.25 }),
+    part(new THREE.OctahedronGeometry(0.37, 0), { x: 0.5, y: 0.37, rz: -0.4 }),
+    part(new THREE.OctahedronGeometry(0.27, 0), { x: -0.4, y: 0.33, rz: 0.4 }),
+  ]);
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   switch (type) {
     case 'iron':
@@ -129,8 +141,9 @@ export class Resources {
     this.nodes = [];
     this.highlighted = null;
     this._respawnPending = false;
+    this.stage = 0;
 
-    const random = mulberry32(0x0c0b417);
+    const random = mulberry32(mining.seed);
     const sites = [];
 
     for (const type of TYPE_ORDER) {
@@ -151,21 +164,25 @@ export class Resources {
       const typeNodes = [];
       for (let i = 0; i < def.count; i++) {
         let site = null;
-        for (let attempt = 0; attempt < 80 && !site; attempt++) {
-          const near = i < 6;
+        for (let attempt = 0; attempt < mining.placementsPerNode && !site; attempt++) {
+          const near = i < mining.firstNearNodes;
           const angle = random() * Math.PI * 2;
-          const radius = near ? 13 + random() * 22 : 15 + random() * 66;
+          const [min, max] = def.stage === undefined
+            ? (near ? mining.nearRing : mining.worldRing) : [def.minRadius, def.maxRadius];
+          const radius = min + random() * (max - min);
           const x = Math.cos(angle) * radius;
           const z = Math.sin(angle) * radius;
-          if (Math.hypot(x, z) < 12) continue;
+          if (Math.hypot(x, z) < mining.podClearance) continue;
           if (this.terrain.getSlopeAt(x, z) > def.edge) continue;
+          // Newly exposed survey deposits stay on higher, walkable ground.
+          if (def.stage !== undefined && this.terrain.getHeightAt(x, z) < mining.phaseMinHeight) continue;
           // keep the pod ramp path clear
           if (Math.abs(x) < 3 && z > 0 && z < 12) continue;
           let clear = true;
           for (const other of sites) {
             const dx = other.x - x;
             const dz = other.z - z;
-            if (dx * dx + dz * dz < 4.2 * 4.2) {
+            if (dx * dx + dz * dz < nodeSeparation * nodeSeparation) {
               clear = false;
               break;
             }
@@ -197,6 +214,7 @@ export class Resources {
 
       const mesh = new THREE.InstancedMesh(geometry, material, typeNodes.length);
       mesh.name = `ResourceNodes_${type}`;
+      mesh.visible = (def.stage ?? 0) <= this.stage;
       mesh.castShadow = !def.transparent;
       mesh.receiveShadow = true;
       mesh.userData.nodes = typeNodes;
@@ -241,13 +259,30 @@ export class Resources {
     this._raycaster.far = REACH + 0.5;
   }
 
+  setStage(stage) {
+    this.stage = stage;
+    for (const mesh of this.meshes) mesh.visible = (RESOURCE_TYPES[mesh.userData.type].stage ?? 0) <= stage;
+    this.setHighlight(null);
+  }
+
+  nearest(type, x, z) {
+    let best = null;
+    let distance = Infinity;
+    for (const node of this.nodes) {
+      if (node.type !== type || !node.alive || (RESOURCE_TYPES[type].stage ?? 0) > this.stage) continue;
+      const d = Math.hypot(node.x - x, node.z - z);
+      if (d < distance) { distance = d; best = node; }
+    }
+    return best ? { node: best, distance } : null;
+  }
+
   /** Find the closest alive node under the view ray within reach. */
   pick(origin, direction, reach = REACH) {
     const ray = this._raycaster.ray;
     ray.origin.copy(origin);
     ray.direction.copy(direction);
     this._raycaster.far = reach + 0.5;
-    const hits = this._raycaster.intersectObjects(this.meshes, false);
+    const hits = this._raycaster.intersectObjects(this.meshes.filter((mesh) => mesh.visible), false);
     for (let i = 0; i < hits.length; i++) {
       const hit = hits[i];
       if (hit.distance > reach) break;
@@ -274,7 +309,7 @@ export class Resources {
 
   /** Remove one unit from a node. Returns { ok, depleted }. */
   mine(node, elapsed) {
-    if (!node || !node.alive) return { ok: false, depleted: false };
+    if (!node || !node.alive || !this.nodes.includes(node) || (RESOURCE_TYPES[node.type].stage ?? 0) > this.stage) return { ok: false, depleted: false };
     node.remaining -= 1;
     let depleted = false;
     if (node.remaining <= 0) {

@@ -1,171 +1,222 @@
-import { STRUCTURES } from './Machines.js';
+import { BALANCE, FIELD_JOBS, MACHINES, METRICS, STAGES, clamp01, machineUnlocked } from './TerraformBalance.js';
+export { METRICS, STAGES };
 
-/**
- * Terraforming engine.
- * Ti = Oxygen (ppq) + Heat (pK) + Pressure (nPa) + Biomass (g).
- * Each metric runs 0..100; Ti is their average as a 0..1 index.
- * Machine outputs drive the values and the visual stage targets.
- */
-export const STAGES = [
-  { name: 'Barren Wasteland', at: 0 },
-  { name: 'Blue Sky', at: 0.12 },
-  { name: 'Clouds & Rain', at: 0.38 },
-  { name: 'Liquid Water', at: 0.62 },
-  { name: 'Moss & Flora', at: 0.86 },
-];
+const blank = () => Object.fromEntries(METRICS.map((key) => [key, 0]));
+const prior = STAGES.map((_, index) => Object.assign({}, ...STAGES.slice(0, index).map((p) => p.gate)));
+const requireNumber = (n) => typeof n === 'number' && Number.isFinite(n);
+const limit = (n, low, high) => requireNumber(n) ? Math.max(low, Math.min(high, n)) : low;
 
-export const METRICS = ['oxygen', 'heat', 'pressure', 'biomass'];
-const CAP = 100;
-
-function smoothstep(a, b, x) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
+/** Drives physical gates from measured production, not a weighted-average score. */
 export class Terraforming {
-  constructor(bus, buildSystem, environment, water, props) {
-    this.bus = bus;
-    this.buildSystem = buildSystem;
-    this.environment = environment;
-    this.water = water;
-    this.props = props;
+  constructor(bus, buildSystem, environment, water, props, inventory = null, options = {}) {
+    Object.assign(this, { bus, buildSystem, environment, water, props, inventory, options });
     this.priority = 44;
+    this.reset();
+  }
 
-    this.values = { oxygen: 0, heat: 0, pressure: 0, biomass: 0 };
-    this.ti = 0;
+  reset() {
+    this.values = blank();
+    this.rates = blank();
+    this.counts = {};
     this.stage = 0;
-    this.debugVisual = null; // 0..1 preview override from the hidden debug slider
+    this.ti = 0;
+    this.surveyDone = false;
+    this.fieldJobsDone = [];
+    this.emitTimer = 0;
+    this.lastAudioT = -1;
+    this.inactive = false;
+    this.applyVisuals();
+  }
 
-    this._emitTimer = 0;
-    this._lastAudioT = -1;
-    this._rates = { oxygen: 0, heat: 0, pressure: 0, biomass: 0 };
+  // Visible progress is earned against the slowest required metric.
+  phaseProgress() {
+    const gate = STAGES[this.stage].gate;
+    if (!gate) return 1;
+    return Math.min(...Object.keys(gate).map((key) =>
+      clamp01((this.values[key] - (prior[this.stage][key] ?? 0)) / (gate[key] - (prior[this.stage][key] ?? 0)))));
+  }
 
-    bus.on('terraform:debug', (value) => {
-      const v = Number(value);
-      if (Number.isFinite(v)) this.debugVisual = clamp01(v);
-    });
-    bus.on('terraform:debugreset', () => {
-      this.debugVisual = null;
-    });
+  supplySurvey() {
+    const survey = STAGES[this.stage].survey;
+    if (!survey || this.surveyDone || this.phaseProgress() < BALANCE.surveyStartsAt || !this.inventory) return false;
+    if (!this.inventory.pay({ [survey.item]: survey.amount })) return false;
+    this.surveyDone = true;
+    this.bus.emit('terraform:survey', this.stage);
+    this.publish();
+    return true;
+  }
+
+  #fieldJob() {
+    const progress = this.phaseProgress();
+    const jobs = FIELD_JOBS[this.stage];
+    const incomplete = jobs.map((job, index) => ({ job, index })).filter(({ index }) => !this.fieldJobsDone.includes(index));
+    const current = incomplete.findLast(({ job }) => progress >= job.at) ?? incomplete[0];
+    if (!current) return null;
+    const { job, index } = current;
+    const position = this.options.getPlayerPosition?.();
+    const daylight = this.options.getDaylight?.();
+    const power = this.buildSystem.power.factor;
+    const steps = [];
+    let ready = progress >= job.at;
+    if (!ready) steps.push(`Available at ${Math.round(job.at * 100)}% phase progress.`);
+    function check(condition, label) {
+      if (!condition) { ready = false; steps.push(label); }
+    }
+    if (job.zone) {
+      const [x, z] = job.zone;
+      const dx = x - (position?.x ?? 0);
+      const dz = z - (position?.z ?? 0);
+      const distance = Math.hypot(dx, dz);
+      const heading = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(Math.round(Math.atan2(dx, -dz) * 4 / Math.PI) + 8) % 8];
+      check(position && distance <= BALANCE.fieldZoneRadius, `Visit sector ${x}, ${z} (${Math.ceil(distance)} m ${heading}).`);
+    }
+    if (job.nearby) {
+      check(position && this.buildSystem.buildings.some((b) => b.kind === job.nearby &&
+        Math.hypot(b.x - position.x, b.z - position.z) <= BALANCE.survival.outpostRadius), 'Approach an Oxygen Outpost.');
+    }
+    if (job.power !== undefined) check(power >= job.power, `Supply at least ${Math.round(job.power * 100)}% grid power.`);
+    if (job.daylight !== undefined) check(daylight >= job.daylight, 'Run the check in full daylight.');
+    if (job.darkness !== undefined) check(daylight <= job.darkness, 'Run the check at night.');
+    if (job.generators) {
+      const total = this.buildSystem.buildings.filter(({ kind }) => machineUnlocked(kind, this.stage) && MACHINES[kind].powerProduce > 0).length;
+      check(total >= job.generators, `Install ${job.generators} generators that work through the night.`);
+    }
+    for (const [kind, n] of Object.entries(job.needs ?? {})) {
+      check((this.counts[kind] ?? 0) >= n, `Install ${n} ${kind.replaceAll('_', ' ')}.`);
+    }
+    if (job.deposit) check(this.inventory?.canAfford(job.deposit),
+      `Bring ${Object.entries(job.deposit).map(([id, n]) => `${n} ${id}`).join(', ')}.`);
+    return { index, job, report: { title: job.title, detail: steps.join(' ') || 'Ready to log the assignment.',
+      progress: incomplete.length ? (jobs.length - incomplete.length) / jobs.length : 1,
+      ready, reward: { ...job.reward }, zone: job.zone ?? null } };
+  }
+
+  completeFieldJob() {
+    const field = this.#fieldJob();
+    if (!field?.report.ready || !this.inventory || this.inactive) return false;
+    if (field.job.deposit && !this.inventory.pay(field.job.deposit)) return false;
+    this.fieldJobsDone.push(field.index);
+    this.inventory.refund(field.job.reward);
+    const phase = STAGES[this.stage];
+    for (const [key, limit] of Object.entries(phase.gate)) {
+      if (this.rates[key] <= 0) continue;
+      const amount = (limit - (prior[this.stage][key] ?? 0)) * field.job.credit;
+      this.values[key] = Math.min(limit, this.values[key] + amount);
+    }
+    this.bus.emit('toast', `${field.job.title} complete. Supplies and calibration credit received.`);
+    this.publish();
+    return true;
   }
 
   update(dt) {
-    const power = this.buildSystem.power;
-    const factor = power.low ? power.factor : 1;
-
-    // --- gather machine rates
-    const rates = this._rates;
-    rates.oxygen = 0;
-    rates.heat = 0;
-    rates.pressure = 0;
-    rates.biomass = 0;
-    const buildings = this.buildSystem.buildings;
-    for (let i = 0; i < buildings.length; i++) {
-      const def = STRUCTURES[buildings[i].kind];
-      if (!def) continue;
-      const out = def.outputs;
-      for (let m = 0; m < METRICS.length; m++) {
-        const key = METRICS[m];
-        if (out[key]) rates[key] += out[key];
-      }
+    if (!Number.isFinite(dt) || dt < 0) return;
+    const phase = STAGES[this.stage];
+    if (!phase.gate) { this.updateHud(dt); return; }
+    const counts = this.counts;
+    const rates = this.rates;
+    for (const kind in counts) counts[kind] = 0;
+    for (const key of METRICS) rates[key] = 0;
+    const powerFactor = this.inactive ? 0 : clamp01(this.buildSystem.power.factor);
+    for (const { kind } of this.buildSystem.buildings) {
+      if (!machineUnlocked(kind, this.stage)) continue;
+      counts[kind] = (counts[kind] ?? 0) + 1;
+      for (const key in MACHINES[kind].outputs) rates[key] += MACHINES[kind].outputs[key];
     }
-
-    // --- accumulate (capped per metric)
-    for (let m = 0; m < METRICS.length; m++) {
-      const key = METRICS[m];
-      if (rates[key] > 0 && this.values[key] < CAP) {
-        this.values[key] = Math.min(CAP, this.values[key] + rates[key] * factor * dt);
-      }
+    for (const key of METRICS) {
+      if (!(key in phase.gate) || this.values[key] >= phase.gate[key]) { rates[key] = 0; continue; }
+      // Apply shortage to generation first, so reserve machinery can recover a small brownout.
+      rates[key] = Math.min(rates[key] * powerFactor, phase.ceiling[key]);
+      this.values[key] = Math.min(phase.gate[key], this.values[key] + rates[key] * dt);
     }
-
-    const sum = this.values.oxygen + this.values.heat + this.values.pressure + this.values.biomass;
-    const ti = sum / (CAP * METRICS.length);
-    this.ti = ti;
-
-    // --- stage from the real Ti
-    let stage = 0;
-    for (let s = STAGES.length - 1; s >= 0; s--) {
-      if (ti >= STAGES[s].at) {
-        stage = s;
-        break;
-      }
+    const hasMachines = Object.entries(phase.machines).every(([kind, n]) => (counts[kind] ?? 0) >= n);
+    const hasMetrics = Object.entries(phase.gate).every(([key, amount]) => this.values[key] >= amount);
+    if (hasMachines && hasMetrics && powerFactor > 0 && (!phase.survey || this.surveyDone)) {
+      this.stage++;
+      this.surveyDone = false;
+      this.fieldJobsDone = [];
+      this.applyVisuals();
+      this.bus.emit('terraform:stage', { stage: this.stage, name: STAGES[this.stage].name });
+      this.bus.emit('audio:stageup');
+      this.publish();
     }
-    if (stage !== this.stage) {
-      const prev = this.stage;
-      this.stage = stage;
-      if (stage > prev) {
-        this.bus.emit('terraform:stage', { stage, name: STAGES[stage].name });
-        this.bus.emit('audio:stageup');
-      }
+    this.updateHud(dt);
+  }
+
+  updateHud(dt) {
+    this.emitTimer += dt;
+    if (this.emitTimer >= BALANCE.hudInterval) {
+      this.emitTimer = 0;
+      this.publish();
     }
+  }
 
-    // --- visual targets (debug slider previews the same curves)
-    const vis = this.debugVisual !== null ? this.debugVisual : ti;
-    const envT = 1 - Math.pow(1 - vis, 2.0);
-    const terrainT = smoothstep(0.52, 0.92, vis);
-    const cloudT = smoothstep(0.34, 0.5, vis);
-    const waterT = smoothstep(0.58, 0.88, vis);
-    const floraT = smoothstep(0.7, 0.95, vis);
+  publish() {
+    const phase = STAGES[this.stage];
+    const next = STAGES[this.stage + 1];
+    const nextProgress = this.phaseProgress();
+    this.ti = next ? (this.stage + nextProgress) / (STAGES.length - 1) : 1;
+    this.bus.emit('terraform:stats', {
+      ti: this.ti, tiPercent: this.ti * 100, values: { ...this.values },
+      rates: next ? { ...this.rates } : blank(), stage: this.stage, stageName: phase.name,
+      nextStage: next?.name ?? null, nextProgress, goal: phase.goal,
+      thresholds: phase.gate, requiredMachines: phase.machines, built: { ...this.counts },
+      fieldJob: this.#fieldJob()?.report ?? null, inactive: this.inactive, survey: phase.survey, surveyDone: this.surveyDone, surveyReady: nextProgress >= BALANCE.surveyStartsAt,
+    });
+  }
 
-    this.environment.setTerraformTarget(envT, terrainT);
-    this.environment.setCloudTarget(cloudT);
-    this.water.setTarget(waterT);
-    this.props.setFloraTarget(floraT);
-
-    if (Math.abs(envT - this._lastAudioT) > 0.01) {
-      this._lastAudioT = envT;
-      this.bus.emit('terraform:change', envT);
+  applyVisuals({ instant = false } = {}) {
+    const phase = STAGES[this.stage];
+    this.environment.setTerraformTarget(phase.sky, phase.flora);
+    this.environment.setCloudTarget(phase.cloud);
+    this.water.setTarget(phase.lake);
+    this.props.setFloraTarget(phase.flora);
+    if (instant) {
+      this.water.setLevelInstant?.(phase.lake);
+      this.environment.setTerraformInstant?.(phase.sky, phase.flora, phase.cloud);
+      this.props.setFloraInstant?.(phase.flora);
     }
-
-    // --- HUD payload (10 Hz)
-    this._emitTimer += dt;
-    if (this._emitTimer >= 0.1) {
-      this._emitTimer = 0;
-      const current = STAGES[this.stage];
-      const next = STAGES[this.stage + 1] || null;
-      const nextProgress = next ? clamp01((ti - current.at) / (next.at - current.at)) : 1;
-      this.bus.emit('terraform:stats', {
-        ti,
-        tiPercent: ti * 100,
-        values: { ...this.values },
-        rates: { ...rates },
-        stage: this.stage,
-        stageName: current.name,
-        nextStage: next ? next.name : null,
-        nextProgress,
-        debug: this.debugVisual !== null,
-        debugVisual: this.debugVisual,
-      });
+    if (phase.sky !== this.lastAudioT) {
+      this.lastAudioT = phase.sky;
+      this.bus.emit('terraform:change', phase.sky);
     }
   }
 
   serialize() {
-    return {
-      values: { ...this.values },
-      stage: this.stage,
-    };
+    return { schema: 1, values: { ...this.values }, stage: this.stage, surveyDone: this.surveyDone, fieldJobsDone: [...this.fieldJobsDone] };
   }
 
   restore(data) {
-    if (!data) return;
-    const values = data.values || data;
-    for (const key of METRICS) {
-      const n = Number(values[key]);
-      if (Number.isFinite(n)) this.values[key] = Math.min(CAP, Math.max(0, n));
+    this.reset();
+    if (data && typeof data === 'object') {
+      const values = data.values && typeof data.values === 'object' ? data.values : data;
+      if (data.schema === 1) {
+        const reportedStage = limit(Math.floor(data.stage), 0, STAGES.length - 1);
+        // A newer save must still satisfy every physical gate it claims to have passed.
+        for (let i = 0; i < reportedStage; i++) {
+          if (!Object.entries(STAGES[i].gate).every(([key, n]) => requireNumber(values[key]) && values[key] >= n)) break;
+          this.stage++;
+        }
+        for (const key of METRICS) {
+          const low = prior[this.stage][key] ?? 0;
+          const high = STAGES[this.stage].gate?.[key] ?? low;
+          this.values[key] = limit(values[key], low, high);
+        }
+        this.surveyDone = this.stage === reportedStage && Boolean(STAGES[this.stage].survey) && data.surveyDone === true
+          && this.phaseProgress() >= BALANCE.surveyStartsAt;
+        if (this.stage === reportedStage && Array.isArray(data.fieldJobsDone)) {
+          this.fieldJobsDone = [...new Set(data.fieldJobsDone.filter((index) => Number.isInteger(index) &&
+            index >= 0 && index < FIELD_JOBS[this.stage].length && this.phaseProgress() >= FIELD_JOBS[this.stage][index].at))];
+        }
+      } else if (values && typeof values === 'object') {
+        // Old saves had no water and could overproduce any metric in 200 s.
+        // Preserve proportional pressure/heat credit, not legacy tier claims or pre-water biomass.
+        for (const [key, gate] of Object.entries(STAGES[0].gate)) {
+          const old = Number(values[key]);
+          this.values[key] = limit(old, 0, BALANCE.legacy.cap) / BALANCE.legacy.cap * gate * BALANCE.legacy.maximumFirstGateCredit;
+        }
+      }
     }
-    this.debugVisual = null;
-    this._lastAudioT = -1;
-  }
-
-  reset() {
-    for (const key of METRICS) this.values[key] = 0;
-    this.ti = 0;
-    this.stage = 0;
-    this.debugVisual = null;
-    this._lastAudioT = -1;
+    this.applyVisuals({ instant: true });
+    this.publish();
   }
 }

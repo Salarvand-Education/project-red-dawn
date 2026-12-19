@@ -1,3 +1,5 @@
+import { BALANCE, PHASE_RESOURCES } from '../gameplay/TerraformBalance.js';
+
 /**
  * Item stacks, resource counts, consumable use and hotbar definitions.
  */
@@ -14,21 +16,22 @@ export const ITEMS = {
     kind: 'consumable',
     color: '#c9f4ff',
     effect: 'oxygen',
-    amount: 40,
-    desc: 'Restores 40% oxygen.',
+    amount: BALANCE.survival.capsuleEffect,
+    desc: `Restores ${BALANCE.survival.capsuleEffect}% oxygen.`,
   },
   water_bottle: {
     name: 'Water Bottle',
     kind: 'consumable',
     color: '#6fd2ff',
     effect: 'hydration',
-    amount: 40,
-    desc: 'Restores 40% hydration.',
+    amount: BALANCE.survival.flaskEffect,
+    desc: `Restores ${BALANCE.survival.flaskEffect}% hydration.`,
   },
   jetpack: { name: 'Jetpack Upgrade', kind: 'upgrade', color: '#ffb066' },
 };
 
-export const RESOURCE_IDS = ['iron', 'titanium', 'silicon', 'ice', 'cobalt', 'magnesium'];
+for (const [id, { name, color }] of Object.entries(PHASE_RESOURCES)) ITEMS[id] = { name, color, kind: 'resource' };
+export const RESOURCE_IDS = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'resource');
 export const CONSUMABLE_IDS = ['oxygen_capsule', 'water_bottle'];
 export const HOTBAR_SLOTS = ['oxygen_capsule', 'water_bottle', null, null, null];
 
@@ -51,7 +54,7 @@ export class Inventory {
   }
 
   add(id, amount = 1) {
-    if (!ITEMS[id] || amount <= 0) return 0;
+    if (!Object.hasOwn(ITEMS, id) || amount <= 0) return 0;
     const before = this.count(id);
     this.items[id] = Math.min(MAX_STACK, before + amount);
     const added = this.items[id] - before;
@@ -101,7 +104,7 @@ export class Inventory {
   }
 
   addQuiet(id, amount) {
-    if (!ITEMS[id]) return;
+    if (!Object.hasOwn(ITEMS, id)) return;
     this.items[id] = Math.min(MAX_STACK, this.count(id) + amount);
   }
 
@@ -138,7 +141,7 @@ export class Inventory {
   }
 
   reset() {
-    this.items = { iron: 12, titanium: 4, silicon: 5, ice: 2, cobalt: 3, magnesium: 3, oxygen_capsule: 2, water_bottle: 2 };
+    this.items = { ...BALANCE.startingItems };
     this._emit();
   }
 
@@ -149,11 +152,7 @@ export class Inventory {
   restore(data) {
     this.items = {};
     const items = data && data.items ? data.items : {};
-    const valid = {
-      iron: 1, titanium: 1, silicon: 1, ice: 1, cobalt: 1, magnesium: 1,
-      oxygen_capsule: 1, water_bottle: 1,
-    };
-    for (const id in valid) {
+    for (const id of Object.keys(ITEMS)) {
       const n = Math.floor(Number(items[id]) || 0);
       if (n > 0) this.items[id] = Math.min(MAX_STACK, n);
     }

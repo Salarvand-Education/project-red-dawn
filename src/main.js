@@ -1,0 +1,403 @@
+import './ui/hud.css';
+import { EventBus } from './core/EventBus.js';
+import { Engine } from './core/Engine.js';
+import { InputManager } from './core/InputManager.js';
+import { AudioManager } from './core/AudioManager.js';
+import { ParticlePool } from './core/Particles.js';
+import { SaveManager } from './core/SaveManager.js';
+import { Terrain } from './world/Terrain.js';
+import { LandingPod, POD } from './world/LandingPod.js';
+import { Environment, formatClock } from './world/Environment.js';
+import { Water } from './world/Water.js';
+import { Props } from './world/Props.js';
+import { Player } from './player/Player.js';
+import { Stats } from './player/Stats.js';
+import { Inventory, ITEMS } from './player/Inventory.js';
+import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
+import { BuildSystem } from './gameplay/BuildSystem.js';
+import { computePower } from './gameplay/Machines.js';
+import { CRAFT_RECIPES } from './gameplay/Recipes.js';
+import { Terraforming } from './gameplay/Terraforming.js';
+import { Interaction } from './gameplay/Interaction.js';
+import { BALANCE, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
+import { Hud } from './ui/Hud.js';
+
+const element = id => document.getElementById(id);
+const finite = n => typeof n === 'number' && Number.isFinite(n);
+const circle = (x, z, qx, qz, radius) => (x - qx) ** 2 + (z - qz) ** 2 < radius ** 2;
+
+function attachTouch(input, canvas) {
+  let looking = null;
+  const release = (node, pointer, callback) => {
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      node.addEventListener(type, event => { if (pointer(event.pointerId)) callback(); });
+    }
+  };
+  canvas.addEventListener('pointerdown', event => {
+    if (!input.active || !input.touchUI || looking) return;
+    looking = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!looking || looking.id !== event.pointerId) return;
+    input.addLookDelta(event.clientX - looking.x, event.clientY - looking.y);
+    looking.x = event.clientX;
+    looking.y = event.clientY;
+  });
+  release(canvas, id => looking?.id === id, () => { looking = null; });
+
+  const stick = element('joystick');
+  const thumb = stick.firstElementChild;
+  let moving = null;
+  const joystick = event => {
+    const rect = stick.getBoundingClientRect();
+    const radius = rect.width * 0.36;
+    const x = (event.clientX - rect.left - rect.width / 2) / radius;
+    const y = (event.clientY - rect.top - rect.height / 2) / radius;
+    const len = Math.max(1, Math.hypot(x, y));
+    input.setJoystick(x / len, -y / len);
+    thumb.style.transform = `translate(${radius * x / len}px, ${radius * y / len}px)`;
+  };
+  stick.addEventListener('pointerdown', event => {
+    if (!input.active || moving !== null) return;
+    moving = event.pointerId;
+    stick.setPointerCapture(moving);
+    joystick(event);
+  });
+  stick.addEventListener('pointermove', event => { if (event.pointerId === moving) joystick(event); });
+  release(stick, id => moving === id, () => {
+    moving = null;
+    input.setJoystick(0, 0);
+    thumb.style.transform = '';
+  });
+
+  for (const [id, action, held] of [
+    ['touch-interact', 'interact', value => input.setInteractHeld(value)],
+    ['touch-jump', 'jump', value => input.setJumpHeld(value)],
+    ['touch-deconstruct', 'deconstruct', () => {}],
+  ]) {
+    const button = element(id);
+    let down = null;
+    button.addEventListener('pointerdown', event => {
+      if (!input.active || down !== null) return;
+      down = event.pointerId;
+      button.setPointerCapture(down);
+      held(true);
+      input.trigger(action);
+    });
+    button.addEventListener('click', event => {
+      // Keyboard and assistive-technology activations lack a pointerdown.
+      if (event.detail === 0 && input.active) input.trigger(action);
+    });
+    release(button, pid => down === pid, () => { down = null; held(false); });
+  }
+}
+
+function createGame(hud, bus, engine) {
+  const { scene, camera, canvas } = engine;
+  const input = new InputManager(canvas, bus);
+  const audio = new AudioManager(bus);
+  const saves = new SaveManager();
+  const savedSettings = saves.loadSettings() ?? {};
+  const settings = {
+    pointerLock: savedSettings.pointerLock !== false,
+    mute: savedSettings.mute === true,
+    touch: typeof savedSettings.touch === 'boolean' ? savedSettings.touch : input.hasTouch,
+    shadows: savedSettings.shadows !== false,
+  };
+  const terrain = new Terrain();
+  const pod = new LandingPod();
+  const props = new Props(terrain);
+  const environment = new Environment(scene, bus);
+  const water = new Water(scene, terrain);
+  environment.bindTerrain(terrain);
+  scene.add(terrain.mesh, pod.group, props.group);
+
+  let terraform;
+  const world = {
+    buildings: [],
+    getStage: () => terraform?.stage ?? 0,
+    getDaylight: () => environment.getDaylight(),
+    getGroundHeightAt: (x, z) => pod.getFloorHeightAt(x, z, terrain.getHeightAt(x, z)),
+    isWallAt: (x, z) => pod.isWallAt(x, z) || world.buildings.some(b => circle(x, z, b.x, b.z, b.blockRadius)),
+    isSubmerged: (x, z) => water.mesh.visible && terrain.getHeightAt(x, z) < water.getLevel(),
+    isOxygenOutpostNear: (x, z) => build.power.factor >= BALANCE.power.outpostMinFactor &&
+      world.buildings.some(b => b.kind === 'oxygen_outpost' && machineUnlocked(b.kind, world.getStage()) &&
+        circle(x, z, b.x, b.z, BALANCE.survival.outpostRadius)),
+  };
+  const player = new Player(camera, input, bus, world);
+  const stats = new Stats(bus, world);
+  const inventory = new Inventory(bus, stats);
+  const particles = new ParticlePool(scene);
+  const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
+  const resources = new Resources(scene, bus, terrain);
+  // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
+  if (resources.group.parent !== scene) scene.add(resources.group);
+  terraform = new Terraforming(bus, build, environment, water, props, inventory, {
+    getPlayerPosition: () => player.position,
+    getDaylight: () => environment.getDaylight(),
+  });
+  const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
+  for (const system of [particles, player, stats, environment, pod, resources, build, terraform, water, props, interaction, audio]) engine.addSystem(system);
+
+  let mode = 'title';
+  let saveTime = 0;
+  let guideTime = 0;
+  const direction = (x, z) => {
+    const angle = ((Math.atan2(x, -z) + player.yaw) * 180 / Math.PI + 360) % 360;
+    return ['ahead', 'front right', 'right', 'behind right', 'behind', 'behind left', 'left', 'front left'][Math.round(angle / 45) % 8];
+  };
+
+  function guide() {
+    const needed = hud.phase?.survey?.item ?? (terraform.stage === 0 ? 'iron' : null);
+    const { x, z } = player.position;
+    if (!stats.inSafeZone && stats.oxygen < BALANCE.survival.warningBelow.oxygen) {
+      hud.setGuide(`Landing pod · ${Math.round(Math.hypot(x, z))} m ${direction(-x, -z)}`);
+      return;
+    }
+    const closest = needed && resources.nearest(needed, x, z);
+    hud.setGuide(closest ? `Nearest ${RESOURCE_TYPES[needed].name} · ${Math.round(closest.distance)} m ${direction(closest.node.x - x, closest.node.z - z)}` : '');
+  }
+
+  const saveData = () => ({
+    player: { x: player.position.x, z: player.position.z, yaw: player.yaw, pitch: player.pitch,
+      jetpackUnlocked: player.jetpackUnlocked, jetpackFuel: player.jetpackFuel },
+    environment: environment.getTime(), stats: stats.serialize(), inventory: inventory.serialize(),
+    buildings: build.serialize(), resources: resources.serialize(), terraform: terraform.serialize(),
+  });
+  const validSave = data => Boolean(data && !Array.isArray(data) && (
+    [data.player, data.stats, data.inventory, data.terraform, data.terraforming, data.environment, data.time].some(value => value && typeof value === 'object' && !Array.isArray(value)) ||
+    Array.isArray(data.buildings) || Array.isArray(data.resources)));
+
+  function persist(manual = false) {
+    const ok = saves.save(saveData());
+    if (ok) { hud.setSaved(true); saveTime = 0; }
+    if (manual) hud.menuMessage(ok ? 'Saved to this browser.' : 'Save failed. Browser storage may be full or unavailable.');
+  }
+
+  function syncFrame() {
+    // Update derived state immediately after load, without running the simulation forward.
+    environment.update(0, 0, camera);
+    bus.emit('time:change', { ...environment.getTime(), daylight: environment.getDaylight(), label: formatClock(environment.dayTime, environment.dayCount) });
+    build.power = computePower(build.buildings, daylightAt(environment.dayTime), terraform.stage);
+    hud.updatePower(build.power);
+    stats.update(0, 0, camera);
+    hud.updateVitals(stats.getSnapshot());
+    hud.updateFuel(player.jetpackFuel, player.jetpackUnlocked);
+    terraform.publish();
+    guide();
+  }
+
+  function resetWorld() {
+    build.cancelPlacement();
+    build.clearAll();
+    resources.reset();
+    terraform.reset();
+    terraform.applyVisuals({ instant: true });
+    resources.setStage(0);
+    stats.reset();
+    inventory.reset();
+    environment.setTime(BALANCE.day.startsAt, 1);
+    player.jetpackUnlocked = false;
+    player.respawn();
+    saveTime = 0;
+    syncFrame();
+  }
+
+  function restore(data) {
+    if (!validSave(data)) return false;
+    resetWorld();
+    const snapshot = data.player ?? {};
+    const limit = BALANCE.build.worldLimit;
+    const x = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
+    const z = finite(snapshot.z) ? snapshot.z : POD.spawn.z;
+    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z);
+    player.setPose({ x: safePose ? x : POD.spawn.x, z: safePose ? z : POD.spawn.z,
+      yaw: finite(snapshot.yaw) ? Math.atan2(Math.sin(snapshot.yaw), Math.cos(snapshot.yaw)) : 0,
+      pitch: finite(snapshot.pitch) ? Math.min(1.45, Math.max(-1.45, snapshot.pitch)) : 0.02 });
+    player.jetpackUnlocked = snapshot.jetpackUnlocked === true;
+    if (finite(snapshot.jetpackFuel)) player.jetpackFuel = Math.min(1, Math.max(0, snapshot.jetpackFuel));
+    const time = data.environment ?? data.time;
+    if (time) environment.setTime(time.dayTime, time.dayCount);
+    if (data.stats && ['oxygen', 'hydration', 'health'].every(key => finite(data.stats[key]))) stats.restore(data.stats);
+    if (data.inventory?.items && typeof data.inventory.items === 'object') inventory.restore(data.inventory);
+    terraform.restore(data.terraform ?? data.terraforming);
+    build.restore(data.buildings ?? data.structures);
+    resources.setStage(terraform.stage);
+    resources.restore(data.resources);
+    syncFrame();
+    return true;
+  }
+
+  function setPreference(field, value) {
+    settings[field] = value;
+    hud.setSettings(settings);
+    bus.emit('settings:mute', settings.mute);
+    input.setTouchMode(settings.touch ? 'on' : 'off');
+    engine.setShadowsEnabled(settings.shadows);
+    if (field) saves.saveSettings(settings);
+  }
+
+  function resume() {
+    mode = 'play';
+    hud.setMode(mode);
+    input.setActive(!document.hidden);
+    engine.setPaused(document.hidden);
+    audio.unlock();
+    if (settings.pointerLock && !input.touchUI) input.requestPointerLock();
+  }
+
+  function menu(kind) {
+    if (mode === 'title') return;
+    mode = 'menu';
+    input.setActive(false);
+    engine.setPaused(true);
+    input.exitPointerLock();
+    audio.setMining(false);
+    hud.setSaved(Boolean(validSave(saves.load())));
+    hud.openMenu(kind);
+  }
+
+  function start(fromSave) {
+    if (fromSave) {
+      if (!restore(saves.load())) {
+        hud.toast('No valid saved expedition found.');
+        hud.setSaved(false);
+        return;
+      }
+    } else {
+      resetWorld();
+    }
+    resume();
+    hud.toast(fromSave ? 'Expedition loaded.' : 'Start with wind power. Use B to open the build catalog.');
+  }
+
+  function use(index) {
+    if (mode !== 'play') return;
+    const result = inventory.useSlot(index);
+    if (!result.empty) {
+      bus.emit(result.ok ? 'audio:use' : 'audio:denied');
+      hud.toast(result.ok ? `Used ${ITEMS[result.id].name}` : `No ${ITEMS[result.id].name} left`);
+    }
+  }
+
+  function craftLock(id) {
+    const recipe = CRAFT_RECIPES[id];
+    if (recipe.unique && player.jetpackUnlocked) return 'Upgrade already installed';
+    return '';
+  }
+
+  function craft(id) {
+    if (mode !== 'menu' || hud.menu !== 'craft' || !Object.hasOwn(CRAFT_RECIPES, id) || craftLock(id)) return;
+    const recipe = CRAFT_RECIPES[id];
+    if (recipe.unique) player.jetpackUnlocked = true;
+    if (!inventory.pay(recipe.cost)) {
+      if (recipe.unique) player.jetpackUnlocked = false;
+      hud.menuMessage('Not enough materials.');
+      return;
+    }
+    if (!recipe.unique) inventory.add(recipe.output, recipe.qty);
+    hud.updateFuel(player.jetpackFuel, player.jetpackUnlocked);
+    bus.emit('audio:craft');
+    hud.menuMessage(recipe.unique ? 'Jetpack installed.' : `Crafted ${recipe.name}.`);
+  }
+
+  function survey() {
+    if (mode !== 'play') return;
+    hud.toast(terraform.supplySurvey() ? 'Survey sample submitted.' : 'Survey needs more progress or materials.');
+  }
+
+  function fieldJob() {
+    if (mode !== 'play' || !terraform.completeFieldJob) return;
+    if (!terraform.completeFieldJob()) hud.toast('Field job requirements not yet met.');
+  }
+
+  hud.connect({ inventory, build, settings, actions: {
+    start: () => start(false), continue: () => start(true), resume, menu, use, craft, craftLock, survey, fieldJob,
+    save: () => persist(true), setting: setPreference,
+    load: () => {
+      if (!restore(saves.load())) { hud.menuMessage('No valid saved expedition found.'); return; }
+      resume();
+      hud.toast('Expedition loaded.');
+    },
+    build: kind => {
+      if (build.startPlacement(kind)) resume();
+      else hud.menuMessage(build.lockReason(kind) || 'Not enough materials.');
+    },
+    interact: () => input.trigger('interact'), rotate: () => input.trigger('rotate'), cancel: () => build.cancelPlacement(),
+  } });
+
+  bus.on('terraform:stage', ({ name, stage }) => { resources.setStage(stage); hud.toast(`Stage reached: ${name}`); });
+  bus.on('stats:died', () => { player.respawn(); stats.revive(); hud.toast('Suit failure. Back at the landing pod.'); });
+  bus.on('build:modechange', ({ active }) => hud.setPlacement(active));
+  bus.on('build:ghost', ({ valid }) => hud.setPlacement(true, valid));
+  bus.on('ui:craftingrequest', () => menu('craft'));
+  bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });
+  bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Drag in the world to look.'));
+  bus.on('input:canvasclick', () => {
+    if (mode === 'play' && settings.pointerLock && !input.lockFailed) input.requestPointerLock();
+  });
+  bus.on('input:action', action => {
+    if (mode !== 'play') return;
+    if (action === 'build') { if (build.isPlacing) build.cancelPlacement(); else menu('build'); }
+    else if (action === 'inventory') menu('inventory');
+    else if (action === 'escape') { if (build.isPlacing && !input.pointerLocked) build.cancelPlacement(); else menu('pause'); }
+    else if (/^slot[1-5]$/.test(action)) use(Number(action.at(-1)) - 1);
+  });
+  window.addEventListener('keydown', event => {
+    // Escape opens pause through InputManager; don't also let the new dialog consume that same key.
+    if (mode === 'play' && event.code === 'Escape') event.preventDefault();
+    // InputManager's Tab game binding must not suppress normal dialog focus traversal.
+    if (mode === 'menu' && event.code === 'Tab') event.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('keydown', event => {
+    if (mode !== 'play' || event.repeat) return;
+    if (event.code === 'KeyG') survey();
+    if (event.code === 'KeyJ') fieldJob();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (mode !== 'play') return;
+    if (document.hidden) {
+      menu('pause');
+      hud.menuMessage('Paused while this tab was hidden.');
+    } else {
+      input.setActive(true);
+      engine.setPaused(false);
+    }
+  });
+
+  engine.addSystem({ priority: interaction.priority + 0.1, update(dt) {
+    saveTime += dt;
+    if (BALANCE.autosaveInterval && saveTime >= BALANCE.autosaveInterval) {
+      saveTime = 0;
+      persist();
+    }
+    guideTime += dt;
+    if (guideTime >= BALANCE.hudInterval) { guideTime = 0; guide(); }
+  } });
+  // Let BuildSystem validate the current camera pose, then consume placement actions before Interaction.
+  engine.addSystem({ priority: build.priority + 0.1, update() {
+    if (!build.isPlacing) return;
+    if (input.consume('rotate')) build.rotate();
+    if (input.consume('interact')) build.confirm();
+  } });
+
+  attachTouch(input, canvas);
+  setPreference();
+  resetWorld();
+  hud.setSaved(Boolean(validSave(saves.load())));
+  // A title-only viewpoint. New or continued play always restores the real player pose.
+  camera.position.set(11.6, 5.6, 16.8);
+  camera.lookAt(-3.7, 1.2, -0.5);
+  environment.update(0, 0, camera);
+  engine.start();
+}
+
+const bus = new EventBus();
+const hud = new Hud(bus);
+try {
+  createGame(hud, bus, new Engine(element('world'), bus));
+} catch (error) {
+  console.error(error);
+  hud.setTitleError('Could not start the 3D world. Try a current browser with WebGL 2 and hardware acceleration enabled.');
+}

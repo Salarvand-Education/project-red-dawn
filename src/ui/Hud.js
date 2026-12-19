@@ -1,0 +1,342 @@
+import { ITEMS } from '../player/Inventory.js';
+import { STRUCTURES, describeStructure } from '../gameplay/Machines.js';
+import { STRUCTURE_COSTS, STRUCTURE_ORDER, CRAFT_RECIPES, CRAFT_ORDER } from '../gameplay/Recipes.js';
+import { BALANCE, PHASE_RESOURCES, STAGES } from '../gameplay/TerraformBalance.js';
+
+const labels = { pressure: 'Pressure', heat: 'Heat', oxygen: 'Oxygen', water: 'Water', biomass: 'Biomass' };
+const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+const signed = n => (n >= 0 ? '+' : '') + number.format(n);
+const el = id => document.getElementById(id);
+const nameOf = id => ITEMS[id]?.name ?? id;
+const entries = record => Object.entries(record ?? {});
+const text = (node, value) => { if (node.textContent !== String(value)) node.textContent = value; };
+const node = (tag, content, cls) => {
+  const result = document.createElement(tag);
+  if (content != null) result.textContent = content;
+  if (cls) result.className = cls;
+  return result;
+};
+
+export class Hud {
+  constructor(bus) {
+    this.bus = bus;
+    this.mode = 'title';
+    this.phase = null;
+    this.daylight = 0;
+    this.suit = null;
+    this.power = null;
+    this.prompt = null;
+    this.toastTimer = 0;
+    const on = (key, fn) => bus.on(key, fn.bind(this));
+    on('terraform:stats', this.updateMission);
+    on('stats:change', this.updateVitals);
+    on('power:change', this.updatePower);
+    on('toast', this.toast);
+    on('player:fuel', ({ fuel, unlocked }) => this.updateFuel(fuel, unlocked));
+    on('time:change', ({ label, daylight }) => {
+      text(el('clock'), label);
+      this.daylight = daylight;
+      if (this.suit) this.updateVitals(this.suit);
+      if (this.power) this.updatePower(this.power);
+    });
+  }
+
+  connect({ inventory, build, settings, actions }) {
+    Object.assign(this, { inventory, build, settings, actions });
+    this.bus.on('inventory:changed', () => {
+      this.updateHotbar();
+      if (this.phase) this.updateSurvey();
+      if (this.mode === 'menu') this.renderMenu();
+    });
+    for (const [id, fn] of Object.entries({
+      deploy: actions.start, continue: actions.continue, 'open-build': () => actions.menu('build'),
+      'open-inventory': () => actions.menu('inventory'), 'open-pause': () => actions.menu('pause'),
+      'close-menu': actions.resume, resume: actions.resume, save: actions.save,
+      load: () => { el('load-confirm').hidden = false; el('confirm-load').focus(); },
+      'confirm-load': actions.load, 'cancel-load': () => { el('load-confirm').hidden = true; el('load').focus(); },
+      place: actions.interact, rotate: actions.rotate, 'cancel-placement': actions.cancel,
+      'submit-survey': actions.survey, 'finish-field-job': actions.fieldJob,
+    })) el(id).addEventListener('click', () => { this.bus.emit('ui:click'); fn(); });
+    for (const button of document.querySelectorAll('[data-open]')) {
+      button.addEventListener('click', () => actions.menu(button.dataset.open));
+    }
+    el('game-menu').addEventListener('cancel', event => { event.preventDefault(); actions.resume(); });
+    for (const [id, field] of Object.entries({ 'pointer-lock': 'pointerLock', 'pause-pointer-lock': 'pointerLock', mute: 'mute', 'touch-setting': 'touch', shadows: 'shadows' })) {
+      el(id).addEventListener('change', () => actions.setting(field, el(id).checked));
+    }
+    this.setSettings(settings);
+  }
+
+  setSettings(settings) {
+    el('pointer-lock').checked = el('pause-pointer-lock').checked = settings.pointerLock;
+    el('mute').checked = settings.mute;
+    el('touch-setting').checked = settings.touch;
+    el('shadows').checked = settings.shadows;
+  }
+
+  setTitleError(message) {
+    el('startup-error').hidden = false;
+    text(el('startup-error'), message);
+    el('deploy').disabled = true;
+    el('continue').disabled = true;
+  }
+
+  setSaved(available) {
+    el('continue').hidden = !available;
+    el('load').disabled = !available;
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    const active = mode === 'play';
+    const deployed = mode !== 'title';
+    el('landing').hidden = deployed;
+    for (const id of ['mission', 'telemetry']) el(id).hidden = !deployed;
+    for (const id of ['crosshair', 'quickbar', 'touch-controls']) el(id).hidden = !active;
+    el('prompt').hidden = !active || !this.prompt;
+    el('placement-controls').hidden = !active || !this.build?.isPlacing;
+    const dialog = el('game-menu');
+    if (mode !== 'menu' && dialog.open) dialog.close();
+    document.body.dataset.mode = mode;
+  }
+
+  setPrompt(html) {
+    // Interaction builds this markup only from the checked-in game strings and numeric node state.
+    if (html === this.prompt) return;
+    this.prompt = html;
+    const prompt = el('prompt');
+    prompt.hidden = !html || this.mode !== 'play';
+    prompt.innerHTML = html || '';
+  }
+
+  setTargetState(kind) {
+    el('crosshair').dataset.target = kind ?? (this.build?.isPlacing ? 'build' : 'none');
+  }
+
+  setPlacement(active, valid = false) {
+    el('placement-controls').hidden = this.mode !== 'play' || !active;
+    el('place').disabled = !valid;
+  }
+
+  toast(message) {
+    const body = el('toast');
+    text(body, message);
+    body.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { body.hidden = true; }, 4300);
+  }
+
+  updateVitals(data) {
+    this.suit = data;
+    for (const id of ['oxygen', 'hydration', 'health']) this.meter(id, data[id]);
+    const oxygen = el('oxygen');
+    const low = data.oxygen < BALANCE.survival.warningBelow.oxygen;
+    oxygen.parentElement.dataset.state = data.inSafeZone ? 'refill' : low ? 'low' : 'normal';
+    const noDrain = BALANCE.survival.phaseOxygenUse[this.phase?.stage ?? 0] === 0;
+    const note = el('oxygen-note');
+    note.dataset.tone = low && !data.inSafeZone ? 'warn' : data.inSafeZone || noDrain ? 'good' : '';
+    text(note, data.inSafeZone ? 'Refilling in a safe zone' : noDrain ? 'Atmosphere sustains oxygen' : low
+      ? 'Low oxygen. Use a capsule or return to safety.' : this.daylight === 0 ? 'Night increases oxygen use' : 'Return to the pod to refill');
+  }
+
+  meter(id, value) {
+    el(id).value = value ?? 0;
+    text(el(`${id}-number`), `${Math.round(value ?? 0)}%`);
+  }
+
+  updateFuel(fuel, unlocked) {
+    el('fuel-row').hidden = !unlocked;
+    if (unlocked) this.meter('fuel', fuel * 100);
+  }
+
+  updatePower(power) {
+    this.power = power;
+    const { produced, consumed, low, factor } = power;
+    const state = low ? 'low' : produced > 0 ? 'online' : 'idle';
+    el('power-number').closest('[data-testid=power-status]').dataset.state = state;
+    text(el('power-number'), `${number.format(produced)} / ${number.format(consumed)} kW`);
+    const note = el('power-note');
+    note.dataset.tone = low ? 'warn' : produced > 0 ? 'good' : '';
+    const night = this.daylight <= 0 ? ' · Solar offline at night' : '';
+    text(note, low ? `Shortfall · ${Math.round(factor * 100)}% grid output${night}` : produced > 0
+      ? `Supply / demand · ${signed(produced - consumed)} kW reserve${night}` : `No power generated${night}`);
+  }
+
+  updateMission(phase) {
+    const stageChanged = this.phase?.stage !== phase.stage;
+    this.phase = phase;
+    text(el('stage-index'), `${String(phase.stage + 1).padStart(2, '0')} / ${String(STAGES.length).padStart(2, '0')}`);
+    text(el('stage-name'), phase.stageName);
+    text(el('next-stage'), phase.nextStage ?? 'Planet complete');
+    el('stage-progress').value = phase.nextProgress;
+    text(el('next-objective'), phase.inactive ? `Production paused while idle. Move or act to resume. ${phase.goal}` : phase.goal);
+    this.checklist(phase);
+    if (stageChanged) {
+      const next = phase.stage + 1;
+      const unlocked = [
+        ...STRUCTURE_ORDER.filter(kind => STRUCTURES[kind].stage === next).map(kind => STRUCTURES[kind].name),
+        ...Object.values(PHASE_RESOURCES).filter(resource => resource.stage === next).map(resource => resource.name),
+      ];
+      const unlocks = el('stage-unlocks');
+      unlocks.hidden = unlocked.length === 0;
+      text(unlocks, unlocked.length ? `Next unlocks: ${unlocked.join(', ')}` : '');
+    }
+    const metrics = el('metrics');
+    if (!metrics.childElementCount) {
+      for (const key of Object.keys(labels)) {
+        const row = node('div', null, 'metric');
+        row.append(node('span', labels[key]), node('strong', '0'));
+        row.dataset.metric = key;
+        metrics.append(row);
+      }
+    }
+    for (const metric of metrics.children) {
+      const key = metric.dataset.metric;
+      text(metric.lastChild, number.format(phase.values[key] ?? 0));
+      metric.title = `${phase.rates[key] ?? 0} per second`;
+    }
+    this.updateSurvey();
+    this.updateFieldJob(phase.fieldJob);
+  }
+
+  updateFieldJob(job) {
+    const box = el('field-job');
+    box.hidden = !job;
+    if (!job) return;
+    text(el('field-job-title'), job.title);
+    text(el('field-job-detail'), [job.detail, typeof job.progress === 'number'
+      ? `${Math.round(job.progress * 100)}%` : job.progress].filter(Boolean).join(' · '));
+    const reward = typeof job.reward === 'string' ? job.reward : entries(job.reward).map(([key, count]) => `${count} ${nameOf(key)}`).join(', ');
+    el('field-job-reward').hidden = !reward;
+    text(el('field-job-reward'), reward ? `Reward: ${reward}` : '');
+    el('finish-field-job').disabled = !job.ready;
+  }
+
+  checklist(phase) {
+    const list = el('stage-checklist');
+    const rows = [
+      ...entries(phase.thresholds).map(([id, need]) => [id, labels[id] ?? id, phase.values[id] ?? 0, need]),
+      ...entries(phase.requiredMachines).map(([id, need]) => [id, STRUCTURES[id]?.name ?? id, phase.built[id] ?? 0, need]),
+    ];
+    list.hidden = rows.length === 0;
+    if (rows.map(([id]) => id).join() !== list.dataset.keys) {
+      list.dataset.keys = rows.map(([id]) => id).join();
+      list.replaceChildren(...rows.map(([, label]) => {
+        const li = node('li');
+        li.append(node('span', label), node('b'));
+        return li;
+      }));
+    }
+    rows.forEach(([, , have, need], index) => {
+      const li = list.children[index];
+      li.dataset.done = String(have >= need);
+      text(li.lastChild, `${number.format(have)} / ${number.format(need)}`);
+    });
+  }
+
+  updateSurvey() {
+    const { survey, surveyReady, surveyDone } = this.phase;
+    const button = el('submit-survey');
+    button.hidden = !survey;
+    if (!survey) return;
+    const have = this.inventory?.count(survey.item) ?? 0;
+    button.disabled = surveyDone || !surveyReady || have < survey.amount;
+    text(button, surveyDone ? `Survey filed · ${nameOf(survey.item)}` : !surveyReady
+      ? `Survey pending · ${have} / ${survey.amount} ${nameOf(survey.item)}`
+      : `Submit ${nameOf(survey.item)} survey (G) · ${have} / ${survey.amount}`);
+  }
+
+  setGuide(message) {
+    const guide = el('resource-guide');
+    guide.hidden = !message;
+    text(guide, message ?? '');
+  }
+
+  updateHotbar() {
+    const bar = el('hotbar');
+    bar.replaceChildren(...this.inventory.getHotbar().flatMap(({ id, name, count }, index) => {
+      if (!id) return [];
+      const button = node('button');
+      button.type = 'button';
+      button.title = ITEMS[id].desc ?? '';
+      button.disabled = count <= 0;
+      button.dataset.testid = `slot-${index + 1}`;
+      button.setAttribute('aria-label', `Use ${name}. ${count} available.`);
+      button.append(node('kbd', index + 1), document.createTextNode(name), node('strong', count));
+      button.addEventListener('click', () => this.actions.use(index));
+      return [button];
+    }));
+  }
+
+  openMenu(kind) {
+    this.menu = kind;
+    el('load-confirm').hidden = true;
+    this.menuMessage('');
+    this.setMode('menu');
+    this.renderMenu(true);
+    if (!el('game-menu').open) el('game-menu').showModal();
+    el('close-menu').focus();
+  }
+
+  menuMessage(message) { text(el('menu-note'), message); }
+
+  renderMenu(initial = false) {
+    const kind = this.menu;
+    const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', pause: 'Expedition paused' };
+    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', pause: 'World simulation is paused. Saves stay in this browser.' };
+    text(el('menu-title'), titles[kind]);
+    if (initial) this.menuMessage(notes[kind]);
+    const list = el('menu-list');
+    el('game-menu').dataset.testid = `${kind}-menu`;
+    list.hidden = kind === 'pause';
+    el('pause-actions').hidden = kind !== 'pause';
+    for (const tab of el('menu-tabs').children) tab.setAttribute('aria-pressed', String(tab.dataset.open === kind));
+    const focused = document.activeElement?.closest?.('.item')?.dataset.testid;
+    const scroll = el('game-menu').scrollTop;
+    if (kind === 'build') list.replaceChildren(...STRUCTURE_ORDER.map(id => this.buildRow(id)));
+    else if (kind === 'craft') list.replaceChildren(...CRAFT_ORDER.map(id => this.craftRow(id)));
+    else if (kind === 'inventory') {
+      const inventory = Object.entries(ITEMS).filter(([id]) => this.inventory.count(id) > 0);
+      list.replaceChildren(...inventory.map(([id, item]) => {
+        const row = node('div', null, 'item');
+        row.dataset.testid = `inventory-${id}`;
+        row.append(node('b', item.name), node('strong', this.inventory.count(id), 'amount'));
+        if (item.desc) row.append(node('p', item.desc));
+        return row;
+      }));
+      if (!inventory.length) list.replaceChildren(node('p', 'No items carried.', 'detail'));
+    } else list.replaceChildren();
+    if (!initial && focused) {
+      [...list.children].find(row => row.dataset.testid === focused)?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      el('game-menu').scrollTop = scroll;
+    } else el('game-menu').scrollTop = 0;
+  }
+
+  itemRow(id, label, description, cost, lock, actionLabel, onAction) {
+    const row = node('div', null, 'item');
+    row.dataset.testid = id;
+    row.dataset.locked = String(Boolean(lock));
+    const button = node('button', lock ? 'Locked' : actionLabel);
+    button.type = 'button';
+    const affordable = this.inventory.canAfford(cost);
+    button.disabled = Boolean(lock) || !affordable;
+    button.addEventListener('click', onAction);
+    row.append(node('b', label), button, node('p', description));
+    const materials = entries(cost).map(([item, count]) => `${nameOf(item)} ${this.inventory.count(item)}/${count}`).join(' · ');
+    row.append(node('p', `${lock ? `${lock} · ` : affordable ? '' : 'Missing materials · '}${materials}`, 'requirements'));
+    return row;
+  }
+
+  buildRow(id) {
+    const struct = STRUCTURES[id];
+    const details = describeStructure(id);
+    return this.itemRow(`build-${id}`, struct.name, `${struct.desc}${details ? ` ${details}` : ''}`,
+      STRUCTURE_COSTS[id], this.build.lockReason(id), 'Select', () => this.actions.build(id));
+  }
+
+  craftRow(id) {
+    const recipe = CRAFT_RECIPES[id];
+    const lock = this.actions.craftLock(id);
+    return this.itemRow(`craft-${id}`, recipe.name, recipe.desc, recipe.cost, lock, 'Craft', () => this.actions.craft(id));
+  }
+}
