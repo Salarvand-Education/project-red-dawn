@@ -19,6 +19,7 @@ const visuals = {
   oxygen_outpost: structure('Oxygen Outpost', 'A refill point when network power is sufficient.', 1.4, 1),
   ecosystem_array: structure('Ecosystem Array', 'Establishes a larger oxygen-and-biomass cycle.', 1.6, 1.1),
   restoration_hub: structure('Restoration Hub', 'A late-game power and resupply hub.', 1.6, 1.1),
+  fabricator_t1: structure('Fabricator T1', 'Makes supplies from a linked Field Crate. Uses only spare power.', 1.3, 0.9),
   field_crate: structure('Field Crate', 'Stores 24 units of basic ore. Transfer directly from your suit.', 1.0, 0.72),
   extractor_t1: structure('Extractor T1', 'Mine a basic vein by hand, then build within 8 m. Uses only spare power.', 1.25, 0.86),
 };
@@ -91,6 +92,18 @@ function makeAdd(group, M, ghost) {
 }
 
 const BUILDERS = {
+  fabricator_t1(M, ghost) {
+    const g = new THREE.Group();
+    const add = makeAdd(g, M, ghost);
+    add(new THREE.BoxGeometry(1.6, 0.28, 1.35), M.dark, 0, 0.14, 0);
+    add(new THREE.BoxGeometry(1.45, 1.26, 1.06), M.hull, 0, 0.91, 0);
+    add(new THREE.BoxGeometry(1.52, 0.19, 1.11), M.accent, 0, 1.62, 0);
+    add(new THREE.BoxGeometry(0.9, 0.48, 0.07), M.dark, 0, 1.17, 0.55);
+    add(new THREE.BoxGeometry(0.26, 0.11, 0.08), M.cyan, 0, 1.23, 0.58);
+    add(new THREE.BoxGeometry(0.62, 0.22, 0.26), M.dark, 0, 0.55, 0.57);
+    return { group: g, refs: {}, tick() {} };
+  },
+
   field_crate(M, ghost) {
     const g = new THREE.Group();
     const add = makeAdd(g, M, ghost);

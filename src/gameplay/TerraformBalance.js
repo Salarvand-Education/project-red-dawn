@@ -1,4 +1,5 @@
 import { AUTOMATION } from './SoloAutomation.js';
+import { FABRICATOR, FABRICATOR_KIND } from './SoloFabricator.js';
 
 /** All terraforming, expedition and machine balance knobs. Geometry and visual easing are separate. */
 export const METRICS = ['oxygen', 'heat', 'pressure', 'biomass', 'water'];
@@ -18,7 +19,7 @@ export const MACHINES = {
   ecosystem_array: machine(4, { titanium: 3, magnesium: 2, spore: 3 }, 12, { oxygen: 0.32, biomass: 0.26 }),
   restoration_hub: machine(5, { iron: 3, cobalt: 2, crystal: 2 }, 0, {}, 30),
   // Flexible consumers do not count against the campaign grid's core power factor.
-  ...Object.fromEntries(Object.entries(AUTOMATION).map(([kind, config]) => [kind, {
+  ...Object.fromEntries(Object.entries({...AUTOMATION, [FABRICATOR_KIND]: FABRICATOR}).map(([kind, config]) => [kind, {
     ...machine(config.stage, config.cost, 0), automationKw: config.kw,
   }])),
 };

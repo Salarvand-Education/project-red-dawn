@@ -1,0 +1,5 @@
+#game-menu[data-menu="automation"] .fabricator-actions { display:flex; flex-wrap:wrap; gap:5px; justify-content:flex-end; }
+#game-menu[data-menu="automation"] .fabricator-settings { display:grid; grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+#game-menu[data-menu="automation"] .fabricator-settings label { color:var(--muted); display:grid; font-size:.72rem; gap:4px; min-width:0; }
+#game-menu[data-menu="automation"] .fabricator-settings select { background:#1d2726;color:var(--ink);border:1px solid #58716e;border-radius:3px;font:inherit;width:100%;min-height:39px;padding:4px; }
+@media(max-width:420px){#game-menu[data-menu="automation"] .fabricator-settings {grid-template-columns:1fr;}}

@@ -24,7 +24,7 @@ function change(items,item,n) {
 export const isAutomationStructure = kind => kinds.has(kind);
 
 export class SoloAutomation {
-  constructor({resources, buildings, inventory, corePower, stage, submerged = () => false, names = {}}) {
+  constructor({resources, buildings, inventory, corePower, stage, submerged = () => false, names = {}, externalHold = () => 0}) {
     this.resources=resources;
     this.buildings=buildings;
     this.inventory=inventory;
@@ -32,6 +32,8 @@ export class SoloAutomation {
     this.stage=stage;
     this.submerged=submerged;
     this.names=names;
+    this.externalHold=externalHold;
+    this.powerLeft=0;
     this.priority=43;
     this.nodes=new Map(resources.nodes.map(n=>[n.id,n]));
     this.discovered=new Set();
@@ -44,7 +46,7 @@ export class SoloAutomation {
     this.discovered.add(node.id);
     return true;
   }
-  reset() { this.discovered.clear(); this.records.clear(); }
+  reset() { this.discovered.clear(); this.records.clear(); this.powerLeft=0; }
 
   placement(kind,x,z) {
     if (kind!==RIG) return pass();
@@ -82,6 +84,18 @@ export class SoloAutomation {
   record(building) {
     return this.buildings().includes(building) ? this.records.get(building) : undefined;
   }
+  stock(building,item) {
+    const r=this.record(building);
+    return r&&building.kind===CRATE&&common.has(item)?count(r.items,item):0;
+  }
+  commitFabricatorStock(building, cost) {
+    const r=this.record(building);
+    if (!r||building.kind!==CRATE) return false;
+    const costs=Object.entries(cost);
+    if (!costs.length||costs.some(([id,n])=>!common.has(id)||!Number.isSafeInteger(n)||n<1||count(r.items,id)<n)) return false;
+    for (const [id,n] of costs) change(r.items,id,-n);
+    return true;
+  }
   toggle(building) {
     const r=this.record(building);
     if (!r || building.kind!==RIG) return fail('no_rig','Extractor no longer available.');
@@ -95,8 +109,9 @@ export class SoloAutomation {
     if (!r || !config || !common.has(item) || !Number.isSafeInteger(requested) || requested<1) return fail('invalid','Nothing to transfer.');
     if (this.stage()<config.stage) return fail('locked','Storage is locked at this campaign stage.');
     if (direction==='take') {
-      const qty=Math.min(requested,count(r.items,item));
-      if (!qty) return fail('empty','There is none of that ore stored here.');
+      const held=building.kind===CRATE?this.externalHold(building,item):0;
+      const qty=Math.min(requested,Math.max(0,count(r.items,item)-held));
+      if (!qty) return held>0?fail('reserved','That stock is reserved by a Fabricator.'):fail('empty','There is none of that ore stored here.');
       change(r.items,item,-qty);
       const added=this.inventory.add(item,qty);
       if (added<qty) change(r.items,item,qty-added);
@@ -141,6 +156,7 @@ export class SoloAutomation {
       r.progress=Math.max(0,r.progress-AUTOMATION[RIG].cycle);
       change(r.items,node.type,1);
     }
+    this.powerLeft=Math.max(0,spare);
   }
 
   inspect(building) {
@@ -156,7 +172,7 @@ export class SoloAutomation {
     const status=!isRig?'Ready.':blocker?.text??(noPower?'Waiting for 3 kW of spare power.':'Extracting.');
     return {kind, status, code:blocker?.code??(noPower?'no_power':null), enabled:r.enabled,
       ore:node?.type??null, oreName:node?this.label(node.type):null, used:volume(r.items), capacity:config.capacity, progress:r.progress, cycle:config.cycle??null,
-      items:BASE_ORES.map(id=>({id,name:this.label(id),stored:count(r.items,id),carried:this.inventory.count(id)}))};
+      items:BASE_ORES.map(id=>({id,name:this.label(id),stored:count(r.items,id),carried:this.inventory.count(id),held:isRig?0:this.externalHold(building,id)}))};
   }
 
   serialize() {

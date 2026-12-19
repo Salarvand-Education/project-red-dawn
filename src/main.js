@@ -34,6 +34,8 @@ import { VesperTerrain, VESPER_ORE } from './world/VesperTerrain.js';
 import { VesperEnvironment } from './world/VesperEnvironment.js';
 import { SoloAutomation, isAutomationStructure } from './gameplay/SoloAutomation.js';
 import { automationRows } from './gameplay/AutomationPanel.js';
+import { SoloFabricator, FABRICATOR_KIND } from './gameplay/SoloFabricator.js';
+import { fabricatorRows } from './gameplay/FabricatorPanel.js';
 import { hasRuinBlueprint, newRuinState, performRuinAction, restoreRuin, RUIN, ruinBlocksMove, ruinContainsSolid, ruinReservesBuild, ruinTargetAt } from './gameplay/AuthoredRuin.js';
 import { createAuthoredRuinView } from './world/AuthoredRuinView.js';
 import { initialWreckState, makeSurveyWreck, planWreckAction, restoreWreck, wreckBlocksMove, wreckPointSolid, wreckReservesBuild, wreckTarget } from './gameplay/SurveyWreck.js';
@@ -183,13 +185,19 @@ function createGame(hud, bus, engine, orbitScene) {
   const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
   const resources = new Resources(scene, bus, terrain, vesper ? { oreProfile: VESPER_ORE } : undefined);
   const automation = new SoloAutomation({ resources, buildings: () => build.buildings, inventory, corePower: () => build.power,
-    stage: world.getStage, submerged: world.isSubmerged, names: ITEMS });
+    stage: world.getStage, submerged: world.isSubmerged, names: ITEMS,
+    externalHold: (b, item) => fabricator.held(b, item) });
+  const fabricator = new SoloFabricator({ buildings: () => build.buildings, stage: world.getStage, submerged: world.isSubmerged,
+    readStock: (b, item) => automation.stock(b, item), spendStock: (b, cost) => automation.commitFabricatorStock(b, cost),
+    sparePower: () => automation.powerLeft, inventory, recipes: CRAFT_RECIPES, names: ITEMS });
+  const managedStructure = kind => isAutomationStructure(kind) || kind === FABRICATOR_KIND;
+  const inspectStructure = b => b?.kind === FABRICATOR_KIND ? fabricator.inspect(b) : automation.inspect(b);
   Object.assign(world, {
-    isAutomationStructure,
-    automationPlacement: (kind, x, z) => isAutomationStructure(kind) ? automation.placement(kind, x, z) : null,
-    automationPlaced: (b, vein) => automation.placed(b, vein),
-    automationRemoval: b => isAutomationStructure(b.kind) ? automation.removal(b) : null,
-    automationRemoved: b => automation.removed(b),
+    isAutomationStructure: managedStructure,
+    automationPlacement: (kind, x, z) => managedStructure(kind) ? automation.placement(kind, x, z) : null,
+    automationPlaced: (b, vein) => b.kind === FABRICATOR_KIND ? fabricator.placed(b) : automation.placed(b, vein),
+    automationRemoval: b => b.kind === FABRICATOR_KIND ? fabricator.removal(b) : isAutomationStructure(b.kind) ? automation.removal(b) : null,
+    automationRemoved: b => b.kind === FABRICATOR_KIND ? fabricator.removed(b) : automation.removed(b),
     discoverAutomationVein: node => automation.discover(node),
   });
   world.blocksMove = createSolidWorld(pod, props, resources, () => world.buildings);
@@ -225,7 +233,7 @@ function createGame(hud, bus, engine, orbitScene) {
   const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
   if (ruinView) interaction.authoredRuin = { target: () => ruinTargetAt(exploration, player.position), claim: claimArchiveAction };
   if (wreckEnabled) interaction.surveyWreck = { target: () => wreckPlan && wreckTarget(wreckPlan,wreck,player.position), claim: claimWreck };
-  for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, automation, audio]) engine.addSystem(system);
+  for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, automation, fabricator, audio]) engine.addSystem(system);
 
   let orbit = null;
   let automationTarget = null;
@@ -282,6 +290,7 @@ function createGame(hud, bus, engine, orbitScene) {
     buildings: build.serialize(), resources: resources.serialize(), terraform: terraform.serialize(),
     expeditions: expeditions.serialize(),
     automation: automation.serialize(),
+    fabrication: fabricator.serialize(),
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
     ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
@@ -368,6 +377,7 @@ function createGame(hud, bus, engine, orbitScene) {
     build.cancelPlacement();
     build.clearAll();
     automation.reset();
+    fabricator.reset();
     automationTarget = null;
     resources.reset();
     terraform.reset();
@@ -410,6 +420,7 @@ function createGame(hud, bus, engine, orbitScene) {
     resources.setStage(terraform.stage);
     resources.restore(data.resources);
     automation.restore(data.automation);
+    fabricator.restore(data.fabrication);
     expeditions.restore(data.expeditions);
     if (ecologyEnabled) basin = decodeBasin(data.ecologyBasin);
     if (ruinView) { exploration = restoreRuin(data.exploration); ruinView.setArchiveState(exploration); }
@@ -615,12 +626,21 @@ function createGame(hud, bus, engine, orbitScene) {
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
     automationTitle: () => automationTarget?.api.def.name ?? 'Field storage',
-    automationRows: () => automationRows(automation.inspect(automationTarget), (action, item, quantity) => {
-      if (mode !== 'menu' || hud.menu !== 'automation' || !automationTarget) return;
-      const result = action === 'toggle' ? automation.toggle(automationTarget) : automation.transfer(automationTarget, item, quantity, action);
-      hud.renderMenu();
-      hud.menuMessage(result.text);
-    }),
+    automationRows: () => {
+      const selected = automationTarget;
+      const isFab = selected?.kind === FABRICATOR_KIND;
+      const finish = (action, item, quantity) => {
+        if (mode !== 'menu' || hud.menu !== 'automation' || !selected || automationTarget !== selected) return;
+        const oldFocus = document.activeElement?.dataset.testid;
+        const result = isFab ? fabricator.operation(selected, action, item) : action === 'toggle' ? automation.toggle(selected)
+          : automation.transfer(selected, item, quantity, action);
+        hud.renderMenu();
+        hud.menuMessage(result.text);
+        if (oldFocus) [...element('menu-list').querySelectorAll('button:not(:disabled), select:not(:disabled)')]
+          .find(control => control.dataset.testid === oldFocus)?.focus({ preventScroll: true });
+      };
+      return (isFab ? fabricatorRows : automationRows)(inspectStructure(selected), finish);
+    },
     save: () => persist(true), setting: setPreference,
     load: () => {
       if (orbit) { void orbit.start(true); return; }
@@ -644,7 +664,7 @@ function createGame(hud, bus, engine, orbitScene) {
   bus.on('build:ghost', ({ valid }) => hud.setPlacement(true, valid));
   bus.on('ui:craftingrequest', () => menu('craft'));
   bus.on('ui:automationrequest', target => {
-    if (mode !== 'play' || !automation.inspect(target)) return;
+    if (mode !== 'play' || !inspectStructure(target)) return;
     automationTarget = target;
     menu('automation');
   });
