@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HabitatLayout, LOCKER, ROOM_WALLS, ROOF, WINDOW } from './HabitatLayout.js';
+import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HABITAT_LAMP, HabitatLayout, LOCKER, ROOM_WALLS, ROOF, WINDOW } from './HabitatLayout.js';
 import { inspectLocker, transferLocker } from './HabitatLocker.js';
 
+const LAMP_LENS = new THREE.MeshStandardMaterial({color:'#ffe9bd',emissive:'#ffcb83',emissiveIntensity:1.8});
 const MATERIAL = {
   deck:new THREE.MeshStandardMaterial({color:'#3b4b58', roughness:.75}),
   shell:new THREE.MeshStandardMaterial({color:'#d8d6bf', roughness:.78}),
@@ -46,6 +47,18 @@ function partMesh(kind, material, room) {
     for (const x of [-WINDOW.width/2,WINDOW.width/2]) {
       add(g,m.base,x,mid,WINDOW.rear,.08,paneHeight,.22);
       add(g,m.field,x,mid,WINDOW.rear+.126,.045,paneHeight*.62,.022);
+    }
+  } else if (kind==='lamp') {
+    const {z,mountY,lensY,cone,range}=HABITAT_LAMP;
+    add(g,m.base,0,mountY,z,.84,.14,.46);
+    for (const x of [-.39,.39]) add(g,m.trim,x,lensY+.015,z,.07,.08,.32);
+    add(g,material ?? LAMP_LENS,0,lensY,z,.7,.08,.34);
+    // No light in the build preview. The small downward cone stays inside the room.
+    if (!material) {
+      const lamp=new THREE.SpotLight('#ffdcad',420,range,cone,.55,1.5);
+      lamp.position.set(0,lensY-.045,z);
+      lamp.target.position.set(0,0,z);
+      g.add(lamp,lamp.target);
     }
   } else if (kind==='locker') {
     const {x,z,w,d,height}=LOCKER;
@@ -102,7 +115,7 @@ export class HabitatSite {
     for (const part of this.parts) dispose(part.group,this.scene);
     this.parts=[];
     for (const r of this.layout.rooms) {
-      for (const kind of ['foundation','shell','seal','window','locker']) {
+      for (const kind of ['foundation','shell','seal','window','locker','lamp']) {
         if (kind!=='foundation' && !r[kind]) continue;
         const group=partMesh(kind,null,r);
         place(group,r);
