@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seatOnTerrain } from './seatOnTerrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Small deterministic PRNG so the world is identical on every load. */
@@ -172,7 +173,7 @@ export class Props {
       const x = (random() * 2 - 1) * 86;
       const z = (random() * 2 - 1) * 86;
       if (Math.hypot(x, z) < 18) continue; // keep the landing site clear
-      if (this.terrain.getSlopeAt(x, z) > 1.3) continue; // skip sheer walls
+      if (this.terrain.getSlopeAt(x, z, true) > 1.3) continue; // skip sheer walls
       return { x, z, height: this.terrain.getHeightAt(x, z) };
     }
     return null;
@@ -233,10 +234,11 @@ export class Props {
       for (let i = 0; i < placements.length; i++) {
         const p = placements[i];
         // Sink each rock slightly into the ground so it feels embedded.
-        dummy.position.set(p.x, p.baseY + p.sy * 0.3, p.z);
+        dummy.position.set(p.x, p.baseY, p.z);
         dummy.rotation.set(p.rx, p.ry, p.rz);
         dummy.scale.set(p.sx, p.sy, p.sz);
         dummy.updateMatrix();
+        seatOnTerrain(this.terrain, geometry, dummy, p.sy * 0.60);
         mesh.setMatrixAt(i, dummy.matrix);
         mesh.setColorAt(i, p.color);
       }
@@ -249,7 +251,15 @@ export class Props {
   }
 
   _addRidges(random) {
-    const geometry = roughen(new THREE.ConeGeometry(1, 1, 6, 1).translate(0, 0.5, 0), 0.22);
+    // Extend monolith flanks below the terrain so the downhill side stays grounded.
+    const ridge = new THREE.ConeGeometry(1, 1, 6, 2).translate(0, 0.5, 0);
+    const positions = ridge.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const y = positions.getY(i);
+      if (y < 0.25) positions.setY(i, -3);
+      else if (y < 0.75) positions.setXYZ(i, 1.8 * positions.getX(i), 0, 1.8 * positions.getZ(i));
+    }
+    const geometry = roughen(ridge, 0.22);
 
     const material = new THREE.MeshStandardMaterial({
       name: 'RidgeMaterial',
@@ -287,7 +297,7 @@ export class Props {
         z = along;
       }
 
-      const baseY = this.terrain.getHeightAt(x, z) - 1.5;
+      const baseY = this.terrain.getSurfaceHeightAt(x, z) - 1.1;
       const sy = 13 + random() * 24;
       const sx = 4.5 + random() * 7;
       const sz = sx * (0.7 + random() * 0.5);

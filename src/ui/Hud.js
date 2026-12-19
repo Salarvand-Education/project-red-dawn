@@ -17,6 +17,36 @@ const node = (tag, content, cls) => {
   return result;
 };
 
+const INVENTORY_ICON_PATHS = {
+  iron: 'M2 8 6 3h7l5 5-4 7H6Z M2 8h16M6 3l3 5-3 7',
+  titanium: 'M3 12 9 2l7 10-7 5Z M9 2v15M3 12h13',
+  silicon: 'M4 13 5 5l7-3 4 5-3 10Z M5 5l8 12M5 5l11 2',
+  ice: 'M3 5h12v11H3Z M3 5l4-3h12l-4 3M15 16l4-4V2M6 9l5 4',
+  cobalt: 'M2 14 6 7l4 3 3-7 5 10-5 4H6Z M10 10l3 7M3 14h14',
+  magnesium: 'M2 9 7 4l7 1 4 6-4 5H6Z M5 9l10 2M6 13l5 1',
+  silicate: 'M3 15 6 4l6-2 5 5-2 8-5 3Z M6 4l4 14M6 4l11 3',
+  brine: 'M10 2c-2 4-6 7-6 11a6 6 0 0 0 12 0c0-4-4-7-6-11Z M6 13l3 2 4-2',
+  nutrient: 'M3 5 9 2l8 4v10l-8 2-6-4Z M4 10l5 3 7-4M9 13v5',
+  spore: 'M4 13C1 6 10 3 17 3c1 7-5 15-11 13Z M3 18l10-10M8 13V7M9 12l5 1',
+  crystal: 'M2 12 6 5l4 4 3-7 5 11-5 5H7Z M6 5v11M13 2v16',
+  oxygen_capsule: 'M8 2h4v3l2 2v10l-2 1H8l-2-1V7l2-2Z M6 10h8M8 6h4',
+  water_bottle: 'M8 2h4v3l3 3v9l-2 1H7l-2-1V8l3-3Z M5 13l3-2 4 2 3-2',
+  jetpack: 'M4 5h4v10H4ZM12 5h4v10h-4ZM8 7h4M6 15v3M14 15v3',
+};
+
+function inventoryIcon(id, item) {
+  const svg = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(svg, 'svg');
+  const path = document.createElementNS(svg, 'path');
+  icon.setAttribute('viewBox', '0 0 20 20');
+  icon.setAttribute('class', 'inventory-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.style.color = item.color;
+  path.setAttribute('d', INVENTORY_ICON_PATHS[id] ?? INVENTORY_ICON_PATHS.iron);
+  icon.append(path);
+  return icon;
+}
+
 export class Hud {
   constructor(bus) {
     this.bus = bus;
@@ -117,6 +147,11 @@ export class Hud {
     const prompt = el('prompt');
     prompt.hidden = !html || this.mode !== 'play';
     prompt.innerHTML = html || '';
+  }
+
+  setMiningProgress(value) {
+    const progress = el('mine-progress');
+    if (progress && progress.value !== value) progress.value = value;
   }
 
   setTargetState(kind) {
@@ -231,6 +266,7 @@ export class Hud {
     if (!enabled) return;
     const { current, available, qualifies } = report;
     const { step } = current ?? {};
+    el('expedition-panel').dataset.idle = String(!step);
     const count = available?.length ?? 0;
     const title = step?.title ?? (qualifies ? 'Stage operation logged' : count ? 'Choose an operation' : 'No operations available');
     text(el('expedition-current'), title);
@@ -430,13 +466,14 @@ export class Hud {
 
   renderMenu(initial = false) {
     const kind = this.menu;
-    const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused' };
-    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: 'World simulation is paused. Saves stay in this browser.' };
+    const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
+    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: 'World simulation is paused. Saves stay in this browser.', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
-    list.hidden = kind === 'pause';
+    list.hidden = kind === 'pause' || kind === 'guide';
+    el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
     for (const tab of el('menu-tabs').children) tab.setAttribute('aria-pressed', String(tab.dataset.open === kind));
     const focused = document.activeElement?.closest?.('.item')?.dataset.testid;
@@ -449,7 +486,9 @@ export class Hud {
       list.replaceChildren(...inventory.map(([id, item]) => {
         const row = node('div', null, 'item');
         row.dataset.testid = `inventory-${id}`;
-        row.append(node('b', item.name), node('strong', this.inventory.count(id), 'amount'));
+        const name = node('b', null, 'inventory-name');
+        name.append(inventoryIcon(id, item), document.createTextNode(item.name));
+        row.append(name, node('strong', this.inventory.count(id), 'amount'));
         if (item.desc) row.append(node('p', item.desc));
         return row;
       }));

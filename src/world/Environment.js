@@ -39,7 +39,7 @@ const PALETTE = {
     skyHorizon: '#d9875c',
     skyBottom: '#a8502f',
     fog: '#bf6a44',
-    sun: '#ffae74',
+    sun: '#ffc494',
     hemiSky: '#e2a07f',
     hemiGround: '#57261a',
     dust: '#ffd3a8',
@@ -156,6 +156,12 @@ export class Environment {
     this._barren = {};
     this._lush = {};
     this._current = {};
+    this._nightSky = new THREE.Color('#35405f');
+    this._nightHorizon = new THREE.Color('#60516b');
+    this._nightGround = new THREE.Color('#503944');
+    this._nightHemiSky = new THREE.Color('#b7c8ff');
+    this._nightHemiGround = new THREE.Color('#765a68');
+    this._nightMoon = new THREE.Color('#abbfff');
     for (const key of KEYS) {
       this._barren[key] = new THREE.Color(PALETTE.barren[key]);
       this._lush[key] = new THREE.Color(PALETTE.lush[key]);
@@ -498,24 +504,31 @@ export class Environment {
     }
 
     const dl = this.daylight;
-    const skyNight = 0.42 + 0.58 * dl;
-    const fogNight = 0.55 + 0.45 * dl;
+    const skyNight = 0.70 + 0.30 * dl;
+    const fogNight = 0.79 + 0.21 * dl;
+    const night = 1 - THREE.MathUtils.smoothstep(dl, 0, 0.53);
+    current.skyTop.lerp(this._nightSky, night);
+    current.skyHorizon.lerp(this._nightHorizon, night);
+    current.skyBottom.lerp(this._nightGround, night);
+    current.fog.lerp(this._nightHorizon, night * 0.85);
+    current.hemiSky.lerp(this._nightHemiSky, night);
+    current.hemiGround.lerp(this._nightHemiGround, night);
 
     this.skyUniforms.topColor.value.copy(current.skyTop).multiplyScalar(skyNight);
     this.skyUniforms.horizonColor.value.copy(current.skyHorizon).multiplyScalar(skyNight);
     this.skyUniforms.bottomColor.value.copy(current.skyBottom).multiplyScalar(skyNight);
-    this.skyUniforms.sunColor.value.copy(current.sun);
+    this.skyUniforms.sunColor.value.copy(current.sun).multiplyScalar(1 - night);
 
     this.fog.color.copy(current.fog).multiplyScalar(fogNight);
     this.fog.near = lerp(24, 46, t);
     this.fog.far = lerp(122, 265, t);
 
-    this.sun.color.copy(current.sun);
-    this.sun.intensity = lerp(2.15, 2.65, t) * (0.18 + 0.82 * dl);
+    this.sun.color.copy(current.sun).lerp(this._nightMoon, night);
+    this.sun.intensity = lerp(2.15, 2.65, t) * (0.19 + 0.81 * dl);
 
     this.hemi.color.copy(current.hemiSky);
     this.hemi.groundColor.copy(current.hemiGround);
-    this.hemi.intensity = lerp(0.82, 1.02, t) * (0.52 + 0.48 * dl);
+    this.hemi.intensity = lerp(0.82, 1.02, t) + 0.52 * night;
 
     this.dustMaterial.color.copy(current.dust);
     this.dustMaterial.opacity = 0.55 * Math.pow(1 - t, 1.3) * (0.5 + 0.5 * dl);

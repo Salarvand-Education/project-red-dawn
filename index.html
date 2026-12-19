@@ -9,6 +9,7 @@
   <title>Red Dawn | Terraforming Expedition</title>
 </head>
 <body>
+  <div id="landscape-shell">
   <canvas id="world" aria-label="Red Dawn first-person world"></canvas>
   <main id="game-ui">
     <section id="mission" class="mission panel" aria-label="Terraforming mission" hidden>
@@ -64,7 +65,10 @@
     </div>
     <div id="touch-controls" hidden>
       <div id="joystick" aria-label="Move joystick"><i></i></div>
-      <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-interact">Interact / mine</button><button type="button" id="touch-jump">Jump</button></div>
+      <div id="rd-touch-tools"><button type="button" id="touch-reset-view" aria-label="Reset view to the horizon">Reset view</button>
+        <button type="button" id="flashlight-toggle" aria-label="Flashlight" aria-pressed="false" title="Flashlight (L)"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l-2.5 4v7.5a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8zM7.5 8h5M10 11.5h.01"/></svg><span>Light</span></button>
+        <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-interact">Interact / mine</button><button type="button" id="touch-jump">Jump</button></div>
+      </div>
     </div>
     <section id="landing" class="landing" aria-labelledby="landing-title">
       <div class="landing-frame">
@@ -83,18 +87,92 @@
     </section>
     <dialog id="game-menu" aria-labelledby="menu-title">
       <div class="menu-header"><div><div class="panel-kicker"><span class="signal"></span> EXPEDITION CONTROL</div><h2 id="menu-title"></h2></div><button type="button" id="close-menu" aria-label="Close menu" data-testid="close-menu">×</button></div>
-      <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="expedition" id="expedition-tab" hidden>Expeditions</button><button type="button" data-open="pause">Pause</button></div>
+      <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="expedition" id="expedition-tab" hidden>Expeditions</button><button type="button" data-open="pause">Pause</button><button type="button" data-open="guide" data-testid="open-guide">Guide</button></div>
       <p id="menu-note" class="detail" role="status"></p>
       <div id="menu-list" class="menu-list"></div>
+      <section id="guide-content" class="guide-content" data-testid="guide-content" aria-label="How to play" hidden>
+        <article class="guide-card"><h3>Move, aim and interact</h3><p><strong>Touch:</strong> Use the joystick to move and drag the world to look. Aim at a deposit and hold <strong>Interact / mine</strong>. Tap a supply to use it.</p><p><strong>Keyboard:</strong> WASD to move, mouse to look, E to interact or mine, Space to jump, R to level the view (rotate while placing), L for the flashlight, B to build, X for expeditions.</p></article>
+        <article class="guide-card"><h3>Start terraforming</h3><p>Open <strong>Build</strong>, select a Wind Turbine and place it on clear, level ground. Power drills for pressure and heaters for heat. Mine nearby deposits when you need more materials.</p><p>Wind works at night. If demand exceeds supply, add power before adding more machines.</p></article>
+        <article class="guide-card"><h3>Track your next goal</h3><p>The <strong>Terraforming</strong> panel shows your next stage and what it needs. Open <strong>Expeditions</strong>, choose an operation and follow the compass, distance and checklist. You can work elsewhere during a commissioning test.</p></article>
+        <article class="guide-card"><h3>Refill and save</h3><p>Oxygen runs down away from the landing pod. Return to the pod's safe zone to refill, or use an Oxygen Capsule from the quickbar. Carry a Water Bottle for longer trips.</p><p>Open <strong>Pause → Save game</strong>. Choose <strong>Continue saved expedition</strong> next time in the same browser.</p></article>
+      </section>
       <div id="pause-actions" hidden>
         <div class="save-actions"><button type="button" id="resume" class="primary">Resume</button><button type="button" id="save" data-testid="save-game">Save game</button><button type="button" id="load" data-testid="load-game">Load game</button></div>
         <div id="load-confirm" class="save-actions" hidden><span>Replace unsaved progress with your saved expedition?</span><button type="button" id="confirm-load" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div>
         <div class="game-settings"><label class="setting"><input type="checkbox" id="mute"> Mute audio</label><label class="setting"><input type="checkbox" id="pause-pointer-lock" checked> Capture mouse</label><label class="setting"><input type="checkbox" id="touch-setting"> Show touch controls</label><label class="setting"><input type="checkbox" id="shadows" checked> Render shadows</label></div>
-        <p class="controls-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>E</kbd> Interact / hold to mine · <kbd>F</kbd> Remove · <kbd>R</kbd> Rotate · <kbd>Space</kbd> Jump · <kbd>Shift</kbd> Sprint · <kbd>1</kbd><kbd>2</kbd> Use supplies</p>
+        <p class="controls-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>E</kbd> Interact / hold to mine · <kbd>F</kbd> Remove · <kbd>R</kbd> Rotate · <kbd>Space</kbd> Jump · <kbd>Shift</kbd> Sprint · <kbd>L</kbd> Flashlight · <kbd>1</kbd><kbd>2</kbd> Use supplies</p>
         <p class="controls-help">If mouse capture is off or unavailable, drag in the world to look. On touch devices, use the joystick and drag the world to aim.</p>
       </div>
     </dialog>
   </main>
+  </div>
+  <script type="module">
+(() => {
+  const startButtons = new Set(['deploy', 'continue', 'confirm-new']);
+  document.addEventListener('click', (event) => {
+    const start = event.target instanceof Element && event.target.closest('button');
+    if (!event.isTrusted || !start || start.disabled || !startButtons.has(start.id)) return;
+    if (start.id === 'deploy' && !document.getElementById('continue')?.hidden) return;
+    if (!matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints < 1 ||
+        Math.min(screen.width, screen.height) > 760) return;
+    const root = document.documentElement;
+    // If native locking succeeds, the landscape media query stops the CSS rotation.
+    root.classList.add('phone-landscape');
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    const lock = () => {
+      try { screen.orientation?.lock?.('landscape')?.catch(() => {}); } catch { /* CSS fallback remains active. */ }
+    };
+    if (document.fullscreenElement || document.webkitFullscreenElement) { lock(); return; }
+    try {
+      const result = typeof root.requestFullscreen === 'function'
+        ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen?.();
+      if (result?.then) result.then(lock, lock);
+      else lock();
+    } catch { lock(); }
+  }, { capture: true });
+})();
+  </script>
   <script type="module" src="/src/main.js"></script>
+  <script type="module">
+(() => {
+  const portrait = matchMedia('(orientation:portrait)');
+  for (const panel of document.querySelectorAll('#mission,#telemetry')) {
+    let drag;
+    const rotated = () => portrait.matches && document.documentElement.classList.contains('phone-landscape');
+    panel.addEventListener('touchstart', (event) => {
+      if (!rotated() || event.touches.length !== 1 || panel.scrollHeight <= panel.clientHeight) { drag = null; return; }
+      const point = event.changedTouches[0];
+      drag = { id: point.identifier, start: point.clientX, last: point.clientX, active: false };
+    }, { passive: true });
+    panel.addEventListener('touchmove', (event) => {
+      if (!drag || !rotated() || event.touches.length !== 1) { drag = null; return; }
+      const point = Array.from(event.changedTouches).find((touch) => touch.identifier === drag.id);
+      if (!point || (!drag.active && Math.abs(point.clientX - drag.start) < 5)) return;
+      drag.active = true;
+      if (event.cancelable) event.preventDefault();
+      // The surface is rotated clockwise, so rightward screen motion scrolls the panel down.
+      panel.scrollTop += point.clientX - drag.last;
+      drag.last = point.clientX;
+    }, { passive: false });
+    const finish = () => { drag = null; };
+    panel.addEventListener('touchend', finish, { passive: true });
+    panel.addEventListener('touchcancel', finish, { passive: true });
+  }
+})();
+  </script>
+  <script type="module">
+(() => {
+  const shell = document.getElementById('landscape-shell');
+  const editable = 'textarea, select, input:not([type]), input:is([type=text],[type=search],[type=url],[type=tel],[type=email],[type=password],[type=number]), [contenteditable]:not([contenteditable=false])';
+  const cancelUiCallout = event => {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(editable)) return;
+    if (event.type === 'contextmenu' && target.closest('a[href]')) return;
+    event.preventDefault();
+  };
+  shell?.addEventListener('selectstart', cancelUiCallout, true);
+  shell?.addEventListener('contextmenu', cancelUiCallout, true);
+})();
+  </script>
 </body>
 </html>

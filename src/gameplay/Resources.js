@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seatOnTerrain } from '../world/seatOnTerrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { BALANCE, PHASE_RESOURCES } from './TerraformBalance.js';
@@ -139,7 +140,6 @@ export class Resources {
 
     this.meshes = [];
     this.nodes = [];
-    this.highlighted = null;
     this._respawnPending = false;
     this.stage = 0;
 
@@ -173,9 +173,9 @@ export class Resources {
           const x = Math.cos(angle) * radius;
           const z = Math.sin(angle) * radius;
           if (Math.hypot(x, z) < mining.podClearance) continue;
-          if (this.terrain.getSlopeAt(x, z) > def.edge) continue;
+          if (this.terrain.getSlopeAt(x, z, true) > def.edge) continue;
           // Newly exposed survey deposits stay on higher, walkable ground.
-          if (def.stage !== undefined && this.terrain.getHeightAt(x, z) < mining.phaseMinHeight) continue;
+          if (def.stage !== undefined && this.terrain.getHeightAt(x, z, true) < mining.phaseMinHeight) continue;
           // keep the pod ramp path clear
           if (Math.abs(x) < 3 && z > 0 && z < 12) continue;
           let clear = true;
@@ -204,11 +204,11 @@ export class Resources {
           scale,
           rot: random() * Math.PI * 2,
           remaining: def.yields,
+          mineProgress: 0,
           max: def.yields,
           alive: true,
           respawnAt: 0,
           index: typeNodes.length,
-          hitRadius: 0.95 * scale,
         });
       }
 
@@ -228,6 +228,8 @@ export class Resources {
         dummy.rotation.set(0, n.rot, 0);
         dummy.scale.setScalar(n.scale);
         dummy.updateMatrix();
+        seatOnTerrain(this.terrain, geometry, dummy, 0.14 * n.scale);
+        n.y = dummy.position.y;
         mesh.setMatrixAt(i, dummy.matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -238,23 +240,6 @@ export class Resources {
       this.nodes.push(...typeNodes);
     }
 
-    // Single reusable highlight cage around the targeted node.
-    this.highlight = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshBasicMaterial({
-        color: 0x8dffe4,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.8,
-        depthWrite: false,
-        toneMapped: false,
-      })
-    );
-    this.highlight.name = 'ResourceHighlight';
-    this.highlight.visible = false;
-    this.highlight.frustumCulled = false;
-    scene.add(this.highlight);
-
     this._raycaster = new THREE.Raycaster();
     this._raycaster.far = REACH + 0.5;
   }
@@ -262,7 +247,6 @@ export class Resources {
   setStage(stage) {
     this.stage = stage;
     for (const mesh of this.meshes) mesh.visible = (RESOURCE_TYPES[mesh.userData.type].stage ?? 0) <= stage;
-    this.setHighlight(null);
   }
 
   nearest(type, x, z) {
@@ -295,18 +279,6 @@ export class Resources {
     return null;
   }
 
-  setHighlight(node) {
-    if (this.highlighted === node) return;
-    this.highlighted = node;
-    if (!node) {
-      this.highlight.visible = false;
-      return;
-    }
-    this.highlight.visible = true;
-    this.highlight.position.set(node.x, node.y + 0.62 * node.scale, node.z);
-    this.highlight.scale.setScalar(node.hitRadius * 1.5);
-  }
-
   /** Remove one unit from a node. Returns { ok, depleted }. */
   mine(node, elapsed) {
     if (!node || !node.alive || !this.nodes.includes(node) || (RESOURCE_TYPES[node.type].stage ?? 0) > this.stage) return { ok: false, depleted: false };
@@ -314,6 +286,7 @@ export class Resources {
     let depleted = false;
     if (node.remaining <= 0) {
       node.remaining = 0;
+      node.mineProgress = 0;
       node.alive = false;
       node.respawnAt = elapsed + RESPAWN_TIME;
       depleted = true;
@@ -362,7 +335,6 @@ export class Resources {
             n.remaining = n.max;
             n.respawnAt = 0;
             this._setNodeMatrix(n);
-            if (this.highlighted === n) this.setHighlight(n);
             this.bus.emit('resources:respawn', { type: n.type });
           } else {
             pending = true;
@@ -371,18 +343,11 @@ export class Resources {
       }
       this._respawnPending = pending;
     }
-
-    if (this.highlight.visible) {
-      const pulse = 1 + Math.sin(elapsed * 6) * 0.05;
-      this.highlight.rotation.y += dt * 1.2;
-      if (this.highlighted) {
-        this.highlight.scale.setScalar(this.highlighted.hitRadius * 1.5 * pulse);
-      }
-    }
   }
 
   reset() {
     for (const n of this.nodes) {
+      n.mineProgress = 0;
       if (n.remaining === n.max && n.alive) continue;
       n.remaining = n.max;
       n.alive = true;
@@ -390,13 +355,15 @@ export class Resources {
       this._setNodeMatrix(n);
     }
     this._respawnPending = false;
-    this.setHighlight(null);
   }
 
   serialize() {
     const changed = [];
     for (const n of this.nodes) {
-      if (n.remaining !== n.max) changed.push({ id: n.id, remaining: n.remaining });
+      if (n.remaining === n.max && n.mineProgress <= 0) continue;
+      const entry = { id: n.id, remaining: n.remaining };
+      if (n.mineProgress > 0) entry.progress = Math.min(.9999, n.mineProgress);
+      changed.push(entry);
     }
     return changed;
   }
@@ -404,10 +371,12 @@ export class Resources {
   restore(saved) {
     if (!Array.isArray(saved)) return;
     const map = new Map();
-    for (const entry of saved) if (entry && entry.id) map.set(entry.id, entry.remaining);
+    for (const entry of saved) if (entry && entry.id) map.set(entry.id, entry);
     for (const n of this.nodes) {
       if (!map.has(n.id)) continue;
-      const rem = Math.max(0, Math.min(n.max, Math.floor(Number(map.get(n.id)) || 0)));
+      const entry = map.get(n.id);
+      const rem = Math.max(0, Math.min(n.max, Math.floor(Number(entry.remaining) || 0)));
+      n.mineProgress = rem > 0 && Number.isFinite(entry.progress) ? Math.max(0, Math.min(.9999, entry.progress)) : 0;
       if (rem === n.remaining && (rem > 0) === n.alive) continue;
       n.remaining = rem;
       if (rem <= 0) {

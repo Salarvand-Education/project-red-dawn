@@ -37,7 +37,6 @@ export class Interaction {
     this._targetKey = '';
 
     this._miningNode = null;
-    this._mineTimer = 0;
     this._mining = false;
 
     this._modeName = null;
@@ -126,7 +125,6 @@ export class Interaction {
 
   _startMining(node) {
     this._miningNode = node;
-    this._mineTimer = 0;
     this._mining = true;
     this.beam.visible = true;
     this.bus.emit('audio:mining', { active: true, type: node.type });
@@ -139,7 +137,6 @@ export class Interaction {
     }
     this._mining = false;
     this._miningNode = null;
-    this._mineTimer = 0;
     this.beam.visible = false;
     this.bus.emit('audio:mining', { active: false });
   }
@@ -173,7 +170,6 @@ export class Interaction {
     // ---- placement mode owns the prompt and the interact button
     if (this.buildSystem.isPlacing) {
       this._stopMining();
-      this.resources.setHighlight(null);
       this._setTarget(null, null);
       return;
     }
@@ -190,7 +186,6 @@ export class Interaction {
       const b = buildingHit.building;
       const def = STRUCTURES[b.kind];
       const isStation = (b.kind === 'crafting_station' || b.kind === 'restoration_hub') && !this.buildSystem.lockReason(b.kind);
-      this.resources.setHighlight(null);
       this._stopMining();
       this._setTarget(b, { kind: isStation ? 'station' : 'building', id: b.id, name: def.name });
 
@@ -218,27 +213,25 @@ export class Interaction {
     if (resourceHit) {
       const node = resourceHit.node;
       const def = RESOURCE_TYPES[node.type];
-      this.resources.setHighlight(node);
       this._setTarget(node, { kind: 'resource', id: node.id, type: node.type, name: def.name });
 
-      if (this.input.touchUI) {
-        this.hud.setPrompt(`<span class="prompt-title">Hold MINE · ${def.name}</span> <span class="prompt-sub">${node.remaining} left</span>`);
-      } else {
-        this.hud.setPrompt(`<kbd>E</kbd> Hold to mine ${def.name} <span class="prompt-sub">${node.remaining} left</span>`);
-      }
+      const action = this.input.touchUI ? 'Hold MINE' : 'Hold E / left mouse';
+      this.hud.setPrompt(`<span class="prompt-title">${action} · ${def.name}</span> <span class="prompt-sub">${node.remaining} left</span><progress id="mine-progress" max="1" value="0" aria-label="Progress to next mined unit"></progress>`);
 
       const holding = this.input.isInteractHeld() || pressedInteract;
       const interval = MINE_INTERVAL / (1 + (this.buildSystem.world.getExpeditionPerks?.()?.mining ?? 0));
       if (holding) {
         if (this._miningNode !== node) this._startMining(node);
-        this._mineTimer += dt;
-        while (this._mineTimer >= interval && node.alive) {
-          this._mineTimer -= interval;
+        // Progress belongs to the ore, not to the held input or the current target.
+        node.mineProgress += dt / interval;
+        while (node.mineProgress >= 1 && node.alive) {
+          node.mineProgress -= 1;
           this._mineUnit(node, def, resourceHit.point, elapsed);
         }
       } else {
         this._stopMining();
       }
+      this.hud.setMiningProgress?.(node.mineProgress);
 
       if (this._mining && node.alive) {
         this._updateBeam(camera, resourceHit.point, elapsed);
@@ -252,7 +245,6 @@ export class Interaction {
     if (pressedDeconstruct) {
       // nothing to deconstruct
     }
-    this.resources.setHighlight(null);
     this._stopMining();
     this._setTarget(null, null);
     this.hud.setPrompt(null);

@@ -10,6 +10,9 @@ import { LandingPod, POD } from './world/LandingPod.js';
 import { Environment, formatClock } from './world/Environment.js';
 import { Water } from './world/Water.js';
 import { Props } from './world/Props.js';
+import { createSolidWorld } from './world/SolidWorld.js';
+import { clampCameraPitch, createCameraCollision } from './world/CameraCollision.js';
+import { mountFlashlight } from './world/SuitFlashlight.js';
 import { ExpeditionSites } from './world/ExpeditionSites.js';
 import { Player } from './player/Player.js';
 import { Stats } from './player/Stats.js';
@@ -29,6 +32,8 @@ const finite = n => typeof n === 'number' && Number.isFinite(n);
 const circle = (x, z, qx, qz, radius) => (x - qx) ** 2 + (z - qz) ** 2 < radius ** 2;
 
 function attachTouch(input, canvas) {
+  const portrait = window.matchMedia('(orientation: portrait)');
+  const isRotated = () => document.documentElement.classList.contains('phone-landscape') && portrait.matches;
   let looking = null;
   const release = (node, pointer, callback) => {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -42,7 +47,10 @@ function attachTouch(input, canvas) {
   });
   canvas.addEventListener('pointermove', event => {
     if (!looking || looking.id !== event.pointerId) return;
-    input.addLookDelta(event.clientX - looking.x, event.clientY - looking.y);
+    const dx = event.clientX - looking.x;
+    const dy = event.clientY - looking.y;
+    if (isRotated()) input.addLookDelta(dy, -dx);
+    else input.addLookDelta(dx, dy);
     looking.x = event.clientX;
     looking.y = event.clientY;
   });
@@ -54,8 +62,11 @@ function attachTouch(input, canvas) {
   const joystick = event => {
     const rect = stick.getBoundingClientRect();
     const radius = rect.width * 0.36;
-    const x = (event.clientX - rect.left - rect.width / 2) / radius;
-    const y = (event.clientY - rect.top - rect.height / 2) / radius;
+    const dx = (event.clientX - rect.left - rect.width / 2) / radius;
+    const dy = (event.clientY - rect.top - rect.height / 2) / radius;
+    const rotated = isRotated();
+    const x = rotated ? dy : dx;
+    const y = rotated ? -dx : dy;
     const len = Math.max(1, Math.hypot(x, y));
     input.setJoystick(x / len, -y / len);
     thumb.style.transform = `translate(${radius * x / len}px, ${radius * y / len}px)`;
@@ -104,7 +115,7 @@ function createGame(hud, bus, engine) {
   const settings = {
     pointerLock: savedSettings.pointerLock !== false,
     mute: savedSettings.mute === true,
-    touch: typeof savedSettings.touch === 'boolean' ? savedSettings.touch : input.hasTouch,
+    touch: typeof savedSettings.touch === 'boolean' ? savedSettings.touch : null,
     shadows: savedSettings.shadows !== false,
   };
   const terrain = new Terrain();
@@ -134,6 +145,8 @@ function createGame(hud, bus, engine) {
   const particles = new ParticlePool(scene);
   const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
   const resources = new Resources(scene, bus, terrain);
+  world.blocksMove = createSolidWorld(pod, props, resources, () => world.buildings);
+  world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => world.buildings);
   // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
   if (resources.group.parent !== scene) scene.add(resources.group);
   const expeditions = new ExpeditionManager(bus, {
@@ -235,7 +248,7 @@ function createGame(hud, bus, engine) {
     const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z);
     player.setPose({ x: safePose ? x : POD.spawn.x, z: safePose ? z : POD.spawn.z,
       yaw: finite(snapshot.yaw) ? Math.atan2(Math.sin(snapshot.yaw), Math.cos(snapshot.yaw)) : 0,
-      pitch: finite(snapshot.pitch) ? Math.min(1.45, Math.max(-1.45, snapshot.pitch)) : 0.02 });
+      pitch: clampCameraPitch(snapshot.pitch) });
     player.jetpackUnlocked = snapshot.jetpackUnlocked === true;
     if (finite(snapshot.jetpackFuel)) player.jetpackFuel = Math.min(1, Math.max(0, snapshot.jetpackFuel));
     const time = data.environment ?? data.time;
@@ -253,9 +266,9 @@ function createGame(hud, bus, engine) {
 
   function setPreference(field, value) {
     settings[field] = value;
-    hud.setSettings(settings);
     bus.emit('settings:mute', settings.mute);
-    input.setTouchMode(settings.touch ? 'on' : 'off');
+    input.setTouchMode(settings.touch === null ? 'auto' : settings.touch ? 'on' : 'off');
+    hud.setSettings({ ...settings, touch: input.touchUI });
     engine.setShadowsEnabled(settings.shadows);
     if (field) saves.saveSettings(settings);
   }
@@ -371,6 +384,7 @@ function createGame(hud, bus, engine) {
   bus.on('build:modechange', ({ active }) => hud.setPlacement(active));
   bus.on('build:ghost', ({ valid }) => hud.setPlacement(true, valid));
   bus.on('ui:craftingrequest', () => menu('craft'));
+  bus.on('input:touchmode', ({ touchUI }) => hud.setSettings({ ...settings, touch: touchUI }));
   bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });
   bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Drag in the world to look.'));
   bus.on('input:canvasclick', () => {
@@ -380,6 +394,7 @@ function createGame(hud, bus, engine) {
     if (mode !== 'play') return;
     if (action === 'build') { if (build.isPlacing) build.cancelPlacement(); else menu('build'); }
     else if (action === 'inventory') menu('inventory');
+    else if (action === 'rotate' && !build.isPlacing) { input.consume('rotate'); player.resetView(); }
     else if (action === 'escape') { if (build.isPlacing && !input.pointerLocked) build.cancelPlacement(); else menu('pause'); }
     else if (/^slot[1-5]$/.test(action)) use(Number(action.at(-1)) - 1);
   });
@@ -426,7 +441,9 @@ function createGame(hud, bus, engine) {
     if (input.consume('interact')) build.confirm();
   } });
 
+  mountFlashlight(engine, scene, camera, () => mode === 'play');
   attachTouch(input, canvas);
+  element('touch-reset-view').addEventListener('click', () => { if (mode === 'play' && input.active) player.resetView(); });
   setPreference();
   resetWorld();
   hud.setSaved(Boolean(validSave(saves.load())));

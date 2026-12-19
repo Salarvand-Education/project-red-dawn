@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "node --test test/*.test.mjs qa-red-dawn/*.test.mjs",
     "simulate": "node scripts/simulate-terraforming.mjs",
-    "test:pacing": "node scripts/simulate-terraforming.mjs --strict-active"
+    "test:pacing": "node scripts/simulate-terraforming.mjs --strict-active",
+    "build:standalone": "npm run build && node scripts/inline-build.mjs",
+    "reproduce:0c803d2": "node scripts/reproduce-solo-release.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

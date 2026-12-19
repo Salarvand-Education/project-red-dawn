@@ -62,7 +62,7 @@ export const BALANCE = {
   },
   build: { distance: 4.6, maxSlope: 0.55, worldLimit: 80, podClearance: 7.6, separation: 0.25, playerClearance: 1 },
   player: { walk: 5.4, sprint: 8.8 },
-  survival: { oxygenOutside: 0.76, oxygenNightExtra: 0.22, oxygenRefill: 20, waterDrain: 0.3,
+  survival: { oxygenOutside: 0.32, oxygenNightExtra: 0.07, oxygenRefill: 20, waterDrain: 0.3,
     healthRegen: 1.4, oxygenEmptyDamage: 4, waterEmptyDamage: 2.2, safePadding: 1.2,
     outpostRadius: 7, waterRecoveryBelow: 85, podWaterRefill: 5, flaskEffect: 40, capsuleEffect: 40,
     phaseOxygenUse: [1, 0.9, 0.8, 0.66, 0.44, 0],

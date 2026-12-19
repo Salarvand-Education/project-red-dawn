@@ -11,7 +11,7 @@ import { EventBus } from '../src/core/EventBus.js';
 export function createGame({ generateTerrain = false } = {}) {
   const bus = new EventBus();
   const scene = new THREE.Scene();
-  const terrain = generateTerrain ? new Terrain() : { getHeightAt: () => 0, getSlopeAt: () => 0 };
+  const terrain = generateTerrain ? new Terrain() : { getHeightAt: () => 0, getSurfaceHeightAt: () => 0, getSlopeAt: () => 0 };
   const particles = { burst() {} };
   const visuals = { sky: 0, land: 0, rain: 0, water: 0, flora: 0 };
   const environment = {

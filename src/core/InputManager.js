@@ -17,13 +17,14 @@ export class InputManager {
     this.joystick = { x: 0, y: 0 };
     this.lookDelta = { x: 0, y: 0 };
     this.interactHeld = false;
+    this.mouseInteractHeld = false;
     this.jumpHeld = false;
 
     this.pointerLocked = false;
     this.lockFailed = false;
     this.dragLook = false;
 
-    this.hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    this.hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches;
     this.touchMode = 'auto';
     this.touchUI = false;
 
@@ -34,12 +35,23 @@ export class InputManager {
   }
 
   _bindEvents() {
+    const keyCode = event => {
+      if (event.code === 'KeyE' || event.key?.toLowerCase() === 'e' || event.keyCode === 69) return 'KeyE';
+      return event.code || '';
+    };
     this._onKeyDown = (event) => {
-      const code = event.code;
-
-      if (code === 'Space' || code === 'Tab' || code.startsWith('Arrow')) event.preventDefault();
+      if (!this.active || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
+          event.target?.closest?.('input,textarea,select,[contenteditable=true]')) return;
+      const code = keyCode(event);
+      if (code === 'KeyE') {
+        event.preventDefault();
+        const alreadyHeld = this.keys.has(code);
+        this.keys.add(code); // Repeats may restore a hold after a focus reset, without re-firing one-shot actions.
+        if (!alreadyHeld && !event.repeat) this.trigger('interact');
+        return;
+      }
+      if (code === 'Space' || code === 'Tab' || code === 'Escape' || code.startsWith('Arrow')) event.preventDefault();
       if (event.repeat) return;
-      if (!this.active) return;
 
       this.keys.add(code);
 
@@ -47,10 +59,6 @@ export class InputManager {
         case 'Space':
           this.jumpHeld = true;
           this.trigger('jump');
-          break;
-        case 'KeyE':
-          this.interactHeld = true;
-          this.trigger('interact');
           break;
         case 'KeyF':
           this.trigger('deconstruct');
@@ -74,17 +82,12 @@ export class InputManager {
     };
 
     this._onKeyUp = (event) => {
-      this.keys.delete(event.code);
-      if (event.code === 'KeyE') this.interactHeld = false;
-      if (event.code === 'Space') this.jumpHeld = false;
+      const code = keyCode(event);
+      this.keys.delete(code);
+      if (code === 'Space') this.jumpHeld = false;
     };
 
-    this._onBlur = () => {
-      this.keys.clear();
-      this.dragLook = false;
-      this.interactHeld = false;
-      this.jumpHeld = false;
-    };
+    this._onBlur = () => this.resetState();
 
     this._onMouseMove = (event) => {
       if (!this.active) return;
@@ -96,19 +99,19 @@ export class InputManager {
 
     this._onMouseDown = (event) => {
       if (event.button !== 0 || this.touchUI || !this.active) return;
-      if (this.pointerLocked) {
-        this.interactHeld = true;
-        this.trigger('interact');
-      } else {
-        // Fallback when Pointer Lock is unavailable: drag to look.
+      event.preventDefault();
+      this.mouseInteractHeld = true;
+      if (!this.pointerLocked) {
         this.dragLook = true;
         this.bus.emit('input:canvasclick');
       }
+      this.trigger('interact');
     };
 
-    this._onMouseUp = () => {
+    this._onMouseUp = (event) => {
+      if (event.button !== 0) return;
       this.dragLook = false;
-      this.interactHeld = false;
+      this.mouseInteractHeld = false;
     };
 
     this._onLockChange = () => {
@@ -122,6 +125,7 @@ export class InputManager {
       } else {
         this.pointerLocked = false;
         this.dragLook = false;
+        this.mouseInteractHeld = false;
         if (wasLocked) {
           this.bus.emit('input:lockchange', false);
           this.bus.emit('input:pointerlocklost');
@@ -134,10 +138,16 @@ export class InputManager {
       this.bus.emit('input:pointerlockerror');
     };
 
-    window.addEventListener('keydown', this._onKeyDown);
-    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('keydown', this._onKeyDown, true);
+    window.addEventListener('keyup', this._onKeyUp, true);
     window.addEventListener('blur', this._onBlur);
-    window.addEventListener('mouseup', this._onMouseUp);
+    window.addEventListener('mouseup', this._onMouseUp, true);
+    window.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'touch' || this.hasTouch) return;
+      this.hasTouch = true;
+      if (this.touchMode === 'auto') this._applyTouchMode(false);
+    }, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._onBlur(); });
     document.addEventListener('mousemove', this._onMouseMove);
     document.addEventListener('pointerlockchange', this._onLockChange);
     document.addEventListener('pointerlockerror', this._onLockError);
@@ -163,6 +173,7 @@ export class InputManager {
     this.lookDelta.y = 0;
     this.dragLook = false;
     this.interactHeld = false;
+    this.mouseInteractHeld = false;
     this.jumpHeld = false;
   }
 
@@ -171,7 +182,7 @@ export class InputManager {
   }
 
   isInteractHeld() {
-    return this.active && this.interactHeld;
+    return this.active && (this.keys.has('KeyE') || this.interactHeld || this.mouseInteractHeld);
   }
 
   setJumpHeld(held) {

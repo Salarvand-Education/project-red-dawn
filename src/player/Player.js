@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { POD } from '../world/LandingPod.js';
 import { BALANCE } from '../gameplay/TerraformBalance.js';
+import { CAMERA_DRAG_SENSITIVITY, CAMERA_REST_PITCH, clampCameraPitch } from '../world/CameraCollision.js';
 
 const EYE_HEIGHT = 1.7;
 const { walk: WALK_SPEED, sprint: SPRINT_SPEED } = BALANCE.player;
@@ -17,7 +18,7 @@ const JETPACK_BURN = 0.3;
 const JETPACK_REFILL = 0.5;
 
 const MOUSE_SENSITIVITY = 0.0022;
-const TOUCH_SENSITIVITY = 0.0026;
+const TOUCH_SENSITIVITY = 0.0048; // Radians per CSS pixel of touch drag.
 
 /**
  * First-person controller: pointer/touch look, WASD + joystick movement,
@@ -41,7 +42,8 @@ export class Player {
     this.velocity = new THREE.Vector3();
 
     this.yaw = 0;
-    this.pitch = 0.02;
+    this.pitch = CAMERA_REST_PITCH;
+    this._cameraEyeValid = false;
     this.grounded = true;
     this.sprinting = false;
 
@@ -77,34 +79,35 @@ export class Player {
       this.position.y = this.world.getGroundHeightAt(pose.x, pose.z);
     }
     if (typeof pose.yaw === 'number') this.yaw = pose.yaw;
-    if (typeof pose.pitch === 'number') this.pitch = pose.pitch;
+    if (typeof pose.pitch === 'number') this.pitch = clampCameraPitch(pose.pitch);
+    this._cameraEyeValid = false;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this._syncCamera();
   }
 
   respawn() {
-    this.setPose({ x: POD.spawn.x, z: POD.spawn.z, yaw: 0, pitch: 0.02 });
+    this.setPose({ x: POD.spawn.x, z: POD.spawn.z, yaw: 0, pitch: CAMERA_REST_PITCH });
     this.jetpackFuel = 1;
     this._emitFuel(0);
+  }
+
+  resetView() {
+    this.input.consumeLook(this._look);
+    this.pitch = CAMERA_REST_PITCH;
+    this._syncCamera();
   }
 
   _updateLook() {
     const input = this.input;
     input.consumeLook(this._look);
-    const sensitivity = input.touchUI ? TOUCH_SENSITIVITY : MOUSE_SENSITIVITY;
-
-    // Mouse/touch deltas are accumulated pixel movement (touch is pre-scaled).
-    this.yaw -= this._look.x * sensitivity;
-    this.pitch -= this._look.y * sensitivity;
-
-    if (this.pitch > 1.45) this.pitch = 1.45;
-    else if (this.pitch < -1.45) this.pitch = -1.45;
-
-    // Keep yaw bounded without a visible jump.
-    const twoPi = Math.PI * 2;
-    if (this.yaw > Math.PI) this.yaw -= twoPi;
-    else if (this.yaw < -Math.PI) this.yaw += twoPi;
+    const sensitivity = input.touchUI ? TOUCH_SENSITIVITY
+      : input.pointerLocked ? MOUSE_SENSITIVITY : CAMERA_DRAG_SENSITIVITY;
+    if (Number.isFinite(this._look.x) && this._look.x !== 0) {
+      const yaw = this.yaw - this._look.x * sensitivity;
+      this.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    }
+    this.pitch = clampCameraPitch(this.pitch - this._look.y * sensitivity);
   }
 
   _updateMovement(dt) {
@@ -147,15 +150,16 @@ export class Player {
     }
     this._emitFuel(dt);
 
-    // Horizontal move, axis by axis, so the player slides along pod walls.
+    // Horizontal move, axis by axis, so the player slides along solid objects.
+    const blocked = (fx, fz, x, z) => world.blocksMove?.(fx, fz, x, z) ?? world.isWallAt(x, z);
     let nx = this.position.x + this.velocity.x * dt;
-    if (world.isWallAt(nx, this.position.z)) {
+    if (blocked(this.position.x, this.position.z, nx, this.position.z)) {
       nx = this.position.x;
       this.velocity.x = 0;
     }
 
     let nz = this.position.z + this.velocity.z * dt;
-    if (world.isWallAt(nx, nz)) {
+    if (blocked(nx, this.position.z, nx, nz)) {
       nz = this.position.z;
       this.velocity.z = 0;
     }
@@ -226,11 +230,15 @@ export class Player {
   }
 
   _syncCamera() {
-    this.camera.position.set(
-      this.position.x,
-      this.position.y + EYE_HEIGHT + this._eyeBob,
-      this.position.z
-    );
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    const camera = this.camera, { x, y, z } = this.position;
+    const eyeY = y + EYE_HEIGHT + this._eyeBob;
+    if (this.world.resolveCamera) {
+      // Keep the entire near plane outside geometry, not just the eye point.
+      const tangent = Math.tan(camera.fov * Math.PI / 360) / camera.zoom;
+      const clearance = camera.near * Math.hypot(1, tangent, tangent * camera.aspect) + 0.035;
+      this.world.resolveCamera(camera.position, x, eyeY, z, clearance, this._cameraEyeValid ? camera.position : null);
+      this._cameraEyeValid = true;
+    } else camera.position.set(x, eyeY, z);
+    camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 }
