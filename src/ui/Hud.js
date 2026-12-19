@@ -5,7 +5,8 @@ import { authoredRuinRow } from './AuthoredRuinMap.js';
 import { surveyWreckRow } from './SurveyWreckMap.js';
 import { STRUCTURES, describeStructure } from '../gameplay/Machines.js';
 import { STRUCTURE_COSTS, STRUCTURE_ORDER, CRAFT_RECIPES, CRAFT_ORDER } from '../gameplay/Recipes.js';
-import { BALANCE, PHASE_RESOURCES, STAGES } from '../gameplay/TerraformBalance.js';
+import { BALANCE, PHASE_RESOURCES, STAGES, MACHINES } from '../gameplay/TerraformBalance.js';
+import { DRILL_RETROFITS, projectMachineDefinition } from '../gameplay/MachineRetrofits.js';
 
 const catalogArt = import.meta.glob('./art/*.svg', { eager: true, import: 'default', query: '?url' });
 function artImage(kind, variant, alt = '') {
@@ -694,15 +695,15 @@ export class Hud {
 
   renderMenu(initial = false) {
     const kind = this.menu;
-    const titles = { grid: 'Grid priorities', automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', locker: 'Habitat Locker', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
-    const notes = { grid: 'Manage shortages. Opening this panel pauses the world.', automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: document.documentElement.classList.contains('rd-coop-on') ? 'Crew progress is saved in the room until it expires.' : '', guide: 'A quick field guide for your first expedition.' };
+    const titles = { retrofit: 'Drill retrofit', grid: 'Grid priorities', automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', locker: 'Habitat Locker', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
+    const notes = { retrofit: 'Only one kit fits each drill. Base model: 3 kW, 0.075 nPa/s raw.', grid: 'Manage shortages. Opening this panel pauses the world.', automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: document.documentElement.classList.contains('rd-coop-on') ? 'Crew progress is saved in the room until it expires.' : '', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
     el('game-menu').dataset.menu = kind;
     el('build-layout').hidden = kind !== 'build';
-    list.hidden = !['expedition','automation','locker','grid'].includes(kind);
+    list.hidden = !['expedition','automation','locker','grid','retrofit'].includes(kind);
     el('item-layout').hidden = kind !== 'inventory' && kind !== 'craft';
     el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
@@ -735,8 +736,32 @@ export class Hud {
       }
     } else if (kind === 'grid') {
       list.replaceChildren(...gridPriorityRows(this.actions.gridView?.(), this.actions.gridAction));
+    } else if (kind === 'retrofit') {
+      list.replaceChildren(...this.retrofitRows(this.actions.retrofitView?.()));
     } else list.replaceChildren();
     el('game-menu').scrollTop = initial ? 0 : scroll;
+  }
+
+  retrofitRows(view) {
+    if (!view) return [node('p','No drill is selected.','detail')];
+    const { installed, lock, remove } = view;
+    const stats = mode => {
+      const def = projectMachineDefinition({kind:'drill_t1',retrofit:mode},MACHINES.drill_t1);
+      return `${def.powerUse} kW · ${def.outputs.pressure.toFixed(3)} nPa/s raw`;
+    };
+    if (!installed) return Object.entries(DRILL_RETROFITS).map(([mode,kit]) => this.itemRow(
+      `drill-retrofit-${mode}`,kit.label,stats(mode),kit.cost,lock,'Fit kit',() => this.actions.retrofitAction(mode)));
+    const kit = DRILL_RETROFITS[installed];
+    const row = node('div',null,'item');
+    row.dataset.testid = 'drill-retrofit-installed';
+    const button = node('button','Remove kit');
+    button.type = 'button';
+    button.disabled = !remove?.ok;
+    button.addEventListener('click',() => this.actions.retrofitAction('remove'));
+    const credit = entries(kit.cost).map(([id,n]) => `${n} ${nameOf(id)}`).join(' · ');
+    const reason = lock || (remove?.reason === 'output_full' ? `Make room for ${nameOf(remove.item)} first.` : 'Returns the kit materials.');
+    row.append(node('b',`${kit.label} fitted`),button,node('p',stats(installed)),node('p',reason,'requirements'),node('p',credit));
+    return [row];
   }
 
   lockerRows({items,used,capacity}) {

@@ -24,6 +24,12 @@
 - Open a field menu and choose **Grid**, then **Turn priorities on**. Set a powered machine type to Essential, Normal or Deferred. Essential is served first; machines in the same tier share shortages in proportion to their loads. All installed devices of the same type use its setting. Oxygen Outposts start at Essential, other consumers at Normal. Off is the original proportional sharing.
 - Priorities affect device power; they do not add supply, change the existing battery ceiling, or bypass aggregate expedition and field-job gates. Save to keep an opt-in policy. Older builds can drop the optional `gridPriority` field when writing a save. The co-op interface does not use this policy.
 
+## Solo machines: Drill Mk II kits
+
+- Reach Blue Sky and complete a Barren Wasteland expedition to unlock the Retrofit Bench (4 Iron, 2 Silicon and 2 Silicate). Keep the bench dry and within 8 m of both you and the drill. Aim at an installed dry Drill T1 within 6.5 m and Interact. The bench has no grid load.
+- **Eco Mk II** costs 1 Filter Mesh, 2 Titanium and 1 Silicate. It uses 2 kW and retains the stock drill's 0.075 nPa/s raw pressure. **High-flow Mk II** costs 1 Filter Mesh, 3 Titanium and 2 Cobalt. It uses 5 kW and produces 0.120 nPa/s raw. A stock drill uses 3 kW. Actual output depends on supply, phase limits and research; when Grid priorities are on the shared machine type's tier uses both drills' real demands.
+- A drill takes one kit and still counts as Drill T1. Remove the kit before dismantling it. Its exact materials return only if the suit has room. A predecessor can silently remove the bench and kit tags when it writes the save, **including autosave**. Back up the exact raw newer save and use a separate browser profile or origin to try older builds. Do not open a newer populated save in an older active game without first protecting it. No retrofit feature in co-op.
+
 ## Existing review limits
 
 - The opt-in `?coop-preview=1` panel is an offline interface only. It cannot create or join rooms and does not change the solo save. The Left Pressure Door and Side Pressure Connector are solo-only in this review.

@@ -41,6 +41,7 @@ import { Terraforming } from './gameplay/Terraforming.js';
 import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
 import { BALANCE, EXPEDITION_SITES, STAGES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
+import { createDrillRetrofits, DRILL_RETROFITS, drillRetrofitMode } from './gameplay/MachineRetrofits.js';
 import { Hud } from './ui/Hud.js';
 import { createOrbitPreview, readOrbitSceneContext } from './ui/OrbitPreview.js';
 import { PRIME_WORLD, VESPER_WORLD } from './world/OrbitDestinations.js';
@@ -184,6 +185,7 @@ function createGame(hud, bus, engine, orbitScene) {
     buildings: [],
     getStage: () => terraform?.stage ?? 0,
     getExpeditionPerks: () => expeditions.perks,
+    hasRetrofitResearch: () => expeditions.qualifyCount(0) > 0,
     getDaylight: () => environment.getDaylight(),
     applyGridReserve: (base,dt) => gridBattery.apply(base,dt),
     gridPriorityEnabled: () => gridPriority.enabled,
@@ -266,6 +268,8 @@ function createGame(hud, bus, engine, orbitScene) {
     getDaylight: () => environment.getDaylight(),
     expeditions,
   });
+  const drillRetrofits = createDrillRetrofits({build,inventory,
+    playerPosition:() => player.position, researchComplete:world.hasRetrofitResearch});
   const condenserWater = new CondenserWater();
   const growTray = new FieldGrowTray();
   const growConditions = () => {
@@ -297,6 +301,7 @@ function createGame(hud, bus, engine, orbitScene) {
   let mode = 'title';
   let gridPreviewLoads = [];
   let openLocker = null;
+  let openRetrofit = null;
   const basinContext = () => ({ x:player.position.x, z:player.position.z, ice:inventory.count('ice'),
     waterBottles:inventory.count('water_bottle'), hydration:stats.hydration });
   const basinView = ecologyEnabled ? makeBasinView(scene,terrain,action=>{
@@ -538,6 +543,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (data.stats && ['oxygen', 'hydration', 'health'].every(key => finite(data.stats[key]))) stats.restore(data.stats);
     if (data.inventory?.items && typeof data.inventory.items === 'object') inventory.restore(data.inventory);
     terraform.restore(data.terraform ?? data.terraforming);
+    expeditions.restore(data.expeditions);
     build.restore(data.buildings ?? data.structures);
     condenserWater.restore(data.condenserWater,build.buildings);
     growTray.restore(data.growTray);
@@ -545,7 +551,6 @@ function createGame(hud, bus, engine, orbitScene) {
     resources.restore(data.resources);
     automation.restore(data.automation);
     fabricator.restore(data.fabrication);
-    expeditions.restore(data.expeditions);
     if (ecologyEnabled) basin = decodeBasin(data.ecologyBasin);
     if (ruinView) { exploration = restoreRuin(data.exploration); ruinView.setArchiveState(exploration); }
     syncFrame();
@@ -565,6 +570,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (orbit && !orbit.canPlay) return;
     automationTarget = null;
     openLocker = null;
+    openRetrofit = null;
     mode = 'play';
     drawBasin();
     hud.setMode(mode);
@@ -577,7 +583,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function park(modeToShow) {
     mode = modeToShow;
-    if (mode !== 'menu') openLocker = null;
+    if (mode !== 'menu') { openLocker = null; openRetrofit = null; }
     drawBasin();
     input.setActive(false);
     engine.setPaused(true);
@@ -589,9 +595,10 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function menu(kind, room = null) {
     if (mode === 'title' || (orbit && !orbit.canPlay)) return;
-    if(crew.active&&['locker','automation','grid'].includes(kind)){hud.toast(SOLO_ONLY);return;}
+    if(crew.active&&['locker','automation','grid','retrofit'].includes(kind)){hud.toast(SOLO_ONLY);return;}
     if (kind === 'locker' && !habitat.lockerStatus(room,camera.position)) return;
     openLocker = kind === 'locker' ? room : null;
+    if (kind !== 'retrofit') openRetrofit = null;
     park('menu');
     hud.setSaved(orbit ? orbit.session.canPlay : !temporarySession && (recoverySession ? recoverySession.hasValid() : Boolean(validSave(saves.load()))));
     if (kind === 'grid') updatePowerPreview(true);
@@ -763,6 +770,28 @@ function createGame(hud, bus, engine, orbitScene) {
     hud.menuMessage(recipe.unique ? 'Jetpack installed.' : `Crafted ${recipe.qty} × ${ITEMS[recipe.output].name}.`);
   }
 
+  function retrofitView() {
+    if (mode !== 'menu' || hud.menu !== 'retrofit' || !openRetrofit) return null;
+    const installed = drillRetrofitMode(openRetrofit.kind,openRetrofit.retrofit);
+    return { installed, lock:drillRetrofits.lock(openRetrofit), remove:installed
+      ? drillRetrofits.perform(openRetrofit,'remove',{dryRun:true}) : null };
+  }
+
+  function retrofitAction(action) {
+    if (crew.active || mode !== 'menu' || hud.menu !== 'retrofit' || !openRetrofit) return;
+    const result = drillRetrofits.perform(openRetrofit,action);
+    if (!result.ok) {
+      hud.menuMessage(result.message ?? (result.reason === 'output_full'
+        ? `Make room for ${ITEMS[result.item].name} before removing the kit.`
+        : result.reason === 'insufficient_inputs' ? 'Not enough materials.' : 'This retrofit action is not available.'));
+      return;
+    }
+    bus.emit('audio:craft');
+    hud.renderMenu();
+    updatePowerPreview();
+    hud.menuMessage(action === 'remove' ? 'Retrofit removed. Materials returned.' : `${DRILL_RETROFITS[action].label} fitted.`);
+  }
+
   function survey() {
     if (mode !== 'play') return;
     if(crew.active){crew.requestCampaign({kind:'survey',stage:terraform.stage});return;}
@@ -836,6 +865,7 @@ function createGame(hud, bus, engine, orbitScene) {
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
+    retrofitView, retrofitAction,
     hungerMode: () => stats.hunger.mode,
     setHunger: selected => {
       if(crew.active)return;
@@ -906,6 +936,11 @@ function createGame(hud, bus, engine, orbitScene) {
     if (mode !== 'play' || !inspectStructure(target)) return;
     automationTarget = target;
     menu('automation');
+  });
+  bus.on('ui:retrofitrequest', building => {
+    if (crew.active || mode !== 'play') return;
+    openRetrofit = building;
+    menu('retrofit');
   });
   bus.on('input:touchmode', ({ touchUI }) => hud.setSettings({ ...settings, touch: touchUI }));
   bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });

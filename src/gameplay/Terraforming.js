@@ -1,3 +1,4 @@
+import { projectMachineDefinition } from './MachineRetrofits.js';
 import { BALANCE, FIELD_JOBS, MACHINES, METRICS, STAGES, clamp01, machineUnlocked } from './TerraformBalance.js';
 import { factorForLoad, hasPriorityAllocation } from './GridPriorityRuntime.js';
 export { METRICS, STAGES };
@@ -125,7 +126,7 @@ export class Terraforming {
       const { kind } = building;
       if (!machineUnlocked(kind, this.stage)) continue;
       counts[kind] = (counts[kind] ?? 0) + 1;
-      const outputs = MACHINES[kind].outputs;
+      const { outputs } = projectMachineDefinition(building, MACHINES[kind]);
       const delivered = dispatch ? (this.inactive ? 0 : clamp01(factorForLoad(power,building))) : 1;
       for (const key in outputs) rates[key] += outputs[key] * delivered;
     }

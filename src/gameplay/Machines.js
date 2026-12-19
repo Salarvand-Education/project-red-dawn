@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALANCE, MACHINES, machineUnlocked } from './TerraformBalance.js';
+import { projectMachineDefinition } from './MachineRetrofits.js';
 
 /**
  * Functional low-poly sci-fi structures built from composed Three.js
@@ -22,6 +23,7 @@ const visuals = {
   fabricator_t1: structure('Fabricator T1', 'Makes supplies from a linked Field Crate. Uses only spare power.', 1.3, 0.9),
   field_crate: structure('Field Crate', 'Stores 24 units of basic ore. Transfer directly from your suit.', 1.0, 0.72),
   extractor_t1: structure('Extractor T1', 'Mine a basic vein by hand, then build within 8 m. Uses only spare power.', 1.25, 0.86),
+  advanced_crafting: structure('Retrofit Bench', 'A manual workstation for nearby drills. Set it within 8 m of the drill, then aim at the drill and choose a Mk II kit.', 1.65, 1.1),
 };
 export const STRUCTURES = Object.fromEntries(Object.entries(visuals).map(([kind, art]) =>
   [kind, { ...art, ...MACHINES[kind] }]));
@@ -282,6 +284,22 @@ const BUILDERS = {
     };
   },
 
+  advanced_crafting(M, ghost) {
+    const group = new THREE.Group();
+    const add = makeAdd(group, M, ghost);
+    add(new THREE.BoxGeometry(2.1,.16,1.15),M.dark,0,.1,0);
+    add(new THREE.BoxGeometry(2.25,.2,1.2),M.hull,0,1.08,0);
+    for (const x of [-.82,.82]) {
+      add(new THREE.BoxGeometry(.34,1.04,1.04),M.dark,x,.55,0);
+      add(new THREE.BoxGeometry(.40,.22,.05),M.accent,x,.79,.55);
+      add(new THREE.BoxGeometry(.33,.68,.56),M.hull,x,1.43,-.31);
+    }
+    add(new THREE.BoxGeometry(1.96,.24,.23),M.dark,0,1.78,-.31);
+    add(new THREE.BoxGeometry(1.35,.05,.28),M.accent,0,1.22,.15);
+    add(new THREE.CylinderGeometry(.23,.23,.45,8),M.dark,0,1.52,-.3);
+    add(new THREE.BoxGeometry(.49,.11,.05),M.orange,0,1.80,-.18);
+    return { group, refs:{}, tick() {} };
+  },
   crafting_station(M, ghost) {
     const g = new THREE.Group();
     const add = makeAdd(g, M, ghost);
@@ -365,7 +383,7 @@ export function computePower(buildings, daylight, stage = 0, perks = null, onLoa
     const building = buildings[i];
     const kind = building.kind;
     if (!machineUnlocked(kind, stage)) continue;
-    const def = STRUCTURES[kind];
+    const def = projectMachineDefinition(building, STRUCTURES[kind]);
     produced += def.powerProduce + def.powerProduceDay * daylight + (perks?.generator?.[kind] ?? 0);
     const demand = Math.max(0, def.powerUse - (perks?.demand?.[kind] ?? 0));
     consumed += demand;

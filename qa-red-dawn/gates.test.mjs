@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { BALANCE, MACHINES, METRICS, PHASE_RESOURCES, STAGES } from '../src/gameplay/TerraformBalance.js';
 import { createGame } from './harness.mjs';
+import { RETROFIT_BENCH } from '../src/gameplay/MachineRetrofits.js';
 
 const legacy = JSON.parse(readFileSync(new URL('./fixtures/legacy-v2.json', import.meta.url), 'utf8'));
 const allHistoricalMetrics = Object.assign({}, ...STAGES.map(x => x.gate));
@@ -36,7 +37,7 @@ test('stage metadata has a goal and real machine and resource unlocks at each ad
       assert.ok(Object.values(MACHINES).some(machine => machine.stage === stage));
       assert.ok(Object.values(PHASE_RESOURCES).some(item => item.stage === stage));
     }
-    for (const [kind, m] of Object.entries(MACHINES)) assert.equal(Boolean(g.build.lockReason(kind)), m.stage > stage, kind);
+    for (const [kind, m] of Object.entries(MACHINES)) assert.equal(Boolean(g.build.lockReason(kind)), m.stage > stage || kind === RETROFIT_BENCH.kind, kind);
     for (const [type, item] of Object.entries(PHASE_RESOURCES)) {
       assert.equal(Boolean(g.resources.nearest(type, 0, 0)), item.stage <= stage, type);
       if (item.stage > stage) {

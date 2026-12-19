@@ -22,6 +22,7 @@ export const MACHINES = {
   ...Object.fromEntries(Object.entries({...AUTOMATION, [FABRICATOR_KIND]: FABRICATOR}).map(([kind, config]) => [kind, {
     ...machine(config.stage, config.cost, 0), automationKw: config.kw,
   }])),
+  advanced_crafting: machine(1, { iron: 4, silicon: 2, silicate: 2 }, 0),
 };
 
 // Thresholds are absolute. Each phase can fill only the metrics its next gate

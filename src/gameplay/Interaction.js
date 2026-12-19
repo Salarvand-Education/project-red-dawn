@@ -3,6 +3,7 @@ import { RESOURCE_TYPES } from './Resources.js';
 import { STRUCTURES, describeStructure } from './Machines.js';
 
 import { BALANCE } from './TerraformBalance.js';
+import { DRILL_RETROFITS, drillRetrofitMode, projectMachineDefinition, RETROFIT_BENCH } from './MachineRetrofits.js';
 const { reach: RESOURCE_REACH, buildReach: BUILDING_REACH, interval: MINE_INTERVAL } = BALANCE.mining;
 
 /**
@@ -223,6 +224,19 @@ export class Interaction {
           : `<kbd>E</kbd> Inspect ${def.name} · <kbd>F</kbd> Deconstruct`);
         if (pressedDeconstruct) this.buildSystem.remove(b, { refund: true });
         else if (pressedInteract) this.bus.emit('ui:automationrequest', b);
+      } else if (b.kind === 'drill_t1') {
+        const mode = drillRetrofitMode(b.kind,b.retrofit);
+        const machine = projectMachineDefinition(b,def);
+        const name = mode ? DRILL_RETROFITS[mode].label : def.name;
+        const interact = this.input.touchUI ? 'Tap Interact for retrofit' : '<kbd>E</kbd> Retrofit';
+        const dismantle = mode ? 'Remove kit first' : this.input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
+        this.hud.setPrompt(`<span class="prompt-title">${name}</span> <span class="prompt-sub">${machine.powerUse} kW · ${machine.outputs.pressure.toFixed(3)} nPa/s raw · ${interact} · ${dismantle}</span>`);
+        if (pressedDeconstruct) this.buildSystem.remove(b, {refund:true});
+        else if (pressedInteract) this.bus.emit('ui:retrofitrequest',b);
+      } else if (b.kind === RETROFIT_BENCH.kind) {
+        const dismantle = this.input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
+        this.hud.setPrompt(`<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Aim at a drill within 8 m of this bench · ${dismantle}</span>`);
+        if (pressedDeconstruct) this.buildSystem.remove(b,{refund:true});
       } else if (isStation) {
         const prompt = this.input.touchUI
           ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">${info}</span>`

@@ -4,6 +4,7 @@ import { STRUCTURE_COSTS } from './Recipes.js';
 import { factorForLoad, hasPriorityAllocation } from './GridPriorityRuntime.js';
 import { ITEMS } from '../player/Inventory.js';
 import { BALANCE, machineUnlocked, STAGES } from './TerraformBalance.js';
+import { drillRetrofitMode, retrofitResearchLock, RETROFIT_BENCH } from './MachineRetrofits.js';
 
 const { distance: PLACE_DISTANCE, maxSlope: MAX_SLOPE, worldLimit: WORLD_LIMIT,
   podClearance: POD_CLEAR_RADIUS, separation, playerClearance } = BALANCE.build;
@@ -54,6 +55,7 @@ export class BuildSystem {
   get stage() { return this.world.getStage?.() ?? 0; }
 
   lockReason(kind) {
+    if (kind === RETROFIT_BENCH.kind) return retrofitResearchLock(this.stage,this.world.hasRetrofitResearch?.());
     return Object.hasOwn(STRUCTURES, kind) && !machineUnlocked(kind, this.stage)
       ? `Unlocks at ${STAGES[STRUCTURES[kind].stage].name}` : '';
   }
@@ -263,7 +265,7 @@ export class BuildSystem {
   }
 
   /** Add a structure to the world (used by placement and by save loading). */
-  placeAt(kind, x, z, rotY = 0, automation = null) {
+  placeAt(kind, x, z, rotY = 0, automation = null, restoredRetrofit = null) {
     const def = STRUCTURES[kind];
     if (!Object.hasOwn(STRUCTURES, kind)) return null;
     const y = this.terrain.getHeightAt(x, z);
@@ -279,6 +281,7 @@ export class BuildSystem {
       y,
       z,
       rotY,
+      retrofit: drillRetrofitMode(kind,restoredRetrofit),
       radius: def.radius,
       blockRadius: def.blockRadius,
       group: api.group,
@@ -301,6 +304,13 @@ export class BuildSystem {
     const index = this.buildings.indexOf(building);
     if (index < 0) return false;
     const refund = opts.refund !== false;
+    if (refund && drillRetrofitMode(building.kind,building.retrofit)) {
+      if (!opts.silent) {
+        this.bus.emit('audio:denied');
+        this.bus.emit('toast', 'Remove the Mk II retrofit before dismantling this drill.');
+      }
+      return false;
+    }
     const def = STRUCTURES[building.kind];
     if (refund) {
       const guard = this.world.structureRemovalGuard?.(building) ?? this.world.automationRemoval?.(building);
@@ -372,18 +382,30 @@ export class BuildSystem {
       x: Math.round(b.x * 100) / 100,
       z: Math.round(b.z * 100) / 100,
       rotY: Math.round(b.rotY * 1000) / 1000,
+      ...(drillRetrofitMode(b.kind,b.retrofit) ? {retrofit:b.retrofit} : {}),
     }));
   }
 
   restore(saved) {
     this.clearAll();
     if (!Array.isArray(saved)) return;
+    const allowRetrofits = !retrofitResearchLock(this.stage,this.world.hasRetrofitResearch?.());
+    const anchor = (x,z) => `${Math.round(x*100)},${Math.round(z*100)}`;
+    const anchorCounts = new Map();
+    if (allowRetrofits) for (const row of saved) {
+      if (!row || !Object.hasOwn(STRUCTURES,row.kind)) continue;
+      const x=Number(row.x), z=Number(row.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const key=anchor(x,z);
+      anchorCounts.set(key,(anchorCounts.get(key)??0)+1);
+    }
     for (const entry of saved) {
       if (!entry || !Object.hasOwn(STRUCTURES, entry.kind)) continue;
       const x = Number(entry.x);
       const z = Number(entry.z);
       if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
-      this.placeAt(entry.kind, x, z, Number(entry.rotY) || 0);
+      const retrofit = allowRetrofits && Math.hypot(x,z)<=WORLD_LIMIT && anchorCounts.get(anchor(x,z))===1 ? entry.retrofit : null;
+      this.placeAt(entry.kind, x, z, Number(entry.rotY) || 0, null, retrofit);
     }
   }
 }
