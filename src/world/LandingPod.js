@@ -330,7 +330,8 @@ export class LandingPod {
     }
 
     // ------------------------------------------------------- floor & ceiling
-    addPart(buckets, materials.dark, new THREE.CylinderGeometry(3.72, 3.72, 0.25, 12), 0, F - 0.125, 0);
+    // Keep the substrate below the walking deck so their top faces do not z-fight.
+    addPart(buckets, materials.dark, new THREE.CylinderGeometry(3.72, 3.72, 0.225, 12), 0, F - 0.1375, 0);
     addPart(
       buckets,
       materials.interiorFloor,

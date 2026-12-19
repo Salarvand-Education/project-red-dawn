@@ -11,6 +11,7 @@ import { Environment, formatClock } from './world/Environment.js';
 import { Water } from './world/Water.js';
 import { Props } from './world/Props.js';
 import { createSolidWorld } from './world/SolidWorld.js';
+import { expeditionFootprints } from './world/ExpeditionCollision.js';
 import { clampCameraPitch, createCameraCollision } from './world/CameraCollision.js';
 import { mountFlashlight } from './world/SuitFlashlight.js';
 import { ExpeditionSites } from './world/ExpeditionSites.js';
@@ -158,6 +159,9 @@ function createGame(hud, bus, engine) {
     getVitals: () => stats.getSnapshot(),
   });
   const expeditionSites = new ExpeditionSites(scene, terrain, EXPEDITION_SITES);
+  const terrainBlocks = world.blocksMove;
+  const landmarksBlock = expeditionFootprints(expeditionSites.sites);
+  world.blocksMove = (fx, fz, x, z) => terrainBlocks(fx, fz, x, z) || landmarksBlock(fx, fz, x, z);
   bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
     getPlayerPosition: () => player.position,
