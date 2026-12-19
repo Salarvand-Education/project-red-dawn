@@ -21,6 +21,7 @@ export class Interaction {
     this.particles = deps.particles;
     this.hud = deps.hud;
     this.scene = deps.scene;
+    this.waterSupply = deps.waterSupply;
     this.priority = 48;
     this.enabled = true;
 
@@ -200,7 +201,23 @@ export class Interaction {
       this._setTarget(b, { kind: isStation ? 'station' : 'building', id: b.id, name: def.name });
 
       const info = describeStructure(b.kind);
-      if (this.buildSystem.world.isAutomationStructure?.(b.kind)) {
+      const water = this.waterSupply?.inspect(b);
+      if (water) {
+        const status = water.bottles === water.capacity ? 'Buffer full' : water.running
+          ? `Next bottle ${water.percent}% · Grid ${water.power}%` : 'Collection paused · No operating power';
+        const keys = this.input.touchUI ? 'Tap Interact to draw' : '<kbd>E</kbd> Draw water · <kbd>F</kbd> Dismantle';
+        this.hud.setPrompt(`<span class="prompt-title">${def.name} · Water ${water.bottles}/${water.capacity}</span> <span class="prompt-sub">${status} · ${keys}</span>`);
+        if (pressedDeconstruct) this.buildSystem.remove(b,{refund:true});
+        else if (pressedInteract) {
+          const result = this.waterSupply.draw(b);
+          if (result.ok) {
+            this.bus.emit('audio:use');
+            this.bus.emit('toast', 'Collected one Water Bottle.');
+          } else {
+            this.bus.emit('toast', result.reason === 'output_full' ? 'Make room for Water Bottle before drawing.' : 'No bottled water stored yet.');
+          }
+        }
+      } else if (this.buildSystem.world.isAutomationStructure?.(b.kind)) {
         this.hud.setPrompt(this.input.touchUI
           ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Open storage</span>`
           : `<kbd>E</kbd> Inspect ${def.name} · <kbd>F</kbd> Deconstruct`);

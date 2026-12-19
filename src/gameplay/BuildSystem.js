@@ -282,7 +282,7 @@ export class BuildSystem {
     const refund = opts.refund !== false;
     const def = STRUCTURES[building.kind];
     if (refund) {
-      const guard = this.world.automationRemoval?.(building);
+      const guard = this.world.structureRemovalGuard?.(building) ?? this.world.automationRemoval?.(building);
       if (guard && !guard.ok) {
         if (!opts.silent) { this.bus.emit('audio:denied'); this.bus.emit('toast', guard.text); }
         return false;

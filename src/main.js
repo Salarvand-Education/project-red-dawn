@@ -22,6 +22,7 @@ import { fitOxygenTank, tankLock } from './player/OxygenEquipment.js';
 import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
+import { CondenserWater } from './gameplay/CondenserWater.js';
 import { computePower } from './gameplay/Machines.js';
 import { CRAFT_RECIPES, craftSupplies } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
@@ -231,7 +232,16 @@ function createGame(hud, bus, engine, orbitScene) {
     getDaylight: () => environment.getDaylight(),
     expeditions,
   });
-  const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
+  const condenserWater = new CondenserWater();
+  const condenserConditions = () => ({ factor:build.power.factor, stage:terraform.stage });
+  world.structureRemovalGuard = building => condenserWater.inspect(building,condenserConditions())?.bottles
+    ? {ok:false,text:'Draw stored water before dismantling.'} : null;
+  const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene,
+    waterSupply: {
+      inspect: building => condenserWater.inspect(building, condenserConditions()),
+      draw: building => condenserWater.draw(building, inventory),
+    },
+  });
   if (ruinView) interaction.authoredRuin = { target: () => ruinTargetAt(exploration, player.position), claim: claimArchiveAction };
   if (wreckEnabled) interaction.surveyWreck = { target: () => wreckPlan && wreckTarget(wreckPlan,wreck,player.position), claim: claimWreck };
   for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, automation, fabricator, audio]) engine.addSystem(system);
@@ -292,6 +302,7 @@ function createGame(hud, bus, engine, orbitScene) {
     expeditions: expeditions.serialize(),
     automation: automation.serialize(),
     fabrication: fabricator.serialize(),
+    condenserWater: condenserWater.serialize(build.buildings),
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
     ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
@@ -377,6 +388,7 @@ function createGame(hud, bus, engine, orbitScene) {
   function resetWorld(wreckSnapshot = null) {
     build.cancelPlacement();
     build.clearAll();
+    condenserWater.reset();
     automation.reset();
     fabricator.reset();
     automationTarget = null;
@@ -418,6 +430,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (data.inventory?.items && typeof data.inventory.items === 'object') inventory.restore(data.inventory);
     terraform.restore(data.terraform ?? data.terraforming);
     build.restore(data.buildings ?? data.structures);
+    condenserWater.restore(data.condenserWater,build.buildings);
     resources.setStage(terraform.stage);
     resources.restore(data.resources);
     automation.restore(data.automation);
@@ -735,6 +748,10 @@ function createGame(hud, bus, engine, orbitScene) {
     if (!build.isPlacing) return;
     if (input.consume('rotate')) build.rotate();
     if (input.consume('interact')) build.confirm();
+  } });
+
+  engine.addSystem({ priority:build.priority + 0.2, update(dt) {
+    condenserWater.update(dt, build.buildings, condenserConditions());
   } });
 
   mountFlashlight(engine, scene, camera, () => mode === 'play');
