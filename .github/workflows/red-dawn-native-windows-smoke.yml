@@ -1,0 +1,45 @@
+name: Red Dawn 0.1.1 native Windows smoke
+on:
+  push:
+    branches: [qa/windows-011-smoke]
+    paths: [qa-red-dawn/windows-smoke/RUN]
+permissions: {}
+concurrency:
+  group: red-dawn-win011-smoke
+  cancel-in-progress: false
+jobs:
+  native-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write # Draft release assets are visible only to identities with push access.
+    env:
+      EXPECTED_INSTALLER_SHA: 85e3dbdfe221e39a53d6fbee371f9ed99242539a4d146bb1f6fccadb35fa057d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify and download the private installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./qa-red-dawn/windows-smoke/get-installer.ps1
+      - name: Install and test the packaged game
+        shell: pwsh
+        run: ./qa-red-dawn/windows-smoke/run-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: red-dawn-0.1.1-native-windows-evidence
+          path: |
+            ${{ runner.temp }}/red-dawn-public-evidence/gameplay.png
+            ${{ runner.temp }}/red-dawn-public-evidence/result.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Remove the private input
+        if: always()
+        shell: pwsh
+        run: Remove-Item (Join-Path $env:RUNNER_TEMP 'red-dawn-test-input.exe') -Force -ErrorAction SilentlyContinue

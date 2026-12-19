@@ -1,0 +1,5 @@
+# Native Windows installer gate for Red Dawn 0.1.1
+
+This is a short install-and-launch smoke, not a playthrough, SmartScreen test, GPU performance measurement, or release. On the dedicated QA branch, changing the `RUN` marker triggers Windows Server via `windows-latest`. Stage workflow files first without the marker. After the approved installer is present in the unpublished QA draft, add the marker in a separate commit. The draft's tag name is metadata only; do not create a Git tag or publish the release. After execution, remove the installer draft under the agreed cleanup plan and verify the expected Git tag does not exist.
+
+Proof is captured directly from the installed Windows Electron renderer, using a loopback-only debugger and software WebGL after a genuine click to start an expedition. The job exports only gameplay PNG and limited result JSON. Screenshot means the real Windows renderer, not a physical monitor or GPU check. No installer, installed files, update metadata, environment dumps, debug address, or raw logs are artifacts. The download step alone receives the job token, which needs contents-write for the draft listing.
