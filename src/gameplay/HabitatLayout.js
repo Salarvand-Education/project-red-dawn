@@ -3,9 +3,11 @@ export const HABITAT = Object.freeze({
   shell: {label:'Habitat Room', cost:{iron:4,titanium:2}},
   seal: {label:'Pressure Door', cost:{silicon:2,cobalt:1}},
   connector: {label:'Pressure Connector', cost:{iron:2,titanium:1,silicon:1}},
+  window: {label:'Sealed Window', cost:{silicon:3,titanium:1}},
 });
 export const EDGE = 2.4;
 export const ROOF = 2.85;
+export const WINDOW = Object.freeze({width:2.2,bottom:.97,top:2.13,rear:-2.32});
 export const CORRIDOR_LENGTH = 1.24;
 export const CORRIDOR_WIDTH = 1.92;
 const ROOM_SPACING = 6;
@@ -92,7 +94,7 @@ export class HabitatLayout {
     }
     const room = this.rooms.filter(r => Math.hypot(r.x-x,r.z-z) <= 3.2).sort((a,b) => Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
     if (!room) return {ok:false,reason:kind==='shell' ? 'Aim at a Habitat Foundation.' : 'Aim at a Habitat Room.'};
-    if (kind === 'seal' && !room.shell) return {ok:false,reason:'Fit a Habitat Room first.',anchor:room};
+    if ((kind === 'seal' || kind === 'window') && !room.shell) return {ok:false,reason:'Fit a Habitat Room first.',anchor:room};
     if (room[kind]) return {ok:false,reason:'This socket is occupied.',anchor:room};
     if (player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before fitting this part.',anchor:room};
     if (this.world.submerged(room.x,room.z)) return {ok:false,reason:'Choose a dry foundation.',anchor:room};
@@ -118,11 +120,12 @@ export class HabitatLayout {
     if (!Object.hasOwn(HABITAT,kind) || (isConnector ? !this.connectors.includes(room)
       : !this.rooms.includes(room) || (kind!=='foundation' && !room[kind]))) return {ok:false,reason:'Part no longer exists.'};
     if (kind==='seal' && this.connected(room.id)) return {ok:false,reason:'Dismantle the attached connector first.'};
-    if ((kind==='foundation' && room.shell) || (kind==='shell' && room.seal)) return {ok:false,reason:'Dismantle attached parts first.'};
+    if ((kind==='foundation' && room.shell) || (kind==='shell' && (room.seal || room.window))) return {ok:false,reason:'Dismantle attached parts first.'};
     if (player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before dismantling.'};
     if (!inventory.exchange({credit:HABITAT[kind].cost}).ok) return {ok:false,reason:'Make room for the refunded habitat materials.'};
     if (kind==='foundation') this.rooms = this.rooms.filter(r => r !== room);
     else if (isConnector) this.connectors=this.connectors.filter(c=>c!==room);
+    else if (kind==='window') delete room.window;
     else room[kind]=false;
     return {ok:true};
   }
@@ -188,7 +191,8 @@ export class HabitatLayout {
       const samples = [0,-EDGE,EDGE].flatMap(dx => [0,-EDGE,EDGE].map(dz => this.world.height(r.x+dx,r.z+dz)));
       if (Math.abs(Math.max(...samples)+.09-r.y)>1e-5) continue;
       const shell=r.shell===true;
-      this.rooms.push({id:r.id,x:r.x,z:r.z,y:r.y,turn:r.turn,shell,seal:shell && r.seal===true});
+      this.rooms.push({id:r.id,x:r.x,z:r.z,y:r.y,turn:r.turn,shell,seal:shell && r.seal===true,
+        ...(shell && r.window===true ? {window:true} : {})});
       this.nextId=Math.max(this.nextId,r.id+1);
     }
     if (Array.isArray(data.connectors)) for (const row of data.connectors.slice(0,MAX_ROOMS/2)) {

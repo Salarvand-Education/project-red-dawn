@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HabitatLayout, ROOM_WALLS } from './HabitatLayout.js';
+import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HabitatLayout, ROOM_WALLS, ROOF, WINDOW } from './HabitatLayout.js';
 
 const MATERIAL = {
   deck:new THREE.MeshStandardMaterial({color:'#3b4b58', roughness:.75}),
@@ -7,6 +7,7 @@ const MATERIAL = {
   base:new THREE.MeshStandardMaterial({color:'#344248', roughness:.85}),
   trim:new THREE.MeshStandardMaterial({color:'#ce4b25', roughness:.7}),
   field:new THREE.MeshStandardMaterial({color:'#5cd6e5', emissive:'#257784', emissiveIntensity:.9}),
+  glass:new THREE.MeshStandardMaterial({color:'#a7eafb', transparent:true, opacity:.24, depthWrite:false, roughness:.2}),
 };
 const add = (group,mat, x,y,z,w,h,d) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
@@ -14,7 +15,7 @@ const add = (group,mat, x,y,z,w,h,d) => {
   group.add(m);
 };
 
-function partMesh(kind, material) {
+function partMesh(kind, material, room) {
   const g = new THREE.Group();
   const m = material ? Object.fromEntries(Object.keys(MATERIAL).map(k=>[k,material])) : MATERIAL;
   if (kind==='foundation') {
@@ -24,13 +25,27 @@ function partMesh(kind, material) {
     for (const x of [-2.28,2.28]) add(g,m.trim,x,.026,0,.09,.05,4.52);
   } else if (kind==='shell') {
     for (const w of ROOM_WALLS) {
-      add(g,m.shell,w.x,1.425,w.z,w.w,2.85,w.d);
+      if (room?.window && w.x===0 && w.z===WINDOW.rear) {
+        const side=(w.w-WINDOW.width)/2;
+        for (const direction of [-1,1]) add(g,m.shell,direction*(WINDOW.width+side)/2,ROOF/2,w.z,side,ROOF,w.d);
+        add(g,m.shell,0,WINDOW.bottom/2,w.z,WINDOW.width,WINDOW.bottom,w.d);
+        add(g,m.shell,0,(ROOF+WINDOW.top)/2,w.z,WINDOW.width,ROOF-WINDOW.top,w.d);
+      } else add(g,m.shell,w.x,1.425,w.z,w.w,2.85,w.d);
       add(g,m.base,w.x,.22,w.z,w.w+.016,.42,w.d+.016);
     }
     add(g,m.shell,0,2.54,2.32,1.76,.62,.16);
     add(g,m.base,0,2.94,0,4.8,.18,4.8);
     add(g,m.trim,0,2.73,2.42,4.78,.1,.09);
     add(g,m.trim,0,2.7,-2.42,4.78,.1,.09);
+  } else if (kind==='window') {
+    const paneHeight=WINDOW.top-WINDOW.bottom;
+    const mid=(WINDOW.top+WINDOW.bottom)/2;
+    add(g,m.glass,0,mid,WINDOW.rear,WINDOW.width,paneHeight,.14);
+    for (const y of [WINDOW.bottom,WINDOW.top]) add(g,m.base,0,y,WINDOW.rear,WINDOW.width+.11,.08,.22);
+    for (const x of [-WINDOW.width/2,WINDOW.width/2]) {
+      add(g,m.base,x,mid,WINDOW.rear,.08,paneHeight,.22);
+      add(g,m.field,x,mid,WINDOW.rear+.126,.045,paneHeight*.62,.022);
+    }
   } else if (kind==='connector') {
     add(g,m.deck,0,-.078,0,CORRIDOR_WIDTH,.15,CORRIDOR_LENGTH);
     add(g,m.base,0,2.34,0,CORRIDOR_WIDTH,.14,CORRIDOR_LENGTH);
@@ -78,9 +93,9 @@ export class HabitatSite {
     for (const part of this.parts) dispose(part.group,this.scene);
     this.parts=[];
     for (const r of this.layout.rooms) {
-      for (const kind of ['foundation','shell','seal']) {
+      for (const kind of ['foundation','shell','seal','window']) {
         if (kind!=='foundation' && !r[kind]) continue;
-        const group=partMesh(kind);
+        const group=partMesh(kind,null,r);
         place(group,r);
         group.userData.habitat={room:r,kind};
         const part={group,room:r,kind,x:r.x,z:r.z,radius:EDGE*Math.SQRT2};
