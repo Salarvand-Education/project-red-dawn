@@ -1,7 +1,9 @@
 import { restoreLocker } from './HabitatLocker.js';
 
+const FOUNDATION_COST = {iron:3,titanium:1};
 export const HABITAT = Object.freeze({
-  foundation: {label:'Habitat Foundation', cost:{iron:3,titanium:1}},
+  foundation: {label:'Habitat Foundation', cost:FOUNDATION_COST},
+  extension: {label:'Snap Extension Foundation', cost:FOUNDATION_COST},
   shell: {label:'Habitat Room', cost:{iron:4,titanium:2}},
   seal: {label:'Pressure Door', cost:{silicon:2,cobalt:1}},
   connector: {label:'Pressure Connector', cost:{iron:2,titanium:1,silicon:1}},
@@ -10,6 +12,7 @@ export const HABITAT = Object.freeze({
   lamp: {label:'Battery Ceiling Light', cost:{silicon:2,cobalt:1}},
 });
 export const EDGE = 2.4;
+export const EXTENSION_REACH = 6.5;
 export const ROOF = 2.85;
 export const WINDOW = Object.freeze({width:2.2,bottom:.97,top:2.13,rear:-2.32});
 export const LOCKER = Object.freeze({x:2.07,z:.76,w:.5,d:.84,height:1.82});
@@ -81,9 +84,34 @@ export class HabitatLayout {
     return {ok:true,anchor:nearest};
   }
 
-  candidate(kind,{x,z,turn=0,player}) {
+  extensionCandidate(sourceId,player) {
+    const source=this.rooms.find(room=>room.id===sourceId && room.shell && room.seal);
+    if (!source) return {ok:false,reason:'Aim through an existing Pressure Door from outside.'};
+    if (this.connected(source.id)) return {ok:false,reason:'This doorway already has a connector.'};
+    const yaw=source.turn*QUARTER, fx=Math.round(Math.sin(yaw)), fz=Math.round(Math.cos(yaw));
+    const x=source.x+ROOM_SPACING*fx, z=source.z+ROOM_SPACING*fz, turn=mod4(source.turn+2);
+    const placement=this.candidate('foundation',{x,z,turn,player});
+    if (!placement.ok) return placement;
+    const {anchor}=placement;
+    if (player && (roomLocal(source,player.x,player.z).z<=EDGE ||
+        Math.hypot(player.x-x,player.z-z)>EXTENSION_REACH)) {
+      return {ok:false,reason:'Stand near the expansion space and face the doorway.',anchor};
+    }
+    const midX=(x+source.x)/2, midZ=(z+source.z)/2, midY=Math.max(anchor.y,source.y);
+    if (this.world.submerged(source.x,source.z) || this.world.submerged(midX,midZ) ||
+        [source,anchor,{x:midX,y:midY,z:midZ}].some(r=>this.world.flooded?.(r.x,r.y,r.z))) {
+      return {ok:false,reason:'Choose a dry doorway, dry foundation and dry gap.',anchor};
+    }
+    if (Math.abs(source.y-anchor.y)>HALL_MAX_STEP) return {ok:false,reason:'Foundation height does not match the doorway.',anchor};
+    if (!(this.world.height(midX,midZ)<=midY+.06)) return {ok:false,reason:'The ground rises through the future corridor.',anchor};
+    if (this.world.blocked(midX,midZ,CORRIDOR_WIDTH/2)) return {ok:false,reason:'Clear existing objects from the future corridor.',anchor};
+    return placement;
+  }
+
+  candidate(kind,{x,z,turn=0,player,sourceId}) {
     if (!Object.hasOwn(HABITAT,kind) || !Number.isFinite(x) || !Number.isFinite(z)) return {ok:false,reason:'Invalid habitat placement.'};
     if (kind==='connector') return this.connectorCandidate(x,z,player);
+    if (kind==='extension') return this.extensionCandidate(sourceId,player);
     if (kind === 'foundation') {
       if (this.rooms.length >= MAX_ROOMS) return {ok:false,reason:'Habitat limit reached.'};
       x=cell(x); z=cell(z);
@@ -114,7 +142,7 @@ export class HabitatLayout {
     const debit=inventory.exchange({debit:HABITAT[kind].cost});
     if (!debit.ok) return {ok:false,reason:'Not enough materials.'};
     let room=placement.anchor;
-    if (kind==='foundation') {
+    if (kind==='foundation' || kind==='extension') {
       room={...room,id:this.nextId++,shell:false,seal:false};
       this.rooms.push(room);
     } else if (kind==='connector') this.connectors.push(room);

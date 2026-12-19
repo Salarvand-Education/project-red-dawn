@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HABITAT_LAMP, HabitatLayout, LOCKER, ROOM_WALLS, ROOF, WINDOW } from './HabitatLayout.js';
+import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, EXTENSION_REACH, HABITAT, HABITAT_LAMP, HabitatLayout, LOCKER, ROOM_WALLS, ROOF, WINDOW, roomLocal } from './HabitatLayout.js';
 import { inspectLocker, transferLocker } from './HabitatLocker.js';
 
 const LAMP_LENS = new THREE.MeshStandardMaterial({color:'#ffe9bd',emissive:'#ffcb83',emissiveIntensity:1.8});
@@ -20,7 +20,7 @@ const add = (group,mat, x,y,z,w,h,d) => {
 function partMesh(kind, material, room) {
   const g = new THREE.Group();
   const m = material ? Object.fromEntries(Object.keys(MATERIAL).map(k=>[k,material])) : MATERIAL;
-  if (kind==='foundation') {
+  if (kind==='foundation' || kind==='extension') {
     add(g,m.base,0,-.23,0,4.8,.29,4.8);
     add(g,m.deck,0,-.07,0,4.8,.14,4.8);
     for (const x of [-2,2]) for (const z of [-2,2]) add(g,m.base,x,-.43,z,.4,.55,.4);
@@ -151,12 +151,35 @@ export class HabitatSite {
   }
   rotate() { if (this.ghost?.kind==='foundation') this.ghost.turn=(this.ghost.turn+1)%4; }
 
+  aimExtension(camera) {
+    camera.getWorldDirection(this.dir);
+    const {x,y,z}=camera.position;
+    let selected=null, best=EXTENSION_REACH;
+    for (const room of this.layout.rooms) {
+      if (!room.shell || !room.seal) continue;
+      const from=roomLocal(room,x,z), next=roomLocal(room,x+this.dir.x,z+this.dir.z);
+      const dz=next.z-from.z;
+      if (from.z<=EDGE || dz>=-1e-5) continue;
+      const distance=(EDGE-from.z)/dz;
+      if (distance>=best) continue;
+      const across=from.x+distance*(next.x-from.x), up=y+distance*this.dir.y-room.y;
+      if (Math.abs(across)>.76 || up<.1 || up>2.2) continue;
+      selected=room;
+      best=distance;
+    }
+    if (!selected) return undefined;
+    // The opening itself is empty; ordinary mesh picks reject other habitat pieces in front of it.
+    const occluder=this.pick(camera,EXTENSION_REACH);
+    return occluder && occluder.distance<best-.035 ? undefined : selected.id;
+  }
+
   preview(camera) {
     if (!this.ghost) return null;
     camera.getWorldDirection(this.dir);
     const length=Math.hypot(this.dir.x,this.dir.z) || 1;
     const {x,z}=camera.position;
     const pose={x:x+5.1*this.dir.x/length,z:z+5.1*this.dir.z/length,turn:this.ghost.turn,player:camera.position};
+    if (this.ghost.kind==='extension') pose.sourceId=this.aimExtension(camera);
     this.ghost.pose=pose;
     const result=this.layout.candidate(this.ghost.kind,pose);
     const funded=this.inventory.canAfford(HABITAT[this.ghost.kind].cost);
