@@ -673,7 +673,7 @@ export class Hud {
       button.dataset.testid = `${kind}-${key}`;
       button.dataset.locked = String(Boolean(locked));
       button.setAttribute('aria-pressed', String(key === id));
-      const status = recipe ? locked ? (recipe.oxygenTankTier ? (/already fitted/i.test(locked) ? 'Fitted' : 'Locked') : recipe.gridBattery ? (/already installed/i.test(locked) ? 'Installed' : 'Locked') : recipe.unique ? 'Installed' : 'Full') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
+      const status = recipe ? locked ? (recipe.oxygenTankTier ? (/already fitted/i.test(locked) ? 'Fitted' : 'Locked') : recipe.gridBattery ? (/already installed/i.test(locked) ? 'Installed' : 'Locked') : recipe.unique ? 'Installed' : locked.startsWith('Make room') ? 'Full' : 'Locked') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
         count ? `×${count}` : 'Reference';
       button.append(artImage(itemId, 'icon'), label, node('span', status, 'catalog-power'));
       button.addEventListener('click', () => {
@@ -716,7 +716,7 @@ export class Hud {
     const item = ITEMS[itemId] ?? (recipe?.unique ? {name:recipe.name,kind:'upgrade'} : null);
     if (!item) return;
     const count = this.inventory.count(itemId);
-    const type = { consumable: 'Supply', resource: 'Material', upgrade: 'Upgrade' }[item.kind];
+    const type = { consumable: 'Supply', resource: 'Material', component: 'Component', upgrade: 'Upgrade' }[item.kind] ?? 'Item';
     const title = recipe?.name ?? item.name;
     const art = node('div', null, 'build-schematic');
     art.append(node('span', `${type.toUpperCase()} / DATA`), artImage(itemId, 'schematic', `${title} schematic`), node('small', 'SCHEMATIC'));

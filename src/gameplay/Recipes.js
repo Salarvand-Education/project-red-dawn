@@ -1,11 +1,13 @@
-import { BALANCE, MACHINES } from './TerraformBalance.js';
+import { BALANCE, MACHINES, STAGES } from './TerraformBalance.js';
 import { OXYGEN_TANKS } from '../player/OxygenEquipment.js';
 import { GRID_BATTERY } from './GridBattery.js';
+import { REFINED_SUPPLY_RECIPES } from './RefinedRecipes.js';
 
 export const STRUCTURE_ORDER = Object.keys(MACHINES);
 export const STRUCTURE_COSTS = Object.fromEntries(STRUCTURE_ORDER.map((kind) => [kind, MACHINES[kind].cost]));
 
 export const CRAFT_RECIPES = {
+  ...REFINED_SUPPLY_RECIPES,
   oxygen_capsule: {
     id: 'oxygen_capsule',
     name: 'Oxygen Capsule',
@@ -67,11 +69,19 @@ for (const tank of OXYGEN_TANKS) {
   };
 }
 
-export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'oxygen_tank_mk1', 'oxygen_tank_mk2', 'grid_battery', 'jetpack_upgrade'];
+export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'oxygen_tank_mk1', 'oxygen_tank_mk2', 'grid_battery', 'jetpack_upgrade',
+  'filter_mesh', 'oxygen_batch', 'filtered_water_batch'];
 
-export function craftSupplies(inventory, id, options) {
+export function recipeStageLock(id, stage) {
+  if (!Object.hasOwn(CRAFT_RECIPES,id)) return 'Unknown recipe';
+  const required = CRAFT_RECIPES[id].minStage ?? 0;
+  return required && (!Number.isInteger(stage) || stage < required) ? `Unlocks at ${STAGES[required].name}` : '';
+}
+
+export function craftSupplies(inventory, id, {stage=0,dryRun=false} = {}) {
   if (!Object.hasOwn(CRAFT_RECIPES, id)) return { ok: false, reason: 'unknown_recipe' };
   const recipe = CRAFT_RECIPES[id];
   if (recipe.unique) return { ok: false, reason: 'requires_install' };
-  return inventory.exchange({ debit: recipe.cost, credit: { [recipe.output]: recipe.qty } }, options);
+  if (recipeStageLock(id,stage)) return { ok:false,reason:'stage_locked' };
+  return inventory.exchange({ debit: recipe.cost, credit: { [recipe.output]: recipe.qty } }, {dryRun});
 }

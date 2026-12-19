@@ -28,7 +28,7 @@ import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { GridBattery, powerAfterReserve } from './gameplay/GridBattery.js';
 import { computePower } from './gameplay/Machines.js';
-import { CRAFT_RECIPES, craftSupplies } from './gameplay/Recipes.js';
+import { CRAFT_RECIPES, craftSupplies, recipeStageLock } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
 import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
@@ -638,7 +638,9 @@ function createGame(hud, bus, engine, orbitScene) {
     if (recipe.gridBattery) return gridBattery.lock(terraform.stage);
     if (id === RUIN.blueprintId && (!authoredRuinEnabled || !hasRuinBlueprint(exploration))) return 'Recover the Signal Shelter blueprint';
     if (recipe.unique) return player.jetpackUnlocked ? 'Upgrade already installed' : '';
-    const preview = craftSupplies(inventory, id, { dryRun: true });
+    const stageLock = recipeStageLock(id,terraform.stage);
+    if (stageLock) return stageLock;
+    const preview = craftSupplies(inventory, id, { stage:terraform.stage, dryRun:true });
     return preview.reason === 'output_full' ? `Make room for ${ITEMS[preview.item].name} before crafting.` : '';
   }
 
@@ -672,7 +674,7 @@ function createGame(hud, bus, engine, orbitScene) {
         return;
       }
     } else {
-      const result = craftSupplies(inventory, id);
+      const result = craftSupplies(inventory, id, { stage:terraform.stage });
       if (!result.ok) {
         hud.menuMessage(result.reason === 'output_full' ? `Make room for ${ITEMS[result.item].name} before crafting.` : 'Not enough materials.');
         return;

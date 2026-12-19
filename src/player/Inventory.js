@@ -27,6 +27,7 @@ export const ITEMS = {
     amount: BALANCE.survival.flaskEffect,
     desc: `Restores ${BALANCE.survival.flaskEffect}% hydration.`,
   },
+  filter_mesh: { name: 'Filter Mesh', kind: 'component', color: '#99d0c5', desc: 'A refined part used to make larger batches of oxygen capsules or water.' },
   sprout_seed: { name: 'Sprout Seed', kind: 'crop_seed', color: '#adcc8b', desc: 'Plant it in the station grow tray. One seed keeps producing.' },
   field_ration: { name: 'Field Ration', kind: 'consumable', color: '#e0af72', effect: 'health', amount: 22, desc: 'Restores up to 22 health. Does not replace water or oxygen.' },
   jetpack: { name: 'Jetpack Upgrade', kind: 'upgrade', color: '#ffb066' },
