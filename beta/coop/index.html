@@ -5036,10 +5036,83 @@ function createCameraCollision(terrain, pod, props, resources, buildings) {
 
 // Red Dawn movement-only pilot. This client never reads/writes the solo save.
 // It uses the existing player/controller and the renderer, with independent transport timing.
-function rdMountCoop({scene, pose, start, exit, buildActor, toast, input}) {
-  const V=1, ID='red-dawn-coop-resume-v1';
+// A room's resources and structures are a view of committed relay state, never the offline save.
+function rdWorldBindings({resources,build,inventory,player,sceneBus,hud,itemTable,buildingTable,buildCosts,startItems,reach,buildingReach}) {
+  const nodeById=new Map(resources.nodes.map(n=>[n.id,n]));
+  const buildings=new Set();
+  let ready=false,revision=0,items={...startItems};
+  function setNode(id,count) {
+    const n=nodeById.get(id);
+    if(!n)return;
+    count=Math.max(0,Math.min(n.max,count));
+    if(n.alive!==(count>0)){n.alive=count>0;resources._setNodeMatrix(n);}
+    n.remaining=count;n.respawnAt=0;if(!n.alive)n.mineProgress=0;
+  }
+  function setBuilding(entry) {
+    const [id,kind,x,z,angle]=entry??[];
+    if(!Number.isSafeInteger(id)||buildings.has(id)||!Object.hasOwn(buildingTable,kind))return;
+    const old=build.nextId;build.nextId=id;
+    const result=build.placeAt(kind,x,z,angle);
+    build.nextId=Math.max(old,build.nextId);
+    if(result)buildings.add(id);
+  }
+  function setItems(next) {if(next){items={...next};inventory.restore({items});}}
+  return {
+    reset(){ready=false;revision=0;items={...startItems};buildings.clear();},
+    get revision(){return revision;}, get ready(){return ready;},
+    snapshot(s) {
+      if(!s||!Number.isSafeInteger(s.rev)||s.rev<revision||!s.nodes||!Array.isArray(s.buildings))return false;
+      for(const n of resources.nodes) {
+        const count=Object.hasOwn(s.nodes,n.id)?s.nodes[n.id][0]:n.max;
+        if(n.remaining!==count||n.alive!==(count>0))setNode(n.id,count);
+      }
+      const expected=new Set(s.buildings.map(x=>x[0]));
+      for(const id of buildings)if(!expected.has(id)){build.remove(build.byId.get(id),{refund:false,silent:true});buildings.delete(id);}
+      for(const entry of s.buildings)setBuilding(entry);
+      setItems(s.items);revision=s.rev;ready=true;return true;
+    },
+    delta(m) {
+      if(!ready||m.rev!==revision+1)return false;
+      if(m.node)setNode(m.node[0],m.node[1]);
+      if(m.respawn)for(const id of m.respawn){const n=nodeById.get(id);if(n){n.mineProgress=0;setNode(id,n.max);}}
+      if(m.building)setBuilding(m.building);
+      setItems(m.items);revision=m.rev;return true;
+    },
+    verify(m) {
+      if(!Array.isArray(m.p)||m.p.length!==4||!m.p.every(Number.isFinite))return 'position';
+      const [x,y,z]=m.p;
+      if(m.kind==='mine') {
+        const n=nodeById.get(m.a.id);
+        if(!n)return 'action';
+        if(!n.alive||n.remaining<=0)return 'depleted';
+        if((itemTable[n.type]?.stage??0)>resources.stage)return 'action';
+        return Math.hypot(n.x-x,n.z-z,Math.max(0,Math.abs(n.y-y)-1))>reach+1.1?'position':null;
+      }
+      const a=m.a;
+      if(m.kind!=='build'||!Object.hasOwn(buildCosts,a.kind)||!Object.hasOwn(buildingTable,a.kind))return 'action';
+      if(Math.hypot(a.x-x,a.z-z)>buildingReach||Math.abs(y-build.terrain.getHeightAt(x,z))>4)return 'position';
+      // Canonical geometry/overlap check, independent of the host's own wallet.
+      // The relay independently checks and debits the requester's actual room wallet.
+      const held=build.inventory;
+      let result;
+      try {build.inventory={canAfford:()=>true};result=build._validate(a.kind,a.x,a.z,{position:{x,y,z}});}
+      finally {build.inventory=held;}
+      return result?.valid?null:'place';
+    },
+    effect(kind,args,name) {
+      if(kind==='mine'){sceneBus.emit('audio:collect',{type:name});hud.toast(`Mined ${itemTable[name]?.name??name}`);}
+      else {build.cancelPlacement();sceneBus.emit('audio:build');hud.toast(`Built ${buildingTable[name]?.name??name}`);}
+    }
+  };
+}
+
+function rdMountCoop({scene, pose, start, exit, buildActor, toast, input, world}) {
+  const V=1, ID='red-dawn-coop-resume-v2';
+  const intents=new Map();
+  let waitingVerify=null, waitingSync=0;
+  const worldErrors={depleted:'That deposit is depleted.',materials:'Not enough materials.',position:'Move closer and try again.',place:'That spot is not clear for the structure.',host:'Waiting for a host.',busy:'The room is busy. Try again.',wait:'Try another mining stroke.',world_limit:'This pilot room reached its world limit.',inventory_full:'Your pack is full.',timeout:'The room did not confirm that action. Try again.',action:'That action is not available online.'};
   const origin=location.hostname==='127.0.0.1'?location.origin:'https://play.s-sub.org';
-  const base=`${origin}/coop/v1`;
+  const base=`${origin}/coop/v2`;
   const get=id=>document.getElementById(`rd-coop-${id}`);
   const panel=get('panel'), root=get('entry'), admission=get('admission'), badge=get('badge'), text=get('status'), codeInput=get('input'), secret=get('key'), share=get('share');
   const actor=new Map(), poseFrames=new Map();
@@ -5091,6 +5164,35 @@ function rdMountCoop({scene, pose, start, exit, buildActor, toast, input}) {
     return body;
   }
   function send(msg) {if(ws?.readyState===1&&ws.bufferedAmount<16_384)try{ws.send(JSON.stringify(msg));}catch{}}
+  function syncWorld() {const t=performance.now();if(t-waitingSync<600&&waitingSync>0)return;waitingSync=t;send({t:'worldSync'});}
+  function verifyWorld(m) {
+    if(host!==seat||m.epoch!==epoch)return;
+    if(!world.ready||m.base!==world.revision){waitingVerify=m;syncWorld();return;}
+    const reason=world.verify(m);waitingVerify=null;
+    send({t:'verifyWorld',id:m.id,epoch:m.epoch,base:m.base,grant:m.grant,ok:!reason,reason});
+  }
+  function requestWorld(kind,a) {
+    if(!active||!world.ready||!host||ws?.readyState!==1){toast('Waiting for the shared world…');return false;}
+    if(intents.size||[...intents.values()].some(p=>p.kind===kind))return false;
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
+    const now=performance.now(), body={t:'intent',id,kind,a};
+    intents.set(id,{body,kind,a,sent:now,first:now});
+    send({t:'pose',seq:++userSeq,p:pose().map(n=>Math.round(n*1000)/1000)});
+    send(body);return true;
+  }
+  function attachWorldMessage(m) {
+    if(m.t==='verifyIntent'){verifyWorld(m);return true;}
+    if(m.t==='worldSnapshot'){if(world.snapshot(m)&&waitingVerify)verifyWorld(waitingVerify);return true;}
+    if(m.t==='worldDelta'){if(m.rev>world.revision&&!world.delta(m))syncWorld();return true;}
+    if(m.t==='worldAck') {
+      const p=intents.get(m.id);if(!p)return true;
+      intents.delete(m.id);
+      if(m.error){if(m.error!=='wait')toast(worldErrors[m.error]??'Action did not go through.');}
+      else {if(m.rev>world.revision)syncWorld();world.effect(p.kind,p.a,m.effect);}
+      return true;
+    }
+    return false;
+  }
   function destroyActor(id) {
     const object=actor.get(id);if(object){scene.remove(object);actor.delete(id);}poseFrames.delete(id);
   }
@@ -5120,6 +5222,7 @@ function rdMountCoop({scene, pose, start, exit, buildActor, toast, input}) {
     ending=true;closeTransport();markBusy(false);
     for(const id of actor.keys())destroyActor(id);
     const was=started;
+    intents.clear();waitingVerify=null;waitingSync=0;world.reset();
     active=started=false;admission.hidden=false;document.documentElement.classList.remove('rd-coop-on');host=null;seat=null;epoch=rev=tick=0;attempts=0;
     writeSave(null);roomCode=null;inviteUntil=null;share.hidden=true;status('');get('leave').hidden=true;
     if(was){exit();leavePhoneLandscape();}
@@ -5147,16 +5250,18 @@ function rdMountCoop({scene, pose, start, exit, buildActor, toast, input}) {
     timeout=setTimeout(()=>{if(generation===connection&&thisSocket.readyState<2)thisSocket.close();},9500);
     thisSocket.onopen=()=>{if(generation===connection)send({t:'hello',v:V,ticket:result.ticket,eligible:visible});};
     thisSocket.onmessage=event=>{
-      if(generation!==connection||typeof event.data!=='string'||event.data.length>4096)return;
+      if(generation!==connection||typeof event.data!=='string'||event.data.length>16384)return;
       let msg;try{msg=JSON.parse(event.data);}catch{return;}
       if(msg.t==='welcome'&&msg.v===V) {
         clearTimeout(timeout);attempts=0;seat=msg.seat;active=true;admission.hidden=true;get('resume').hidden=true;document.documentElement.classList.add('rd-coop-on');
-        if(!started){started=true;panel.hidden=true;enterPhoneLandscape();start(seat);}
+        if(!started){started=true;panel.hidden=true;world.reset();enterPhoneLandscape();start(seat);}
+        if(msg.world)world.snapshot(msg.world);
         if(!returned){returned=true;toast(`Connected as explorer ${seat}.`);}
         state(msg);markBusy(false);get('leave').hidden=false;
         ping=setInterval(()=>send({t:'ping'}),3000);
         tx=setInterval(transmit,115);
-      } else if(msg.t==='state')state(msg);
+      } else if(attachWorldMessage(msg))return;
+      else if(msg.t==='state')state(msg);
       else if(msg.t==='pose')capture(msg.seat,msg.p);
       else if(msg.t==='committed'&&msg.epoch===epoch&&msg.rev>rev){rev=msg.rev;tick=Math.max(tick,msg.checkpoint?.tick??0);}
       else if(msg.t==='fenced'&&msg.epoch>=epoch){epoch=msg.epoch;host=msg.host;rev=msg.rev;}
@@ -5196,12 +5301,16 @@ function rdMountCoop({scene, pose, start, exit, buildActor, toast, input}) {
   function transmit() {
     if(!active||!visible||ws?.readyState!==1)return;
     const now=performance.now();
+    for(const [id,p] of intents) {
+      if(now-p.first>12500){intents.delete(id);syncWorld();toast('No action confirmation. Check the room and try again.');}
+      else if(now-p.sent>1500){p.sent=now;send(p.body);}
+    }
     send({t:'pose',seq:++userSeq,p:pose().map(n=>Math.round(n*1000)/1000)});
     if(host===seat&&now>=checkpointDue) {
       tick+=1;checkpointDue=now+4100;send({t:'checkpoint',epoch,base:rev,tick});
     }
   }
-  return {get active(){return active;},get open(){return !panel.hidden;}, update() {
+  return {requestWorld,get active(){return active;},get open(){return !panel.hidden;}, update() {
     if(!active)return;
     const now=performance.now();
     const target=now-140;
@@ -5218,18 +5327,23 @@ function rdMountCoop({scene, pose, start, exit, buildActor, toast, input}) {
 }
 
 function s6(e,t,n){let{scene:r,camera:i,canvas:a}=n,o=new x1(a,t),s=new C1(t),c=new n0,l=c.loadSettings()??{},u={pointerLock:l.pointerLock!==!1,mute:l.mute===!0,touch:typeof l.touch==`boolean`?l.touch:null,shadows:l.shadows!==!1},d=new d0,f=new g0,p=new ly(d),m=new Tv(r,t),h=new Ev(r,d);m.bindTerrain(d),r.add(d.mesh,f.group,p.group);let g,_={buildings:[],getStage:()=>g?.stage??0,getExpeditionPerks:()=>w.perks,getDaylight:()=>m.getDaylight(),getGroundHeightAt:(e,t)=>f.getFloorHeightAt(e,t,d.getHeightAt(e,t)),isWallAt:(e,t)=>f.isWallAt(e,t)||_.buildings.some(n=>a6(e,t,n.x,n.z,n.blockRadius)),isSubmerged:(e,t)=>h.mesh.visible&&d.getHeightAt(e,t)<h.getLevel(),isOxygenOutpostNear:(e,t)=>S.power.factor>=Z.power.outpostMinFactor&&_.buildings.some(n=>n.kind===`oxygen_outpost`&&w0(n.kind,_.getStage())&&a6(e,t,n.x,n.z,Z.survival.outpostRadius+w.perks.outpost))},v=new c2(i,o,t,_),y=new p2(t,_),b=new _2(t,y),x=new T1(r),S=new T4(r,t,d,_,b,x),C=new t4(r,t,d);_.blocksMove=createSolidWorld(f,p,C,()=>_.buildings);_.resolveCamera=createCameraCollision(d,f,p,C,()=>_.buildings);C.group.parent!==r&&r.add(C.group);let w=new h3(t,{inventory:b,buildSystem:S,getPlayerPosition:()=>v.position,getDaylight:()=>m.getDaylight(),getStage:()=>_.getStage(),getVitals:()=>y.getSnapshot()}),T=new vy(r,d,E0);t.on(`expedition:status`,()=>T.setStates(w.siteStates())),g=new o3(t,S,m,h,p,b,{getPlayerPosition:()=>v.position,getDaylight:()=>m.getDaylight(),expeditions:w});let E=new S3({bus:t,camera:i,input:o,resources:C,buildSystem:S,inventory:b,particles:x,hud:e,scene:r});for(let e of[x,v,y,m,f,C,S,w,g,h,p,E,s])n.addSystem(e);
-const rdRestricted=[y,C,S,w,g,E];
+const rdRestricted=[y,C,w,g];
 for(const sys of rdRestricted){const update=sys.update;if(typeof update===`function`)sys.update=function(...args){if(!rdCoop.active)return update.apply(this,args)}}
 const rdBody=new K(.62,.98,.52), rdHelmet=new K(.54,.48,.55), rdPack=new K(.40,.57,.23), rdBoot=new K(.24,.46,.37);
 const rdMaterials=[0xee9d4a,0x35c8b7,0xe0c866,0x9aa1ef].map(color=>new uu({color,roughness:.69}));
 const rdVisor=new uu({color:0x242c37,roughness:.4,metalness:.32});
-const rdCoop=rdMountCoop({scene:r,pose:()=>[v.position.x,v.position.y,v.position.z,v.yaw],
+const rdWorld=rdWorldBindings({resources:C,build:S,inventory:b,player:v,sceneBus:t,hud:e,itemTable:S2,buildingTable:i4,buildCosts:g4,startItems:Z.startingItems,reach:Z.mining.reach,buildingReach:Z.build.distance+2});
+const rdMineSolo=E._mineUnit.bind(E),rdConfirmSolo=S.confirm.bind(S),rdRemoveSolo=S.remove.bind(S);
+E._mineUnit=(node,material,point,clock)=>rdCoop.active?rdCoop.requestWorld('mine',{id:node.id}):rdMineSolo(node,material,point,clock);
+S.remove=(building,opts)=>rdCoop.active&&!opts?.silent?(e.toast(`Deconstruction is not available in this co-op test.`),!1):rdRemoveSolo(building,opts);
+S.confirm=()=>{if(!rdCoop.active)return rdConfirmSolo();if(!S.placing||!S._valid){e.toast(S._reason||`Cannot build here`);return !1}return rdCoop.requestWorld('build',{kind:S.placing.kind,x:S._x,z:S._z,r:S.placing.rotY})};
+const rdCoop=rdMountCoop({world:rdWorld,scene:r,pose:()=>[v.position.x,v.position.y,v.position.z,v.yaw],
   start(seat){ne();if(seat>1)v.setPose({x:Y.spawn.x+(seat-1)*1.2,z:Y.spawn.z+2,yaw:0});D=`play`;e.setMode(D);o.setActive(!document.hidden);n.setPaused(false);s.unlock()},
   exit(){o.setActive(false);o.exitPointerLock();n.setPaused(true);ne();D=`title`;e.setMode(D);e.setSaved(!!M(c.load()))},
   buildActor(id){const suit=new pc(rdBody,rdMaterials[id-1]??rdMaterials[0]), head=new pc(rdHelmet,rdVisor);head.position.y=.72;const pack=new pc(rdPack,rdVisor);pack.position.set(0,.04,.31);const left=new pc(rdBoot,rdVisor),right=new pc(rdBoot,rdVisor);left.position.set(-.16,-.63,0);right.position.set(.16,-.63,0);suit.add(head,pack,left,right);return suit},
   toast:text=>e.toast(text),input:on=>o.setActive(on&&D===`play`&&!document.hidden)});
 n.addSystem({priority:E.priority+.05,update:()=>rdCoop.update()});
-let D=`title`,O=0,k=0,A=(e,t)=>{let n=((Math.atan2(e,-t)+v.yaw)*180/Math.PI+360)%360;return[`ahead`,`front right`,`right`,`behind right`,`behind`,`behind left`,`left`,`front left`][Math.round(n/45)%8]};function j(){let t=(-v.yaw*180/Math.PI+360)%360,n=[`N`,`NE`,`E`,`SE`,`S`,`SW`,`W`,`NW`][Math.round(t/45)%8];e.updateHeading(`${n} ${String(Math.round(t)%360).padStart(3,`0`)}°`);let r=e.phase?.survey?.item??(g.stage===0?`iron`:null),{x:i,z:a}=v.position;if(e.updateExpeditionPosition?.({x:i,z:a,yaw:v.yaw}),!y.inSafeZone&&y.oxygen<Z.survival.warningBelow.oxygen){e.setGuide(`Landing pod · ${Math.round(Math.hypot(i,a))} m ${A(-i,-a)}`);return}let o=r&&C.nearest(r,i,a);e.setGuide(o?`Nearest ${S2[r].name} · ${Math.round(o.distance)} m ${A(o.node.x-i,o.node.z-a)}`:``)}let ee=()=>({player:{x:v.position.x,z:v.position.z,yaw:v.yaw,pitch:v.pitch,jetpackUnlocked:v.jetpackUnlocked,jetpackFuel:v.jetpackFuel},environment:m.getTime(),stats:y.serialize(),inventory:b.serialize(),buildings:S.serialize(),resources:C.serialize(),terraform:g.serialize(),expeditions:w.serialize()}),M=e=>!!(e&&!Array.isArray(e)&&([e.player,e.stats,e.inventory,e.terraform,e.terraforming,e.environment,e.time].some(e=>e&&typeof e==`object`&&!Array.isArray(e))||Array.isArray(e.buildings)||Array.isArray(e.resources)));function te(t=!1){if(rdCoop.active){O=0;if(t)e.menuMessage(`No saves in the co-op movement test.`);return}let n=c.save(ee());n&&(e.setSaved(!0),O=0),t&&e.menuMessage(n?`Saved to this browser.`:`Save failed. Browser storage may be full or unavailable.`)}function N(){m.update(0,0,i),t.emit(`time:change`,{...m.getTime(),daylight:m.getDaylight(),label:wv(m.dayTime,m.dayCount)}),S.power=p4(S.buildings,C0(m.dayTime),g.stage,w.perks),e.updatePower(S.power),y.update(0,0,i),e.updateVitals(y.getSnapshot()),e.updateFuel(v.jetpackFuel,v.jetpackUnlocked),g.publish(),w.publish(),j()}function ne(){S.cancelPlacement(),S.clearAll(),C.reset(),g.reset(),w.reset(),g.applyVisuals({instant:!0}),C.setStage(0),y.reset(),b.reset(),m.setTime(Z.day.startsAt,1),v.jetpackUnlocked=!1,v.respawn(),O=0,N()}function re(e){if(!M(e))return!1;ne();let t=e.player??{},n=Z.build.worldLimit,r=i6(t.x)?t.x:Y.spawn.x,i=i6(t.z)?t.z:Y.spawn.z,a=Math.hypot(r,i)<=n&&!f.isWallAt(r,i);v.setPose({x:a?r:Y.spawn.x,z:a?i:Y.spawn.z,yaw:i6(t.yaw)?Math.atan2(Math.sin(t.yaw),Math.cos(t.yaw)):0,pitch:clampCameraPitch(t.pitch)}),v.jetpackUnlocked=t.jetpackUnlocked===!0,i6(t.jetpackFuel)&&(v.jetpackFuel=Math.min(1,Math.max(0,t.jetpackFuel)));let o=e.environment??e.time;return o&&m.setTime(o.dayTime,o.dayCount),e.stats&&[`oxygen`,`hydration`,`health`].every(t=>i6(e.stats[t]))&&y.restore(e.stats),e.inventory?.items&&typeof e.inventory.items==`object`&&b.restore(e.inventory),g.restore(e.terraform??e.terraforming),S.restore(e.buildings??e.structures),C.setStage(g.stage),C.restore(e.resources),w.restore(e.expeditions),N(),!0}function ie(r,i){u[r]=i,t.emit(`settings:mute`,u.mute),o.setTouchMode(u.touch===null?`auto`:u.touch?`on`:`off`),e.setSettings({...u,touch:o.touchUI}),n.setShadowsEnabled(u.shadows),r&&c.saveSettings(u)}function ae(){D=`play`,e.setMode(D),o.setActive(!document.hidden),n.setPaused(document.hidden&&!rdCoop.active),s.unlock(),u.pointerLock&&!o.touchUI&&o.requestPointerLock()}function oe(t){if(rdCoop.open)return;if(rdCoop.active&&t!==`guide`)t=`pause`;D!==`title`&&(D=`menu`,o.setActive(!1),n.setPaused(!rdCoop.active),o.exitPointerLock(),s.setMining(!1),e.setSaved(!!M(c.load())),e.openMenu(t))}function se(t){if(t){if(!re(c.load())){e.toast(`No valid saved expedition found.`),e.setSaved(!1);return}}else ne();ae(),e.toast(t?`Expedition loaded.`:`Start with wind power. Use B to open the build catalog.`)}function ce(n){if(rdCoop.active||D!==`play`)return;let r=b.useSlot(n);r.empty||(t.emit(r.ok?`audio:use`:`audio:denied`),e.toast(r.ok?`Used ${m2[r.id].name}`:`No ${m2[r.id].name} left`))}function le(e){return _4[e].unique&&v.jetpackUnlocked?`Upgrade already installed`:``}function P(){!rdCoop.active&&D===`play`&&e.toast(g.supplySurvey()?`Survey sample submitted.`:`Survey needs more progress or materials.`)}function ue(){!rdCoop.active&&D===`play`&&g.completeFieldJob&&(g.completeFieldJob()||e.toast(`Field job requirements not yet met.`))}function de(t){if(rdCoop.active||!(D===`play`||D===`menu`&&e.menu===`expedition`))return!1;if(!w.perform(t)){let n=t===void 0?`Check the expedition prerequisites.`:`That choice did not pass. Recheck the observations and site requirements.`;return D===`menu`?e.menuMessage(n):e.toast(n),!1}return!0}e.connect({inventory:b,build:S,settings:u,actions:{start:()=>se(!1),continue:()=>se(!0),resume:ae,menu:oe,use:ce,craft:function(n){if(D!==`menu`||e.menu!==`craft`||!Object.hasOwn(_4,n)||le(n))return;let r=_4[n];r.unique&&(v.jetpackUnlocked=!0),b.pay(r.cost)?(r.unique||b.add(r.output,r.qty),e.updateFuel(v.jetpackFuel,v.jetpackUnlocked),t.emit(`audio:craft`),e.menuMessage(r.unique?`Jetpack installed.`:`Crafted ${r.name}.`)):(r.unique&&(v.jetpackUnlocked=!1),e.menuMessage(`Not enough materials.`))},craftLock:le,survey:P,fieldJob:ue,startExpedition:function(t){return D===`play`||D===`menu`&&e.menu===`expedition`?w.start(t)?!0:(e.toast(`That expedition is not available.`),!1):!1},expeditionAction:de,save:()=>te(!0),setting:ie,load:()=>{if(rdCoop.active){e.menuMessage(`Offline saves are unavailable in co-op.`);return}re(c.load())?(ae(),e.toast(`Expedition loaded.`)):e.menuMessage(`No valid saved expedition found.`)},build:t=>{if(rdCoop.active)return;S.startPlacement(t)?ae():e.menuMessage(S.lockReason(t)||`Not enough materials.`)},interact:()=>o.trigger(`interact`),rotate:()=>o.trigger(`rotate`),cancel:()=>S.cancelPlacement()}}),t.on(`terraform:stage`,({name:t,stage:n})=>{C.setStage(n),e.toast(`Stage reached: ${t}`)}),t.on(`stats:died`,()=>{v.respawn(),y.revive(),e.toast(`Suit failure. Back at the landing pod.`)}),t.on(`build:modechange`,({active:t})=>e.setPlacement(t)),t.on(`build:ghost`,({valid:t})=>e.setPlacement(!0,t)),t.on(`ui:craftingrequest`,()=>oe(`craft`)),t.on(`input:touchmode`,({touchUI})=>e.setSettings({...u,touch:touchUI})),t.on(`input:pointerlocklost`,()=>{D===`play`&&!o.touchUI&&oe(`pause`)}),t.on(`input:pointerlockerror`,()=>e.toast(`Mouse capture unavailable. Drag in the world to look.`)),t.on(`input:canvasclick`,()=>{D===`play`&&u.pointerLock&&!o.lockFailed&&o.requestPointerLock()}),t.on(`input:action`,e=>{D===`play`&&(e===`build`?S.isPlacing?S.cancelPlacement():oe(`build`):e===`inventory`?oe(`inventory`):e===`escape`?S.isPlacing&&!o.pointerLocked?S.cancelPlacement():oe(`pause`):/^slot[1-5]$/.test(e)&&ce(Number(e.at(-1))-1))}),window.addEventListener(`keydown`,e=>{D===`play`&&e.code===`Escape`&&e.preventDefault(),D===`menu`&&e.code===`Tab`&&e.stopImmediatePropagation()},!0),window.addEventListener(`keydown`,e=>{D!==`play`||e.repeat||(e.code===`KeyG`&&P(),e.code===`KeyJ`&&ue(),e.code===`KeyX`&&oe(`expedition`),e.code===`KeyC`&&(w.current()?.step.options?oe(`expedition`):de()))}),document.addEventListener(`visibilitychange`,()=>{if(rdCoop.active){o.setActive(D===`play`&&!document.hidden);return}D===`play`&&(document.hidden?(oe(`pause`),e.menuMessage(`Paused while this tab was hidden.`)):(o.setActive(!0),n.setPaused(!1)))}),n.addSystem({priority:E.priority+.1,update(e){O+=e,Z.autosaveInterval&&O>=Z.autosaveInterval&&(O=0,te()),(k+=e)>=Z.hudInterval&&(k=0,j())}}),n.addSystem({priority:S.priority+.1,update(){S.isPlacing&&(o.consume(`rotate`)&&S.rotate(),o.consume(`interact`)&&S.confirm())}}),rdMountFlashlight(n,r,i,()=>D===`play`),o6(o,a),
+let D=`title`,O=0,k=0,A=(e,t)=>{let n=((Math.atan2(e,-t)+v.yaw)*180/Math.PI+360)%360;return[`ahead`,`front right`,`right`,`behind right`,`behind`,`behind left`,`left`,`front left`][Math.round(n/45)%8]};function j(){let t=(-v.yaw*180/Math.PI+360)%360,n=[`N`,`NE`,`E`,`SE`,`S`,`SW`,`W`,`NW`][Math.round(t/45)%8];e.updateHeading(`${n} ${String(Math.round(t)%360).padStart(3,`0`)}°`);let r=e.phase?.survey?.item??(g.stage===0?`iron`:null),{x:i,z:a}=v.position;if(e.updateExpeditionPosition?.({x:i,z:a,yaw:v.yaw}),!y.inSafeZone&&y.oxygen<Z.survival.warningBelow.oxygen){e.setGuide(`Landing pod · ${Math.round(Math.hypot(i,a))} m ${A(-i,-a)}`);return}let o=r&&C.nearest(r,i,a);e.setGuide(o?`Nearest ${S2[r].name} · ${Math.round(o.distance)} m ${A(o.node.x-i,o.node.z-a)}`:``)}let ee=()=>({player:{x:v.position.x,z:v.position.z,yaw:v.yaw,pitch:v.pitch,jetpackUnlocked:v.jetpackUnlocked,jetpackFuel:v.jetpackFuel},environment:m.getTime(),stats:y.serialize(),inventory:b.serialize(),buildings:S.serialize(),resources:C.serialize(),terraform:g.serialize(),expeditions:w.serialize()}),M=e=>!!(e&&!Array.isArray(e)&&([e.player,e.stats,e.inventory,e.terraform,e.terraforming,e.environment,e.time].some(e=>e&&typeof e==`object`&&!Array.isArray(e))||Array.isArray(e.buildings)||Array.isArray(e.resources)));function te(t=!1){if(rdCoop.active){O=0;if(t)e.menuMessage(`The relay saves the shared room automatically.`);return}let n=c.save(ee());n&&(e.setSaved(!0),O=0),t&&e.menuMessage(n?`Saved to this browser.`:`Save failed. Browser storage may be full or unavailable.`)}function N(){m.update(0,0,i),t.emit(`time:change`,{...m.getTime(),daylight:m.getDaylight(),label:wv(m.dayTime,m.dayCount)}),S.power=p4(S.buildings,C0(m.dayTime),g.stage,w.perks),e.updatePower(S.power),y.update(0,0,i),e.updateVitals(y.getSnapshot()),e.updateFuel(v.jetpackFuel,v.jetpackUnlocked),g.publish(),w.publish(),j()}function ne(){S.cancelPlacement(),S.clearAll(),C.reset(),g.reset(),w.reset(),g.applyVisuals({instant:!0}),C.setStage(0),y.reset(),b.reset(),m.setTime(Z.day.startsAt,1),v.jetpackUnlocked=!1,v.respawn(),O=0,N()}function re(e){if(!M(e))return!1;ne();let t=e.player??{},n=Z.build.worldLimit,r=i6(t.x)?t.x:Y.spawn.x,i=i6(t.z)?t.z:Y.spawn.z,a=Math.hypot(r,i)<=n&&!f.isWallAt(r,i);v.setPose({x:a?r:Y.spawn.x,z:a?i:Y.spawn.z,yaw:i6(t.yaw)?Math.atan2(Math.sin(t.yaw),Math.cos(t.yaw)):0,pitch:clampCameraPitch(t.pitch)}),v.jetpackUnlocked=t.jetpackUnlocked===!0,i6(t.jetpackFuel)&&(v.jetpackFuel=Math.min(1,Math.max(0,t.jetpackFuel)));let o=e.environment??e.time;return o&&m.setTime(o.dayTime,o.dayCount),e.stats&&[`oxygen`,`hydration`,`health`].every(t=>i6(e.stats[t]))&&y.restore(e.stats),e.inventory?.items&&typeof e.inventory.items==`object`&&b.restore(e.inventory),g.restore(e.terraform??e.terraforming),S.restore(e.buildings??e.structures),C.setStage(g.stage),C.restore(e.resources),w.restore(e.expeditions),N(),!0}function ie(r,i){u[r]=i,t.emit(`settings:mute`,u.mute),o.setTouchMode(u.touch===null?`auto`:u.touch?`on`:`off`),e.setSettings({...u,touch:o.touchUI}),n.setShadowsEnabled(u.shadows),r&&c.saveSettings(u)}function ae(){D=`play`,e.setMode(D),o.setActive(!document.hidden),n.setPaused(document.hidden&&!rdCoop.active),s.unlock(),u.pointerLock&&!o.touchUI&&o.requestPointerLock()}function oe(t){if(rdCoop.open)return;if(rdCoop.active&&![`guide`,`build`,`inventory`,`pause`].includes(t)){e.toast(`That action is not available online yet.`);return;}D!==`title`&&(D=`menu`,o.setActive(!1),n.setPaused(!rdCoop.active),o.exitPointerLock(),s.setMining(!1),e.setSaved(!!M(c.load())),e.openMenu(t))}function se(t){if(t){if(!re(c.load())){e.toast(`No valid saved expedition found.`),e.setSaved(!1);return}}else ne();ae(),e.toast(t?`Expedition loaded.`:`Start with wind power. Use B to open the build catalog.`)}function ce(n){if(rdCoop.active||D!==`play`)return;let r=b.useSlot(n);r.empty||(t.emit(r.ok?`audio:use`:`audio:denied`),e.toast(r.ok?`Used ${m2[r.id].name}`:`No ${m2[r.id].name} left`))}function le(e){return _4[e].unique&&v.jetpackUnlocked?`Upgrade already installed`:``}function P(){!rdCoop.active&&D===`play`&&e.toast(g.supplySurvey()?`Survey sample submitted.`:`Survey needs more progress or materials.`)}function ue(){!rdCoop.active&&D===`play`&&g.completeFieldJob&&(g.completeFieldJob()||e.toast(`Field job requirements not yet met.`))}function de(t){if(rdCoop.active||!(D===`play`||D===`menu`&&e.menu===`expedition`))return!1;if(!w.perform(t)){let n=t===void 0?`Check the expedition prerequisites.`:`That choice did not pass. Recheck the observations and site requirements.`;return D===`menu`?e.menuMessage(n):e.toast(n),!1}return!0}e.connect({inventory:b,build:S,settings:u,actions:{start:()=>se(!1),continue:()=>se(!0),resume:ae,menu:oe,use:ce,craft:function(n){if(D!==`menu`||e.menu!==`craft`||!Object.hasOwn(_4,n)||le(n))return;let r=_4[n];r.unique&&(v.jetpackUnlocked=!0),b.pay(r.cost)?(r.unique||b.add(r.output,r.qty),e.updateFuel(v.jetpackFuel,v.jetpackUnlocked),t.emit(`audio:craft`),e.menuMessage(r.unique?`Jetpack installed.`:`Crafted ${r.name}.`)):(r.unique&&(v.jetpackUnlocked=!1),e.menuMessage(`Not enough materials.`))},craftLock:le,survey:P,fieldJob:ue,startExpedition:function(t){return D===`play`||D===`menu`&&e.menu===`expedition`?w.start(t)?!0:(e.toast(`That expedition is not available.`),!1):!1},expeditionAction:de,save:()=>te(!0),setting:ie,load:()=>{if(rdCoop.active){e.menuMessage(`Offline saves are unavailable in co-op.`);return}re(c.load())?(ae(),e.toast(`Expedition loaded.`)):e.menuMessage(`No valid saved expedition found.`)},build:t=>{S.startPlacement(t)?ae():e.menuMessage(S.lockReason(t)||`Not enough materials.`)},interact:()=>o.trigger(`interact`),rotate:()=>o.trigger(`rotate`),cancel:()=>S.cancelPlacement()}}),t.on(`terraform:stage`,({name:t,stage:n})=>{C.setStage(n),e.toast(`Stage reached: ${t}`)}),t.on(`stats:died`,()=>{v.respawn(),y.revive(),e.toast(`Suit failure. Back at the landing pod.`)}),t.on(`build:modechange`,({active:t})=>e.setPlacement(t)),t.on(`build:ghost`,({valid:t})=>e.setPlacement(!0,t)),t.on(`ui:craftingrequest`,()=>oe(`craft`)),t.on(`input:touchmode`,({touchUI})=>e.setSettings({...u,touch:touchUI})),t.on(`input:pointerlocklost`,()=>{D===`play`&&!o.touchUI&&oe(`pause`)}),t.on(`input:pointerlockerror`,()=>e.toast(`Mouse capture unavailable. Drag in the world to look.`)),t.on(`input:canvasclick`,()=>{D===`play`&&u.pointerLock&&!o.lockFailed&&o.requestPointerLock()}),t.on(`input:action`,e=>{D===`play`&&(e===`build`?S.isPlacing?S.cancelPlacement():oe(`build`):e===`inventory`?oe(`inventory`):e===`escape`?S.isPlacing&&!o.pointerLocked?S.cancelPlacement():oe(`pause`):/^slot[1-5]$/.test(e)&&ce(Number(e.at(-1))-1))}),window.addEventListener(`keydown`,e=>{D===`play`&&e.code===`Escape`&&e.preventDefault(),D===`menu`&&e.code===`Tab`&&e.stopImmediatePropagation()},!0),window.addEventListener(`keydown`,e=>{D!==`play`||e.repeat||(e.code===`KeyG`&&P(),e.code===`KeyJ`&&ue(),e.code===`KeyX`&&oe(`expedition`),e.code===`KeyC`&&(w.current()?.step.options?oe(`expedition`):de()))}),document.addEventListener(`visibilitychange`,()=>{if(rdCoop.active){o.setActive(D===`play`&&!document.hidden&&!rdCoop.open);return}D===`play`&&(document.hidden?(oe(`pause`),e.menuMessage(`Paused while this tab was hidden.`)):(o.setActive(!0),n.setPaused(!1)))}),n.addSystem({priority:E.priority+.1,update(e){O+=e,Z.autosaveInterval&&O>=Z.autosaveInterval&&(O=0,te()),(k+=e)>=Z.hudInterval&&(k=0,j())}}),n.addSystem({priority:S.priority+.1,update(){S.isPlacing&&(o.consume(`rotate`)&&S.rotate(),o.consume(`interact`)&&S.confirm())}}),rdMountFlashlight(n,r,i,()=>D===`play`),o6(o,a),
   r6(`touch-reset-view`).addEventListener(`click`,()=>{if(D===`play`&&o.active)v.resetView()}),
   t.on(`input:action`,action=>{if(action===`rotate`&&D===`play`&&!S.isPlacing){o.consume(`rotate`);v.resetView()}}),
   ie(),ne(),e.setSaved(!!M(c.load())),i.position.set(11.6,5.6,16.8),i.lookAt(-3.7,1.2,-.5),m.update(0,0,i),n.start()}var c6=new e,l6=new n6(c6);try{s6(l6,c6,new b1(r6(`world`),c6))}catch(e){console.error(e),l6.setTitleError(`Could not start the 3D world. Try a current browser with WebGL 2 and hardware acceleration enabled.`)}
@@ -5674,10 +5788,10 @@ let D=`title`,O=0,k=0,A=(e,t)=>{let n=((Math.atan2(e,-t)+v.yaw)*180/Math.PI+360)
 .rd-coop-inner{max-height:100%;overflow:auto;overscroll-behavior:contain;width:min(100%,490px);background:#211610;border:1px solid #93664d;padding:clamp(12px,3vmin,24px);border-radius:9px;box-shadow:0 12px 54px #0009;color:#ffdfc8}
 .rd-coop-top,.rd-coop-row{display:flex;gap:8px;align-items:center}.rd-coop-top{justify-content:space-between}.rd-coop-inner h2{margin:0 0 .3rem;font-size:clamp(1.22rem,4vmin,1.85rem);line-height:1.1}.rd-coop-inner p{margin:.35rem 0 .55rem}.rd-coop-inner label{font-size:.82rem;display:block;margin:.35rem 0 .15rem}.rd-coop-inner input,.rd-coop-inner button{min-height:44px;font-family:inherit}.rd-coop-inner input{width:100%;min-width:0;flex:1;padding:4px 10px;font-size:16px;color:#ffe2cb;background:#140d0a;border:1px solid #8c694e;border-radius:6px}.rd-coop-inner button{white-space:nowrap}.rd-coop-inner summary{cursor:pointer;padding:.55rem 0;min-height:44px}.rd-coop-inner :is(input,button,summary):focus-visible,#rd-coop-badge:focus-visible{outline:2px solid #ffd37b;outline-offset:2px}#rd-coop-status{min-height:1.15em}#rd-coop-share{border-top:1px solid #684b3a;padding-top:7px;margin-top:8px}#rd-coop-code{font-variant-numeric:tabular-nums}#rd-coop-copiable{margin-top:7px}#rd-coop-badge{position:absolute;z-index:31;top:max(40px,calc(env(safe-area-inset-top) + 35px));left:50%;transform:translateX(-50%);min-height:44px;pointer-events:auto;background:#281911!important;color:#ffe0bc!important;white-space:nowrap;border:1px solid #c48968}
 
-html.rd-coop-on :is(#mission,#telemetry,#hotbar,#placement-controls,#expedition-live-action,#expedition-action,#touch-interact,#touch-deconstruct){display:none!important}
+html.rd-coop-on :is(#mission,#telemetry,#hotbar,#expedition-live-action,#expedition-action,#touch-deconstruct){display:none!important}
 /* Closed movement pilot: do not advertise solo actions that cannot run here. */
-html.rd-coop-on :is(#open-build,#open-inventory,#open-expeditions,#save,#load),
-html.rd-coop-on #menu-tabs :is([data-open=build],[data-open=inventory],[data-open=expedition]){display:none!important}
+html.rd-coop-on :is(#open-expeditions,#save,#load),
+html.rd-coop-on #menu-tabs [data-open=expedition]{display:none!important}
 
 </style>
 </head>
@@ -5762,7 +5876,7 @@ html.rd-coop-on #menu-tabs :is([data-open=build],[data-open=inventory],[data-ope
   <div class="rd-coop-inner">
     <div class="rd-coop-top"><div class="panel-kicker"><span class="signal"></span> CREW LINK / CLOSED PILOT</div><button id="rd-coop-close" type="button" aria-label="Close co-op">×</button></div>
     <h2 id="rd-coop-heading">Online co-op</h2>
-    <p class="detail">Up to four explorers. Movement test only. Your solo save stays separate.</p>
+    <p class="detail">Up to four explorers. Mine deposits and build together. Your solo save stays separate.</p>
     <div id="rd-coop-admission"><label for="rd-coop-input">Invite code</label><div class="rd-coop-row"><input id="rd-coop-input" placeholder="ABCD-EFGH-JKMN" maxlength="20" spellcheck="false" autocapitalize="characters" autocomplete="off"><button type="button" id="rd-coop-join">Join room</button></div>
     <details><summary>Host a pilot room</summary><label for="rd-coop-key">Host access code</label><div class="rd-coop-row"><input id="rd-coop-key" type="password" autocomplete="off"><button type="button" id="rd-coop-create">Create room</button></div></details>
     <button type="button" id="rd-coop-resume" hidden>Return to my room</button></div>
