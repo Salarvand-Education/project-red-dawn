@@ -18,3 +18,5 @@
 .orbit-preview-label{margin:.65rem 0 0}
 .orbit-world-badge{margin-top:.65rem;font:700 .7rem/1.4 var(--mono);color:var(--ok)}
 @media(max-width:480px){.orbit-cargo-list{grid-template-columns:1fr}}
+.orbit-dialog h2[tabindex='-1']:focus{outline:none}
+.orbit-dialog .orbit-policy{display:block;margin-top:.75rem;font-size:.88rem;line-height:1.45}

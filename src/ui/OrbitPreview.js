@@ -45,7 +45,6 @@ export class OrbitPreview {
     regular.searchParams.delete('orbit');
     explanation.append(' ', el('a', 'Return to regular solo', { href: regular.href }));
     this.deploy.parentElement.after(explanation);
-    this.explanation = explanation;
     this.deploy.disabled = this.continue.disabled = true;
   }
 
@@ -142,7 +141,7 @@ export class OrbitPreview {
     if (this.busy || !this.session?.canPlay) return;
     // The underlying game is already paused; finish any queued autosave first.
     await this.session.idle();
-    if (!this.session.canPlay || this.busy) return;
+    if (!this.session.canPlay || this.busy || !this.host.atPause()) return;
     const from = this.session.state.activeWorld;
     const to = from === PRIME_WORLD ? RELAY_WORLD : PRIME_WORLD;
     const snapshot = this.host.capture();
@@ -163,7 +162,7 @@ export class OrbitPreview {
     const baggage = el('fieldset');
     const summary = el('p', null, { role: 'status', 'data-testid': 'orbit-baggage-summary' });
     baggage.append(el('legend', 'Pack baggage'), cargoInputs.length ? list : el('p', 'No eligible items in the backpack.'), summary);
-    const policy = el('label', 'Blueprints on arrival');
+    const policy = el('label', 'Blueprints on arrival', { class: 'orbit-policy' });
     const select = el('select', null, { 'data-testid': 'orbit-blueprint-policy' });
     select.append(el('option', 'Keep access to carried plans', { value: 'keep' }), el('option', 'Reset to destination plans only', { value: 'reset' }));
     policy.append(select);
@@ -172,10 +171,12 @@ export class OrbitPreview {
       .map(([id, control]) => [id, Number(control.value)]));
     const review = () => {
       const quantities = Object.values(collect());
-      summary.textContent = `${quantities.length}/${BAGGAGE.stackKinds} item kinds · ${quantities.reduce((n, qty) => n + qty, 0)}/${BAGGAGE.totalUnits} units`;
-      const invalid = cargoInputs.some(([, control]) => !control.validity.valid || control.value === '');
-      for (const [, control] of cargoInputs) control.setAttribute('aria-invalid', String(!control.validity.valid || control.value === ''));
-      launch.disabled = invalid || quantities.length > BAGGAGE.stackKinds || quantities.reduce((n, qty) => n + qty, 0) > BAGGAGE.totalUnits;
+      const total = quantities.reduce((n, qty) => n + qty, 0);
+      const over = quantities.length > BAGGAGE.stackKinds || total > BAGGAGE.totalUnits;
+      const invalid = cargoInputs.some(([, control]) => !control.validity.valid);
+      summary.textContent = `${quantities.length}/${BAGGAGE.stackKinds} item kinds · ${total}/${BAGGAGE.totalUnits} units${over ? ' (over limit)' : ''}`;
+      for (const [, control] of cargoInputs) control.setAttribute('aria-invalid', String(!control.validity.valid));
+      launch.disabled = invalid || over;
     };
     const back = button('Back to pause', 'orbit-back', () => this.closeDock());
     const launch = button(`Launch for ${name(to)}`, 'orbit-launch', async () => {
@@ -243,7 +244,7 @@ export class OrbitPreview {
 
   errorMessage(error) {
     if (error?.code === 'stale' || error?.code === 'recovery-required') return 'This campaign changed in another tab or during the last save. Read the committed state before continuing.';
-    if (error?.code) return error.message;
+    if (typeof error?.code === 'string') return error.message;
     return 'Campaign storage could not confirm the operation. Your regular solo save was not changed.';
   }
 }

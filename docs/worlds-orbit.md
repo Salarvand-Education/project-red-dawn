@@ -1,8 +1,8 @@
 # Detached worlds and orbital transfer
 
-Status: local phase-1 prototype. The storage model passes a two-way trip through
-Relay 01, an empty test destination. No production save, game menu, map, or
-scene is switched to the prototype.
+Status: local review. The storage model passes a two-way trip through Relay 01.
+The optional review adapter adds a playable route for local testing; it does not
+switch the default or production route. See the playable review section below.
 
 ## What belongs to a world
 
@@ -94,3 +94,37 @@ It uses the actual store, browser localStorage and Web Locks. It closes/reopens
 one tab mid-transfer, races two landings across tabs, reloads during the return
 trip, and checks that Prime's entire snapshot matches and the relay has no extra
 cargo. It does not exercise production UI or the Android WebView.
+
+## Overnight playable review (optional adapter)
+
+On the editable solo source at `b9ddfae29407e18cb4edc32178034cffb785eb63`,
+apply the additive stack followed by the separate `src/main.js` adapter. Run
+`npm ci && npm run dev` and open the local Vite address with `?orbit=review`.
+The default URL continues to use the regular solo path. Start a fresh orbit
+campaign (no existing solo slot is imported), or continue its separate slot.
+The pause menu contains **Open orbit console**. Select amounts and a blueprint
+policy, launch, then land or abort. A reload while in flight opens the transfer
+screen before either world simulates. A stale/ambiguous write pauses play and
+asks you to open the committed state before retrying. This replaces only the
+current tab's unsaved state, never the regular solo slot.
+
+This slice runs actual solo gameplay and restores each world's complete save via
+its own in-memory state. Relay 01 deliberately reuses Red Dawn's terrain and
+resource layout. Progress and resource depletion are independent. Reusing the
+map is a fixture, not authored second-planet content or a new map generation
+feature. The switch also does not enable recipe blueprint gates, free flight,
+ship/launch unlock progression, interstellar campaigns, orbital satellites,
+co-op travel, or native platform verification.
+
+The optional browser smoke `qa-red-dawn/orbit-review-browser.mjs` uses the local
+route and actual game controls. It constructs the starting structures in the
+real game serializer harness to avoid timing a headless GPU placement, then
+uses on-screen controls for the interrupted round trip, policy selection,
+invalid quantities, abort, cross-tab stale-save recovery, and solo-slot
+isolation. `PLAYWRIGHT_MODULE` and `CHROME_PATH` work as in the store smoke; use
+`RED_DAWN_SCREENSHOT_DIR` to choose a location for preview screenshots.
+
+To remove the playable preview while retaining the independent models and tests,
+revert just the adapter commit. The separate local campaign key stays intact;
+that allows a subsequent local re-enable to resume, and does not change regular
+solo saves. No feature is enabled on the default gameplay route.
