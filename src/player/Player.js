@@ -18,7 +18,7 @@ const JETPACK_BURN = 0.3;
 const JETPACK_REFILL = 0.5;
 
 const MOUSE_SENSITIVITY = 0.0022;
-const TOUCH_SENSITIVITY = 0.0048; // Radians per CSS pixel of touch drag.
+const TOUCH_SENSITIVITY = 0.0066; // Radians per CSS pixel of touch drag.
 
 /**
  * First-person controller: pointer/touch look, WASD + joystick movement,

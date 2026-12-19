@@ -834,3 +834,43 @@
     grid-area:1 / 2;align-self:center;margin:0;width:100%;
   }
 }
+
+/* Give the left thumb more room without entering the telemetry or quickbar. */
+@media (orientation:landscape) and (max-height:560px), (orientation:portrait) and (max-width:560px) {
+  html.phone-landscape .show-touch #game-ui {
+    --touch-stick-size:clamp(80px, calc(var(--touch-height) * .245), 104px);
+    --touch-stick-inset:clamp(18px, calc(var(--touch-width) * .037), 38px);
+    --touch-stick-lift:clamp(14px, calc(var(--touch-height) * .05), 22px);
+    --touch-stick-clearance:calc(var(--touch-stick-size) + var(--touch-stick-lift) + 8px);
+    --touch-quickbar-left:calc(var(--touch-left) + var(--touch-stick-inset) + var(--touch-stick-size) + 10px);
+    --touch-quickbar-right:calc(var(--touch-right) + var(--touch-pad-width) + 8px);
+  }
+  html.phone-landscape .show-touch #game-ui #joystick {
+    width:var(--touch-stick-size);height:var(--touch-stick-size);flex:none;
+    margin:0 0 var(--touch-stick-lift) var(--touch-stick-inset);
+  }
+  html.phone-landscape .show-touch #game-ui #joystick i {
+    width:36px;height:36px;margin:-18px;
+  }
+  html.phone-landscape .show-touch #game-ui #telemetry {
+    max-height:calc(var(--touch-height) - var(--touch-telemetry-top, var(--touch-panel-top)) - var(--touch-bottom) - max(var(--touch-telemetry-clearance, 66px), var(--touch-stick-clearance)));
+  }
+  html.phone-landscape .show-touch #game-ui #quickbar {
+    left:var(--touch-quickbar-left);right:var(--touch-quickbar-right);
+    max-width:calc(var(--touch-width) - var(--touch-quickbar-left) - var(--touch-quickbar-right));
+  }
+}
+
+@media (orientation:landscape) and (max-width:800px) and (max-height:560px), (orientation:portrait) and (max-width:560px) and (max-height:800px) {
+  html.phone-landscape .show-touch #game-ui #quickbar {
+    display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;
+    gap:2px;border-radius:18px;padding:3px 4px;
+  }
+  html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar) {
+    flex-wrap:nowrap;gap:2px;max-width:100%;margin:0;padding:0;border:0;
+  }
+  html.phone-landscape .show-touch #quickbar #shortcuts button {
+    min-width:0;gap:3px;padding-inline:6px;font-size:.63rem;
+  }
+  html.phone-landscape .show-touch #quickbar #shortcuts .hud-icon {width:12px;height:12px;flex:none}
+}
