@@ -6,9 +6,16 @@ import { ORBIT_SAVE_KEY, PRIME_WORLD, RELAY_WORLD } from '../src/core/OrbitStore
 import { createGame } from './harness.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
-const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
+const exact = process.env.RD_EXACT_SOLO ? await readFile(process.env.RD_EXACT_SOLO) : null;
+const serveExact = { name:'private-exact-solo-review', configureServer(vite) {
+  vite.middlewares.use('/private-exact-solo.html', (req,res,next) => {
+    if (!exact || req.method !== 'GET') return next();
+    res.writeHead(200, { 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store' }); res.end(exact);
+  });
+} };
+const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, plugins:[serveExact] });
 await server.listen();
-const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
+const base = `http://127.0.0.1:${server.httpServer.address().port}/${exact?'private-exact-solo.html':''}`;
 const url = `${base}?orbit=review`;
 const output = process.env.RED_DAWN_SCREENSHOT_DIR ?? 'artifacts';
 await mkdir(output, { recursive: true });

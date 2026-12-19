@@ -27,6 +27,7 @@ import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
 import { BALANCE, EXPEDITION_SITES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
 import { Hud } from './ui/Hud.js';
+import { createOrbitPreview } from './ui/OrbitPreview.js';
 
 const element = id => document.getElementById(id);
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -171,6 +172,7 @@ function createGame(hud, bus, engine) {
   const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
   for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, audio]) engine.addSystem(system);
 
+  let orbit = null;
   let mode = 'title';
   let saveTime = 0;
   let guideTime = 0;
@@ -205,6 +207,7 @@ function createGame(hud, bus, engine) {
     Array.isArray(data.buildings) || Array.isArray(data.resources)));
 
   function persist(manual = false) {
+    if (orbit) { saveTime = 0; void orbit.save(manual); return; }
     const ok = saves.save(saveData());
     if (ok) { hud.setSaved(true); saveTime = 0; }
     if (manual) hud.menuMessage(ok ? 'Saved to this browser.' : 'Save failed. Browser storage may be full or unavailable.');
@@ -277,6 +280,7 @@ function createGame(hud, bus, engine) {
   }
 
   function resume() {
+    if (orbit && !orbit.canPlay) return;
     mode = 'play';
     hud.setMode(mode);
     input.setActive(!document.hidden);
@@ -286,19 +290,25 @@ function createGame(hud, bus, engine) {
     if (settings.pointerLock && !input.touchUI) input.requestPointerLock();
   }
 
-  function menu(kind) {
-    if (mode === 'title') return;
-    mode = 'menu';
+  function park(modeToShow) {
+    mode = modeToShow;
     input.setActive(false);
     engine.setPaused(true);
     input.exitPointerLock();
     audio.setMining(false);
     audio.setGamePlaying(false);
-    hud.setSaved(Boolean(validSave(saves.load())));
+    if (mode !== 'menu') hud.setMode(mode);
+  }
+
+  function menu(kind) {
+    if (mode === 'title' || (orbit && !orbit.canPlay)) return;
+    park('menu');
+    hud.setSaved(orbit ? orbit.session.canPlay : Boolean(validSave(saves.load())));
     hud.openMenu(kind);
   }
 
   function start(fromSave) {
+    if (orbit) { void orbit.start(fromSave); return; }
     if (fromSave) {
       if (!restore(saves.load())) {
         hud.toast('No valid saved expedition found.');
@@ -384,6 +394,7 @@ function createGame(hud, bus, engine) {
     start: () => start(false), continue: () => start(true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     save: () => persist(true), setting: setPreference,
     load: () => {
+      if (orbit) { void orbit.start(true); return; }
       if (!restore(saves.load())) { hud.menuMessage('No valid saved expedition found.'); return; }
       resume();
       hud.toast('Expedition loaded.');
@@ -463,7 +474,20 @@ function createGame(hud, bus, engine) {
   element('touch-reset-view').addEventListener('click', () => { if (mode === 'play' && input.active) player.resetView(); });
   setPreference();
   resetWorld();
-  hud.setSaved(Boolean(validSave(saves.load())));
+  orbit = createOrbitPreview({
+    capture: saveData, reset: resetWorld,
+    park: () => park('orbit'), title: () => park('title'), pause: () => menu('pause'),
+    atPause: () => mode === 'menu' && hud.menu === 'pause',
+    setSaved: available => hud.setSaved(available), note: message => hud.menuMessage(message),
+    failure: message => hud.setTitleError(message),
+    land: (snapshot, worldName) => {
+      if (!restore(snapshot)) throw new Error('The saved world could not be restored.');
+      resume();
+      hud.toast(`Landed on ${worldName}.`);
+    },
+  });
+  if (orbit) void orbit.boot();
+  else hud.setSaved(Boolean(validSave(saves.load())));
   // A title-only viewpoint. New or continued play always restores the real player pose.
   camera.position.set(11.6, 5.6, 16.8);
   camera.lookAt(-3.7, 1.2, -0.5);
