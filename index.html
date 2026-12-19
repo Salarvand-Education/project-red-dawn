@@ -123,16 +123,27 @@
         <nav id="build-list" aria-label="Structures"></nav>
         <section id="build-detail" aria-label="Structure details"></section>
       </div>
+      <div id="item-layout" hidden>
+        <nav id="item-catalog" aria-label="Items"></nav>
+        <section id="item-detail" aria-label="Item details"></section>
+      </div>
       <section id="guide-content" class="guide-content" data-testid="guide-content" aria-label="How to play" hidden>
-        <article class="guide-card"><h3>Move, aim and interact</h3><p><strong>Touch:</strong> Use the joystick to move and drag the world to look. Aim at a deposit and hold <strong>Interact / mine</strong>. Tap a supply to use it.</p><p><strong>Keyboard:</strong> WASD to move, mouse to look, E to interact or mine, Space to jump, R to level the view (rotate while placing), L for the flashlight, B to build, X for expeditions.</p></article>
-        <article class="guide-card"><h3>Start terraforming</h3><p>Open <strong>Build</strong>, select a Wind Turbine and place it on clear, level ground. Power drills for pressure and heaters for heat. Mine nearby deposits when you need more materials.</p><p>Wind works at night. If demand exceeds supply, add power before adding more machines.</p></article>
-        <article class="guide-card"><h3>Track your next goal</h3><p>The <strong>Terraforming</strong> panel shows your next stage and what it needs. Open <strong>Expeditions</strong>, choose an operation and follow the compass, distance and checklist. You can work elsewhere during a commissioning test.</p></article>
-        <article class="guide-card"><h3>Refill and save</h3><p>Oxygen runs down away from the landing pod. Return to the pod's safe zone to refill, or use an Oxygen Capsule from the quickbar. Carry a Water Bottle for longer trips.</p><p>Open <strong>Pause → Save game</strong>. Choose <strong>Continue saved expedition</strong> next time in the same browser.</p></article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg> 01 / FIELD GUIDE</div><h3>Move, aim and interact</h3><p><strong>Touch:</strong> Joystick to move; drag to look. Aim at a deposit and hold <strong>Interact / mine</strong>. Tap a supply to use it.</p><p><strong>Keyboard:</strong> WASD move; mouse look; E interact or mine; Space jump; R level view or rotate placement; L flashlight; B build; X expeditions.</p></article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-build"/></svg> 02 / FIELD GUIDE</div><h3>Start terraforming</h3><p>Place a Wind Turbine from <strong>Build</strong> on clear, level ground. Power drills for pressure and heaters for heat. Mine nearby deposits for materials.</p><p>Wind works at night. If demand exceeds supply, add power before adding more machines.</p></article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-map"/></svg> 03 / FIELD GUIDE</div><h3>Track your next goal</h3><p>The <strong>Terraforming</strong> panel shows your next stage and what it needs. Open <strong>Expeditions</strong>, choose an operation and follow the compass, distance and checklist. You can work elsewhere during a commissioning test.</p></article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-pod"/></svg> 04 / FIELD GUIDE</div><h3>Refill and save</h3><p>Oxygen runs down away from the landing pod. Return to the pod's safe zone to refill, or use an Oxygen Capsule from the quickbar. Carry a Water Bottle for longer trips.</p><p>Open <strong>Pause → Save game</strong>. Choose <strong>Continue saved expedition</strong> next time in the same browser.</p></article>
       </section>
       <div id="pause-actions" hidden>
-        <div class="save-actions"><button type="button" id="resume" class="primary">Resume</button><button type="button" id="save" data-testid="save-game">Save game</button><button type="button" id="load" data-testid="load-game">Load game</button></div>
-        <div id="load-confirm" class="save-actions" hidden><span>Replace unsaved progress with your saved expedition?</span><button type="button" id="confirm-load" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div>
-        <div class="game-settings"><label class="setting"><input type="checkbox" id="mute"> Mute audio</label><label class="setting"><input type="checkbox" id="pause-pointer-lock" checked> Capture mouse</label><label class="setting"><input type="checkbox" id="touch-setting"> Show touch controls</label><label class="setting"><input type="checkbox" id="shadows" checked> Render shadows</label></div>
+        <section class="field-card pause-save">
+          <div class="panel-code">Local save</div><h3>Expedition paused</h3>
+          <p>World simulation is paused. Saves stay in this browser.</p>
+          <p id="pause-save-status" class="save-status" role="status" hidden></p>
+          <div class="save-actions"><button type="button" id="resume" class="menu-primary">Resume</button><button type="button" id="save" data-testid="save-game">Save game</button><button type="button" id="load" data-testid="load-game">Load game</button></div>
+          <div id="load-confirm" hidden><p><strong>Load saved expedition?</strong> This replaces unsaved progress.</p><div class="save-actions"><button type="button" id="confirm-load" class="menu-primary" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div></div>
+        </section>
+        <section class="field-card pause-settings"><div class="panel-code">Preferences</div><h3>Settings</h3>
+          <div class="game-settings"><label class="setting"><span>Mute audio</span><input type="checkbox" id="mute"></label><label class="setting"><span>Capture mouse</span><input type="checkbox" id="pause-pointer-lock" checked></label><label class="setting"><span>Show touch controls</span><input type="checkbox" id="touch-setting"></label><label class="setting"><span>Render shadows</span><input type="checkbox" id="shadows" checked></label></div>
+        </section>
         <p class="controls-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>E</kbd> Interact / hold to mine · <kbd>F</kbd> Remove · <kbd>R</kbd> Rotate · <kbd>Space</kbd> Jump · <kbd>Shift</kbd> Sprint · <kbd>L</kbd> Flashlight · <kbd>1</kbd><kbd>2</kbd> Use supplies</p>
         <p class="controls-help">If mouse capture is off or unavailable, drag in the world to look. On touch devices, use the joystick and drag the world to aim.</p>
       </div>
