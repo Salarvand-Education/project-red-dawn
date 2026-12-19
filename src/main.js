@@ -21,7 +21,7 @@ import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
 import { computePower } from './gameplay/Machines.js';
-import { CRAFT_RECIPES } from './gameplay/Recipes.js';
+import { CRAFT_RECIPES, craftSupplies } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
 import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
@@ -322,24 +322,35 @@ function createGame(hud, bus, engine) {
   }
 
   function craftLock(id) {
+    if (!Object.hasOwn(CRAFT_RECIPES, id)) return 'Unknown recipe';
     const recipe = CRAFT_RECIPES[id];
-    if (recipe.unique && player.jetpackUnlocked) return 'Upgrade already installed';
-    return '';
+    if (recipe.unique) return player.jetpackUnlocked ? 'Upgrade already installed' : '';
+    const preview = craftSupplies(inventory, id, { dryRun: true });
+    return preview.reason === 'output_full' ? `Make room for ${ITEMS[preview.item].name} before crafting.` : '';
   }
 
   function craft(id) {
-    if (mode !== 'menu' || hud.menu !== 'craft' || !Object.hasOwn(CRAFT_RECIPES, id) || craftLock(id)) return;
+    if (mode !== 'menu' || hud.menu !== 'craft' || !Object.hasOwn(CRAFT_RECIPES, id)) return;
+    const locked = craftLock(id);
+    if (locked) { hud.menuMessage(locked); return; }
     const recipe = CRAFT_RECIPES[id];
-    if (recipe.unique) player.jetpackUnlocked = true;
-    if (!inventory.pay(recipe.cost)) {
-      if (recipe.unique) player.jetpackUnlocked = false;
-      hud.menuMessage('Not enough materials.');
-      return;
+    if (recipe.unique) {
+      player.jetpackUnlocked = true;
+      if (!inventory.pay(recipe.cost)) {
+        player.jetpackUnlocked = false;
+        hud.menuMessage('Not enough materials.');
+        return;
+      }
+    } else {
+      const result = craftSupplies(inventory, id);
+      if (!result.ok) {
+        hud.menuMessage(result.reason === 'output_full' ? `Make room for ${ITEMS[result.item].name} before crafting.` : 'Not enough materials.');
+        return;
+      }
     }
-    if (!recipe.unique) inventory.add(recipe.output, recipe.qty);
     hud.updateFuel(player.jetpackFuel, player.jetpackUnlocked);
     bus.emit('audio:craft');
-    hud.menuMessage(recipe.unique ? 'Jetpack installed.' : `Crafted ${recipe.name}.`);
+    hud.menuMessage(recipe.unique ? 'Jetpack installed.' : `Crafted ${recipe.qty} × ${ITEMS[recipe.output].name}.`);
   }
 
   function survey() {

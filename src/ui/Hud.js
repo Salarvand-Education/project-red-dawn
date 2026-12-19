@@ -612,7 +612,7 @@ export class Hud {
       button.dataset.testid = `${kind}-${key}`;
       button.dataset.locked = String(Boolean(locked));
       button.setAttribute('aria-pressed', String(key === id));
-      const status = recipe ? locked ? 'Installed' : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
+      const status = recipe ? locked ? (recipe.unique ? 'Installed' : 'Full') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
         count ? `×${count}` : 'Reference';
       button.append(artImage(itemId, 'icon'), label, node('span', status, 'catalog-power'));
       button.addEventListener('click', () => {

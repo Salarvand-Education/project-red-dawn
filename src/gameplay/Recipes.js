@@ -22,6 +22,15 @@ export const CRAFT_RECIPES = {
     station: true,
     desc: `Restores ${BALANCE.survival.flaskEffect}% hydration when used.`,
   },
+  desalinate_brine: {
+    id: 'desalinate_brine',
+    name: 'Desalinate Brine',
+    output: 'water_bottle',
+    qty: 2,
+    cost: { brine: 2 },
+    station: true,
+    desc: 'Make two Water Bottles from Brine Salts, found during Clouds & Rain and later.',
+  },
   jetpack_upgrade: {
     id: 'jetpack_upgrade',
     name: 'Jetpack Upgrade',
@@ -34,4 +43,11 @@ export const CRAFT_RECIPES = {
   },
 };
 
-export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'jetpack_upgrade'];
+export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'jetpack_upgrade'];
+
+export function craftSupplies(inventory, id, options) {
+  if (!Object.hasOwn(CRAFT_RECIPES, id)) return { ok: false, reason: 'unknown_recipe' };
+  const recipe = CRAFT_RECIPES[id];
+  if (recipe.unique) return { ok: false, reason: 'requires_install' };
+  return inventory.exchange({ debit: recipe.cost, credit: { [recipe.output]: recipe.qty } }, options);
+}

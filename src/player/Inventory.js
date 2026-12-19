@@ -98,6 +98,26 @@ export class Inventory {
     return true;
   }
 
+  /** Apply exact inputs and outputs together. A failed exchange has no effects. */
+  exchange({ debit = {}, credit = {} } = {}, { dryRun = false } = {}) {
+    const costs = Object.entries(debit);
+    const yields = Object.entries(credit);
+    const valid = ([id, units]) => Object.hasOwn(ITEMS, id) && Number.isSafeInteger(units) && units > 0;
+    if (![...costs, ...yields].every(valid)) return { ok: false, reason: 'invalid_amount' };
+    if (costs.some(([id, units]) => this.count(id) < units)) return { ok: false, reason: 'insufficient_inputs' };
+    const amounts = new Map(costs.map(([id, units]) => [id, this.count(id) - units]));
+    for (const [id, units] of yields) amounts.set(id, (amounts.get(id) ?? this.count(id)) + units);
+    for (const [id, units] of amounts) if (units > MAX_STACK) return { ok: false, reason: 'output_full', item: id };
+    if (!dryRun && amounts.size) {
+      for (const [id, units] of amounts) {
+        if (units > 0) this.items[id] = units;
+        else delete this.items[id];
+      }
+      this._emit();
+    }
+    return { ok: true };
+  }
+
   refund(cost) {
     for (const id in cost) this.addQuiet(id, cost[id]);
     this._emit();

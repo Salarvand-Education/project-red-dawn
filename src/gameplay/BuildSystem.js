@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STRUCTURES, createStructure, createGhost, computePower } from './Machines.js';
 import { STRUCTURE_COSTS } from './Recipes.js';
+import { ITEMS } from '../player/Inventory.js';
 import { BALANCE, machineUnlocked, STAGES } from './TerraformBalance.js';
 
 const { distance: PLACE_DISTANCE, maxSlope: MAX_SLOPE, worldLimit: WORLD_LIMIT,
@@ -270,6 +271,18 @@ export class BuildSystem {
     if (index < 0) return false;
     const refund = opts.refund !== false;
     const def = STRUCTURES[building.kind];
+    const cost = refund ? STRUCTURE_COSTS[building.kind] : null;
+    if (cost) {
+      const result = this.inventory.exchange({ credit: cost });
+      if (!result.ok) {
+        if (!opts.silent) {
+          this.bus.emit('audio:denied');
+          const item = ITEMS[result.item]?.name;
+          this.bus.emit('toast', item ? `Make room for ${item} before dismantling.` : 'Unable to return materials. Structure kept.');
+        }
+        return false;
+      }
+    }
 
     this.scene.remove(building.group);
     building.group.traverse((obj) => {
@@ -279,11 +292,6 @@ export class BuildSystem {
     this.byId.delete(building.id);
     const gi = this._groups.indexOf(building.group);
     if (gi >= 0) this._groups.splice(gi, 1);
-
-    if (refund) {
-      const cost = STRUCTURE_COSTS[building.kind];
-      if (cost) this.inventory.refund(cost);
-    }
 
     this.particles.burst(building.x, building.y + 0.9, building.z, '#d8d0c2', 16, 2.0, 0.55, 2.4, 0.9);
     this.bus.emit('audio:deconstruct');
