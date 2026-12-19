@@ -1,5 +1,6 @@
 import { BALANCE, MACHINES } from './TerraformBalance.js';
 import { OXYGEN_TANKS } from '../player/OxygenEquipment.js';
+import { GRID_BATTERY } from './GridBattery.js';
 
 export const STRUCTURE_ORDER = Object.keys(MACHINES);
 export const STRUCTURE_COSTS = Object.fromEntries(STRUCTURE_ORDER.map((kind) => [kind, MACHINES[kind].cost]));
@@ -37,6 +38,10 @@ export const CRAFT_RECIPES = {
     station: true,
     desc: 'Make two Water Bottles from Brine Salts, found during Clouds & Rain and later.',
   },
+  grid_battery: {
+    id:'grid_battery', name:'Grid Battery', cost:GRID_BATTERY.cost, gridBattery:true, unique:true, station:true,
+    desc:'Store spare grid power. Adds up to 5 kW during a shortfall, for up to 60 seconds at full discharge.',
+  },
   jetpack_upgrade: {
     id: 'jetpack_upgrade',
     name: 'Jetpack Upgrade',
@@ -62,7 +67,7 @@ for (const tank of OXYGEN_TANKS) {
   };
 }
 
-export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'oxygen_tank_mk1', 'oxygen_tank_mk2', 'jetpack_upgrade'];
+export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'oxygen_tank_mk1', 'oxygen_tank_mk2', 'grid_battery', 'jetpack_upgrade'];
 
 export function craftSupplies(inventory, id, options) {
   if (!Object.hasOwn(CRAFT_RECIPES, id)) return { ok: false, reason: 'unknown_recipe' };

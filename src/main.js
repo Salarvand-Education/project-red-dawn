@@ -26,6 +26,7 @@ import { HabitatSite } from './gameplay/HabitatSite.js';
 import { HABITAT } from './gameplay/HabitatLayout.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
+import { GridBattery, powerAfterReserve } from './gameplay/GridBattery.js';
 import { computePower } from './gameplay/Machines.js';
 import { CRAFT_RECIPES, craftSupplies } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
@@ -164,6 +165,7 @@ function createGame(hud, bus, engine, orbitScene) {
   environment.bindTerrain(terrain);
   scene.add(terrain.mesh, pod.group, props.group);
 
+  const gridBattery = new GridBattery();
   let terraform;
   let basin = freshBasin();
   const stageId = () => STAGES[terraform?.stage ?? 0].id;
@@ -174,6 +176,7 @@ function createGame(hud, bus, engine, orbitScene) {
     getStage: () => terraform?.stage ?? 0,
     getExpeditionPerks: () => expeditions.perks,
     getDaylight: () => environment.getDaylight(),
+    applyGridReserve: (base,dt) => gridBattery.apply(base,dt),
     getGroundHeightAt: (x, z) => pod.getFloorHeightAt(x, z, terrain.getHeightAt(x, z)),
     isWallAt: (x, z) => pod.isWallAt(x, z) || world.buildings.some(b => circle(x, z, b.x, b.z, b.blockRadius)),
     isSubmerged: (x, z) => (water.mesh.visible && terrain.getHeightAt(x, z) < water.getLevel()) ||
@@ -189,7 +192,7 @@ function createGame(hud, bus, engine, orbitScene) {
   const particles = new ParticlePool(scene);
   const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
   const resources = new Resources(scene, bus, terrain, vesper ? { oreProfile: VESPER_ORE } : undefined);
-  const automation = new SoloAutomation({ resources, buildings: () => build.buildings, inventory, corePower: () => build.power,
+  const automation = new SoloAutomation({ resources, buildings: () => build.buildings, inventory, corePower: () => powerAfterReserve(build.power),
     stage: world.getStage, submerged: world.isSubmerged, names: ITEMS,
     externalHold: (b, item) => fabricator.held(b, item) });
   const fabricator = new SoloFabricator({ buildings: () => build.buildings, stage: world.getStage, submerged: world.isSubmerged,
@@ -329,6 +332,7 @@ function createGame(hud, bus, engine, orbitScene) {
     condenserWater: condenserWater.serialize(build.buildings),
     growTray: growTray.serialize(),
     habitats: habitat.layout.serialize(),
+    gridBattery: gridBattery.serialize(),
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
     ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
@@ -400,8 +404,7 @@ function createGame(hud, bus, engine, orbitScene) {
     // Update derived state immediately after load, without running the simulation forward.
     environment.update(0, 0, camera);
     bus.emit('time:change', { ...environment.getTime(), daylight: environment.getDaylight(), label: formatClock(environment.dayTime, environment.dayCount) });
-    build.power = computePower(build.buildings, daylightAt(environment.dayTime), terraform.stage, expeditions.perks);
-    hud.updatePower(build.power);
+    updatePowerPreview();
     stats.update(0, 0, camera);
     hud.updateVitals(stats.getSnapshot());
     hud.updateFuel(player.jetpackFuel, player.jetpackUnlocked);
@@ -411,12 +414,19 @@ function createGame(hud, bus, engine, orbitScene) {
     drawBasin(0,true);
   }
 
+  function updatePowerPreview() {
+    const raw = computePower(build.buildings, daylightAt(environment.dayTime), terraform.stage, expeditions.perks);
+    build.power = gridBattery.apply(raw);
+    hud.updatePower(build.power);
+  }
+
   function resetWorld(wreckSnapshot = null) {
     build.cancelPlacement();
     build.clearAll();
     condenserWater.reset();
     growTray.reset();
     habitat.reset();
+    gridBattery.reset();
     automation.reset();
     fabricator.reset();
     automationTarget = null;
@@ -443,6 +453,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (!validSave(data)) return false;
     resetWorld(data.surveyWreck);
     habitat.restore(data.habitats);
+    gridBattery.restore(data.gridBattery);
     const snapshot = data.player ?? {};
     const limit = BALANCE.build.worldLimit;
     const x = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
@@ -624,6 +635,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (!Object.hasOwn(CRAFT_RECIPES, id)) return 'Unknown recipe';
     const recipe = CRAFT_RECIPES[id];
     if (recipe.oxygenTankTier) return tankLock(recipe.oxygenTankTier, stats.oxygenTankTier, terraform.stage);
+    if (recipe.gridBattery) return gridBattery.lock(terraform.stage);
     if (id === RUIN.blueprintId && (!authoredRuinEnabled || !hasRuinBlueprint(exploration))) return 'Recover the Signal Shelter blueprint';
     if (recipe.unique) return player.jetpackUnlocked ? 'Upgrade already installed' : '';
     const preview = craftSupplies(inventory, id, { dryRun: true });
@@ -642,6 +654,14 @@ function createGame(hud, bus, engine, orbitScene) {
       hud.renderMenu();
       bus.emit('audio:craft');
       hud.menuMessage(`${recipe.name} fitted. Refill before going out.`);
+      return;
+    }
+    if (recipe.gridBattery) {
+      const result = gridBattery.install(inventory,terraform.stage);
+      if (!result.ok) { hud.menuMessage(result.reason); return; }
+      updatePowerPreview();
+      bus.emit('audio:craft');
+      hud.menuMessage('Grid Battery installed. Surplus power will charge it.');
       return;
     }
     if (recipe.unique) {

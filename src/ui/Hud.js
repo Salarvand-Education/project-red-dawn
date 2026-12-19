@@ -296,8 +296,12 @@ export class Hud {
     const status = el('power-status-note');
     const solar = el('power-solar');
     text(el('power-mode'), low ? `Shortfall · ${Math.round(factor * 100)}% grid output` : showReserve ? 'Supply / demand' : 'No generation');
-    text(status, showReserve ? `${signed(produced - consumed)} kW reserve` : '');
-    status.hidden = status.previousElementSibling.hidden = !showReserve;
+    const { battery } = power;
+    const saved = battery ? Math.round(100*battery.energy/battery.capacity) : 0;
+    const flow = battery?.discharging > 0 ? ` · +${number.format(battery.discharging)}\u00a0kW`
+      : battery?.charging > 0 ? ' · Charging' : '';
+    text(status, battery ? `Battery ${saved}%${flow}` : showReserve ? `${signed(produced - consumed)} kW reserve` : '');
+    status.hidden = status.previousElementSibling.hidden = !showReserve && !battery;
     solar.hidden = solar.previousElementSibling.hidden = !atNight;
   }
 
@@ -669,7 +673,7 @@ export class Hud {
       button.dataset.testid = `${kind}-${key}`;
       button.dataset.locked = String(Boolean(locked));
       button.setAttribute('aria-pressed', String(key === id));
-      const status = recipe ? locked ? (recipe.oxygenTankTier ? (/already fitted/i.test(locked) ? 'Fitted' : 'Locked') : recipe.unique ? 'Installed' : 'Full') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
+      const status = recipe ? locked ? (recipe.oxygenTankTier ? (/already fitted/i.test(locked) ? 'Fitted' : 'Locked') : recipe.gridBattery ? (/already installed/i.test(locked) ? 'Installed' : 'Locked') : recipe.unique ? 'Installed' : 'Full') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
         count ? `×${count}` : 'Reference';
       button.append(artImage(itemId, 'icon'), label, node('span', status, 'catalog-power'));
       button.addEventListener('click', () => {
@@ -726,12 +730,12 @@ export class Hud {
       info.append(this.materialTable(recipe.cost));
       const lock = this.actions.craftLock(id);
       const affordable = this.inventory.canAfford(recipe.cost);
-      const button = node('button', `${recipe.oxygenTankTier ? 'Fit' : 'Craft'} ${title}`, 'build-select');
+      const button = node('button', `${recipe.oxygenTankTier ? 'Fit' : recipe.gridBattery ? 'Install' : 'Craft'} ${title}`, 'build-select');
       button.id = 'craft-selected';
       button.type = 'button';
       button.disabled = Boolean(lock) || !affordable;
       button.addEventListener('click', () => this.actions.craft(id));
-      footer.append(node('p', lock || (affordable ? (recipe.oxygenTankTier ? 'Fitting preserves the oxygen currently in your tank.' : `Makes ${recipe.qty} ${nameOf(itemId)}.`) : 'Missing materials.')), button);
+      footer.append(node('p', lock || (affordable ? (recipe.oxygenTankTier ? 'Fitting preserves the oxygen currently in your tank.' : recipe.gridBattery ? 'Charges before field automation, and supports the core grid on a shortfall.' : `Makes ${recipe.qty} ${nameOf(itemId)}.`) : 'Missing materials.')), button);
       detail.replaceChildren(art, info, footer);
       if (craftFocused && !button.disabled) button.focus({ preventScroll: true });
     } else {
