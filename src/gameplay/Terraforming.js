@@ -1,4 +1,5 @@
 import { BALANCE, FIELD_JOBS, MACHINES, METRICS, STAGES, clamp01, machineUnlocked } from './TerraformBalance.js';
+import { factorForLoad, hasPriorityAllocation } from './GridPriorityRuntime.js';
 export { METRICS, STAGES };
 
 const blank = () => Object.fromEntries(METRICS.map((key) => [key, 0]));
@@ -116,17 +117,22 @@ export class Terraforming {
     const rates = this.rates;
     for (const kind in counts) counts[kind] = 0;
     for (const key of METRICS) rates[key] = 0;
-    const powerFactor = this.inactive ? 0 : clamp01(this.buildSystem.power.factor);
+    const power = this.buildSystem.power;
+    const powerFactor = this.inactive ? 0 : clamp01(power.factor);
+    const dispatch = hasPriorityAllocation(power);
     const researchFactor = this.options.expeditions?.acceleration(this.stage) ?? 1;
-    for (const { kind } of this.buildSystem.buildings) {
+    for (const building of this.buildSystem.buildings) {
+      const { kind } = building;
       if (!machineUnlocked(kind, this.stage)) continue;
       counts[kind] = (counts[kind] ?? 0) + 1;
-      for (const key in MACHINES[kind].outputs) rates[key] += MACHINES[kind].outputs[key];
+      const outputs = MACHINES[kind].outputs;
+      const delivered = dispatch ? (this.inactive ? 0 : clamp01(factorForLoad(power,building))) : 1;
+      for (const key in outputs) rates[key] += outputs[key] * delivered;
     }
     for (const key of METRICS) {
       if (!(key in phase.gate) || this.values[key] >= phase.gate[key]) { rates[key] = 0; continue; }
       // Apply shortage to generation first, so reserve machinery can recover a small brownout.
-      rates[key] = Math.min(rates[key] * powerFactor, phase.ceiling[key]) * researchFactor;
+      rates[key] = Math.min(dispatch ? rates[key] : rates[key] * powerFactor, phase.ceiling[key]) * researchFactor;
       this.values[key] = Math.min(phase.gate[key], this.values[key] + rates[key] * dt);
     }
     const hasMachines = Object.entries(phase.machines).every(([kind, n]) => (counts[kind] ?? 0) >= n);

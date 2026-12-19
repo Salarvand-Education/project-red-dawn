@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STRUCTURES, createStructure, createGhost, computePower } from './Machines.js';
 import { STRUCTURE_COSTS } from './Recipes.js';
+import { factorForLoad, hasPriorityAllocation } from './GridPriorityRuntime.js';
 import { ITEMS } from '../player/Inventory.js';
 import { BALANCE, machineUnlocked, STAGES } from './TerraformBalance.js';
 
@@ -129,6 +130,17 @@ export class BuildSystem {
     return { valid: automation?.ok ?? true, reason: automation?.text ?? '' };
   }
 
+  sampleGrid(daylight, capture = this.world.gridPriorityEnabled?.() === true) {
+    const loads = capture ? [] : null;
+    const raw = computePower(this.buildings, daylight, this.stage, this.world.getExpeditionPerks?.(),
+      capture ? (building, kw) => loads.push({ building, kw }) : null);
+    return { raw, loads };
+  }
+
+  allocateGrid(available, loads) {
+    return this.world.allocateGridPriority?.(available, loads) ?? available;
+  }
+
   update(dt, elapsed, camera) {
     // --- placement ghost
     if (this.placing) {
@@ -184,15 +196,22 @@ export class BuildSystem {
 
     // --- power grid & machine animation
     const daylight = this.world.getDaylight ? this.world.getDaylight() : 1;
-    const standardPower = computePower(this.buildings, daylight, this.stage, this.world.getExpeditionPerks?.());
-    const power = this.roomPower?.() ?? (this.world.applyGridReserve?.(standardPower,dt) ?? standardPower);
+    let power = this.roomPower?.();
+    if (power == null) {
+      const { raw, loads } = this.sampleGrid(daylight);
+      // The reserve commits once. Priority allocation only reads that step's offer.
+      const available = this.world.applyGridReserve?.(raw,dt) ?? raw;
+      power = this.allocateGrid(available, loads);
+    }
     this.power = power;
+    const dispatch = hasPriorityAllocation(power);
     const ctx = { daylight, speed: power.low ? Math.max(0, power.factor) : 1 };
 
     for (let i = 0; i < this.buildings.length; i++) {
       const building = this.buildings[i];
       const unlocked = machineUnlocked(building.kind, this.stage);
-      building.api.update(dt, elapsed, { ...ctx, unlocked, speed: unlocked ? ctx.speed : 0 });
+      const speed = dispatch ? factorForLoad(power,building) : ctx.speed;
+      building.api.update(dt, elapsed, { ...ctx, unlocked, speed: unlocked ? speed : 0 });
     }
 
     this._powerTimer += dt;

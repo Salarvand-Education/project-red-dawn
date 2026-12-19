@@ -19,6 +19,11 @@
 - Rotate is hidden for automatically oriented or fixed Habitat parts, including Snap Extension Foundation, Sealed Window, Left Pressure Door and Side Pressure Connector. A free Habitat Foundation and conventional structures still show Rotate.
 - If the snap preview has no doorway in sight, it says "Outside: aim through a front or left door." Place stays disabled until the spot passes placement checks; specific material, terrain and obstruction errors still show when applicable.
 
+## Solo power: Grid priorities
+
+- Open a field menu and choose **Grid**, then **Turn priorities on**. Set a powered machine type to Essential, Normal or Deferred. Essential is served first; machines in the same tier share shortages in proportion to their loads. All installed devices of the same type use its setting. Oxygen Outposts start at Essential, other consumers at Normal. Off is the original proportional sharing.
+- Priorities affect device power; they do not add supply, change the existing battery ceiling, or bypass aggregate expedition and field-job gates. Save to keep an opt-in policy. Older builds can drop the optional `gridPriority` field when writing a save. The co-op interface does not use this policy.
+
 ## Existing review limits
 
 - The opt-in `?coop-preview=1` panel is an offline interface only. It cannot create or join rooms and does not change the solo save. The Left Pressure Door and Side Pressure Connector are solo-only in this review.

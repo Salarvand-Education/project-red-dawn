@@ -14,13 +14,15 @@ export class CondenserWater {
 
   reset() { this.states.clear(); }
 
-  update(dt, buildings, {factor, stage}) {
+  update(dt, buildings, {factor, stage, factorFor}) {
     const active = new Set(buildings.filter(b => b.kind === KIND).map(b => b.id));
     for (const id of this.states.keys()) if (!active.has(id)) this.states.delete(id);
-    if (!Number.isFinite(dt) || dt <= 0 || !Number.isFinite(factor) || factor <= 0 || !Number.isInteger(stage) || stage < 2) return;
-    const work = dt * clamp(factor,0,1);
+    if (!Number.isFinite(dt) || dt <= 0 || !Number.isInteger(stage) || stage < 2) return;
     for (const b of buildings) {
       if (b.kind !== KIND) continue;
+      const delivered = factorFor ? factorFor(b) : factor;
+      if (!Number.isFinite(delivered) || delivered <= 0) continue;
+      const work = dt * clamp(delivered,0,1);
       const state = this.states.get(b.id) ?? { progress:0, bottles:0 };
       if (state.bottles >= CAPACITY) continue;
       state.progress += work;

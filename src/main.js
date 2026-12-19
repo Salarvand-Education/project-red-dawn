@@ -33,8 +33,10 @@ import { HABITAT } from './gameplay/HabitatLayout.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { GridBattery, powerAfterReserve } from './gameplay/GridBattery.js';
-import { STRUCTURES, computePower } from './gameplay/Machines.js';
+import { STRUCTURES } from './gameplay/Machines.js';
 import { CRAFT_RECIPES, STRUCTURE_COSTS, craftSupplies, recipeStageLock } from './gameplay/Recipes.js';
+import { GridPrioritySettings } from './gameplay/GridPrioritySettings.js';
+import { distributeGridPower, factorForLoad, hasPriorityAllocation, outpostCanRefill } from './gameplay/GridPriorityRuntime.js';
 import { Terraforming } from './gameplay/Terraforming.js';
 import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
@@ -172,6 +174,7 @@ function createGame(hud, bus, engine, orbitScene) {
   scene.add(terrain.mesh, pod.group, props.group);
 
   const gridBattery = new GridBattery();
+  const gridPriority = new GridPrioritySettings(Object.keys(STRUCTURES).filter(kind => STRUCTURES[kind].powerUse > 0));
   let terraform;
   let basin = freshBasin();
   const stageId = () => STAGES[terraform?.stage ?? 0].id;
@@ -183,14 +186,15 @@ function createGame(hud, bus, engine, orbitScene) {
     getExpeditionPerks: () => expeditions.perks,
     getDaylight: () => environment.getDaylight(),
     applyGridReserve: (base,dt) => gridBattery.apply(base,dt),
+    gridPriorityEnabled: () => gridPriority.enabled,
+    allocateGridPriority: (power, loads) => distributeGridPower(power, loads, gridPriority),
     getGroundHeightAt: (x, z) => pod.getFloorHeightAt(x, z, terrain.getHeightAt(x, z)),
     isWallAt: (x, z) => pod.isWallAt(x, z) || world.buildings.some(b => circle(x, z, b.x, b.z, b.blockRadius)),
     isSubmerged: (x, z) => (water.mesh.visible && terrain.getHeightAt(x, z) < water.getLevel()) ||
       (ecologyEnabled && ecologyAt(x,z).depth > BASIN.buildDepth),
     getEcologyOxygenUseFactor: (x,z) => ecologyEnabled ? ecologyAt(x,z).oxygenUseFactor : 1,
-    isOxygenOutpostNear: (x, z) => build.power.factor >= BALANCE.power.outpostMinFactor &&
-      world.buildings.some(b => b.kind === 'oxygen_outpost' && machineUnlocked(b.kind, world.getStage()) &&
-        circle(x, z, b.x, b.z, BALANCE.survival.outpostRadius + expeditions.perks.outpost)),
+    isOxygenOutpostNear: (x, z) => outpostCanRefill(build.power, world.buildings, b => machineUnlocked(b.kind, world.getStage()),
+      x, z, BALANCE.survival.outpostRadius + expeditions.perks.outpost, BALANCE.power.outpostMinFactor),
   };
   const player = new Player(camera, input, bus, world);
   const stats = new Stats(bus, world);
@@ -264,14 +268,18 @@ function createGame(hud, bus, engine, orbitScene) {
   });
   const condenserWater = new CondenserWater();
   const growTray = new FieldGrowTray();
-  const growConditions = () => ({factor:build.power.factor,
-    stationPresent:build.buildings.some(b => (b.kind === 'crafting_station' || b.kind === 'restoration_hub') && machineUnlocked(b.kind, terraform.stage))});
-  const condenserConditions = () => ({ factor:build.power.factor, stage:terraform.stage });
+  const growConditions = () => {
+    const stations = build.buildings.filter(b => (b.kind === 'crafting_station' || b.kind === 'restoration_hub') && machineUnlocked(b.kind, terraform.stage));
+    const factor = hasPriorityAllocation(build.power) ? stations.reduce((best,b) => Math.max(best,factorForLoad(build.power,b)),0) : build.power.factor;
+    return { factor, stationPresent:stations.length > 0 };
+  };
+  const condenserConditions = () => ({ factor:build.power.factor, stage:terraform.stage,
+    factorFor:hasPriorityAllocation(build.power) ? building => factorForLoad(build.power,building) : null });
   world.structureRemovalGuard = building => condenserWater.inspect(building,condenserConditions())?.bottles
     ? {ok:false,text:'Draw stored water before dismantling.'} : null;
   const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene,
     waterSupply: {
-      inspect: building => condenserWater.inspect(building, condenserConditions()),
+      inspect: building => condenserWater.inspect(building, { factor:factorForLoad(build.power,building), stage:terraform.stage }),
       draw: building => condenserWater.draw(building, inventory),
     },
   });
@@ -287,6 +295,7 @@ function createGame(hud, bus, engine, orbitScene) {
   let recoveryAutoPaused = false;
   let temporarySession = false;
   let mode = 'title';
+  let gridPreviewLoads = [];
   let openLocker = null;
   const basinContext = () => ({ x:player.position.x, z:player.position.z, ice:inventory.count('ice'),
     waterBottles:inventory.count('water_bottle'), hydration:stats.hydration });
@@ -390,6 +399,7 @@ function createGame(hud, bus, engine, orbitScene) {
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
     ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
+    gridPriority: gridPriority.serialize(),
   });
   const validSave = data => Boolean(data && !Array.isArray(data) && (
     [data.player, data.stats, data.inventory, data.terraform, data.terraforming, data.environment, data.time].some(value => value && typeof value === 'object' && !Array.isArray(value)) ||
@@ -469,9 +479,11 @@ function createGame(hud, bus, engine, orbitScene) {
     drawBasin(0,true);
   }
 
-  function updatePowerPreview() {
-    const raw = computePower(build.buildings, daylightAt(environment.dayTime), terraform.stage, expeditions.perks);
-    build.power = gridBattery.apply(raw);
+  function updatePowerPreview(capture = false) {
+    const { raw, loads } = build.sampleGrid(daylightAt(environment.dayTime), gridPriority.enabled || capture);
+    gridPreviewLoads = loads ?? [];
+    // Existing zero-time projection: never advances reserve energy from a menu or save restore.
+    build.power = build.allocateGrid(gridBattery.apply(raw), loads);
     hud.updatePower(build.power);
   }
 
@@ -485,6 +497,7 @@ function createGame(hud, bus, engine, orbitScene) {
     automation.reset();
     fabricator.reset();
     automationTarget = null;
+    gridPriority.reset();
     resources.reset();
     terraform.reset();
     if (ecologyEnabled) basin = freshBasin();
@@ -509,6 +522,7 @@ function createGame(hud, bus, engine, orbitScene) {
     resetWorld(data.surveyWreck);
     habitat.restore(data.habitats);
     gridBattery.restore(data.gridBattery);
+    gridPriority.restore(data.gridPriority);
     const snapshot = data.player ?? {};
     const limit = BALANCE.build.worldLimit;
     const x = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
@@ -575,11 +589,12 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function menu(kind, room = null) {
     if (mode === 'title' || (orbit && !orbit.canPlay)) return;
-    if(crew.active&&['locker','automation'].includes(kind)){hud.toast(SOLO_ONLY);return;}
+    if(crew.active&&['locker','automation','grid'].includes(kind)){hud.toast(SOLO_ONLY);return;}
     if (kind === 'locker' && !habitat.lockerStatus(room,camera.position)) return;
     openLocker = kind === 'locker' ? room : null;
     park('menu');
     hud.setSaved(orbit ? orbit.session.canPlay : !temporarySession && (recoverySession ? recoverySession.hasValid() : Boolean(validSave(saves.load()))));
+    if (kind === 'grid') updatePowerPreview(true);
     hud.openMenu(kind);
     if (!orbit && kind === 'pause' && recoverySession) hud.menuMessage('Recovery copy · Save and Load here do not change your main expedition.');
     if (!orbit && kind === 'pause' && temporarySession) hud.menuMessage('Temporary expedition · No game saves will be written.');
@@ -788,6 +803,34 @@ function createGame(hud, bus, engine, orbitScene) {
     hud.setPrompt(null);
   }
 
+  function gridView() {
+    const { produced, consumed, factor, priority } = build.power;
+    const byKind = new Map();
+    for (const {building,kw} of gridPreviewLoads) {
+      if (!(kw > 0)) continue;
+      const group = byKind.get(building.kind) ?? {kind:building.kind,count:0,demand:0,served:0};
+      group.count++; group.demand+=kw; group.served+=kw*factorForLoad(build.power,building);
+      byKind.set(building.kind,group);
+    }
+    const groups = [...byKind.values()].map(g => ({ ...g, name:STRUCTURES[g.kind].name,
+      tier:gridPriority.tierFor(g.kind),factor:g.served/g.demand }));
+    return { produced, consumed, factor, enabled:gridPriority.enabled, tiers:priority?.tiers,
+      fallback:gridPriority.enabled && !hasPriorityAllocation(build.power), groups };
+  }
+
+  function gridAction(action, value, tier) {
+    if (crew.active || mode !== 'menu' || hud.menu !== 'grid') return;
+    const focus = document.activeElement?.dataset.testid;
+    const changed = action === 'enabled' ? gridPriority.setEnabled(value) :
+      action === 'tier' && gridPriority.enabled && gridPriority.setTier(value,tier);
+    if (!changed) return;
+    updatePowerPreview(true);
+    hud.renderMenu();
+    hud.menuMessage('Grid policy updated for this expedition. Save to keep it when you exit.');
+    if (focus) [...element('menu-list').querySelectorAll('button:not(:disabled), select:not(:disabled)')]
+      .find(control => control.dataset.testid === focus)?.focus({preventScroll:true});
+  }
+
   hud.connect({ inventory, build, settings, actions: {
     start: requestNew, confirmNew, cancelNew: () => { pendingNew = null; hud.closeNewConfirmation(); },
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
@@ -817,6 +860,7 @@ function createGame(hud, bus, engine, orbitScene) {
       };
       return (isFab ? fabricatorRows : automationRows)(inspectStructure(selected), finish);
     },
+    gridView, gridAction,
     save: () => persist(true), setting: setPreference,
     load: () => {
       if(crew.active)return;

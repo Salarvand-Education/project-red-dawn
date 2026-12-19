@@ -1,4 +1,5 @@
 import { ITEMS, CONSUMABLE_IDS } from '../player/Inventory.js';
+import { gridPriorityRows } from './GridPriorityPanel.js';
 import { HUNGER_MODES } from '../player/Hunger.js';
 import { authoredRuinRow } from './AuthoredRuinMap.js';
 import { surveyWreckRow } from './SurveyWreckMap.js';
@@ -370,7 +371,8 @@ export class Hud {
     const atNight = this.daylight <= 0;
     const status = el('power-status-note');
     const solar = el('power-solar');
-    text(el('power-mode'), low ? `Shortfall · ${Math.round(factor * 100)}% grid output` : showReserve ? 'Supply / demand' : 'No generation');
+    const mode = low ? `Shortfall · ${Math.round(factor * 100)}% grid output` : showReserve ? 'Supply / demand' : 'No generation';
+    text(el('power-mode'), power.priority?.mode === 'priority' ? `Priority · ${Math.round(factor * 100)}% grid supply` : mode);
     const { battery } = power;
     const saved = battery ? Math.round(100*battery.energy/battery.capacity) : 0;
     const flow = battery?.discharging > 0 ? ` · +${number.format(battery.discharging)}\u00a0kW`
@@ -692,15 +694,15 @@ export class Hud {
 
   renderMenu(initial = false) {
     const kind = this.menu;
-    const titles = { automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', locker: 'Habitat Locker', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
-    const notes = { automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: document.documentElement.classList.contains('rd-coop-on') ? 'Crew progress is saved in the room until it expires.' : '', guide: 'A quick field guide for your first expedition.' };
+    const titles = { grid: 'Grid priorities', automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', locker: 'Habitat Locker', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
+    const notes = { grid: 'Manage shortages. Opening this panel pauses the world.', automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: document.documentElement.classList.contains('rd-coop-on') ? 'Crew progress is saved in the room until it expires.' : '', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
     el('game-menu').dataset.menu = kind;
     el('build-layout').hidden = kind !== 'build';
-    list.hidden = !['expedition','automation','locker'].includes(kind);
+    list.hidden = !['expedition','automation','locker','grid'].includes(kind);
     el('item-layout').hidden = kind !== 'inventory' && kind !== 'craft';
     el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
@@ -731,6 +733,8 @@ export class Hud {
         (controls.find(button => button.dataset.testid === focused) ??
           controls.find(button => button.closest('.item')?.dataset.testid === rowId) ?? el('close-menu')).focus({ preventScroll: true });
       }
+    } else if (kind === 'grid') {
+      list.replaceChildren(...gridPriorityRows(this.actions.gridView?.(), this.actions.gridAction));
     } else list.replaceChildren();
     el('game-menu').scrollTop = initial ? 0 : scroll;
   }
