@@ -177,13 +177,12 @@ function createGame(hud, bus, engine) {
 
   function guide() {
     const heading = ((-player.yaw * 180 / Math.PI) + 360) % 360;
-    const label = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
-    hud.updateHeading(`${label} ${String(Math.round(heading) % 360).padStart(3, '0')}°`);
+    hud.updateHeading(heading);
     const needed = hud.phase?.survey?.item ?? (terraform.stage === 0 ? 'iron' : null);
     const { x, z } = player.position;
     hud.updateExpeditionPosition?.({ x, z, yaw: player.yaw });
     if (!stats.inSafeZone && stats.oxygen < BALANCE.survival.warningBelow.oxygen) {
-      hud.setGuide(`Landing pod · ${Math.round(Math.hypot(x, z))} m ${direction(-x, -z)}`);
+      hud.setGuide(`Landing pod · ${Math.round(Math.hypot(x, z))} m ${direction(-x, -z)}`, { urgent: true });
       return;
     }
     const closest = needed && resources.nearest(needed, x, z);

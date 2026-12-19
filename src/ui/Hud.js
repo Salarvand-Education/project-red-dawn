@@ -3,6 +3,16 @@ import { STRUCTURES, describeStructure } from '../gameplay/Machines.js';
 import { STRUCTURE_COSTS, STRUCTURE_ORDER, CRAFT_RECIPES, CRAFT_ORDER } from '../gameplay/Recipes.js';
 import { BALANCE, PHASE_RESOURCES, STAGES } from '../gameplay/TerraformBalance.js';
 
+const catalogArt = import.meta.glob('./art/*.svg', { eager: true, import: 'default', query: '?url' });
+function artImage(kind, variant, alt = '') {
+  const image = document.createElement('img');
+  image.className = `catalog-${variant}`;
+  image.src = catalogArt[`./art/${kind}-${variant}.svg`];
+  image.alt = alt;
+  image.draggable = false;
+  return image;
+}
+
 const labels = { pressure: 'Pressure', heat: 'Heat', oxygen: 'Oxygen', water: 'Water', biomass: 'Biomass' };
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 const signed = n => (n >= 0 ? '+' : '') + number.format(n);
@@ -16,6 +26,24 @@ const node = (tag, content, cls) => {
   if (cls) result.className = cls;
   return result;
 };
+
+const svgNamespace = 'http://www.w3.org/2000/svg';
+function hudIcon(name) {
+  const icon = document.createElementNS(svgNamespace, 'svg');
+  const use = document.createElementNS(svgNamespace, 'use');
+  icon.setAttribute('class', 'hud-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', `#icon-${name}`);
+  icon.append(use);
+  return icon;
+}
+
+function structurePower(struct) {
+  if (struct.powerProduce) return [`+${struct.powerProduce.toFixed(1)} kW`, 'Adds to grid'];
+  if (struct.powerProduceDay) return [`+${struct.powerProduceDay.toFixed(1)} kW`, 'Adds to grid in daylight'];
+  if (struct.powerUse) return [`−${struct.powerUse.toFixed(1)} kW`, 'Draws from grid'];
+  return ['0.0 kW', 'No grid load'];
+}
 
 const INVENTORY_ICON_PATHS = {
   iron: 'M2 8 6 3h7l5 5-4 7H6Z M2 8h16M6 3l3 5-3 7',
@@ -35,9 +63,8 @@ const INVENTORY_ICON_PATHS = {
 };
 
 function inventoryIcon(id, item) {
-  const svg = 'http://www.w3.org/2000/svg';
-  const icon = document.createElementNS(svg, 'svg');
-  const path = document.createElementNS(svg, 'path');
+  const icon = document.createElementNS(svgNamespace, 'svg');
+  const path = document.createElementNS(svgNamespace, 'path');
   icon.setAttribute('viewBox', '0 0 20 20');
   icon.setAttribute('class', 'inventory-icon');
   icon.setAttribute('aria-hidden', 'true');
@@ -58,6 +85,8 @@ export class Hud {
     this.power = null;
     this.prompt = null;
     this.toastTimer = 0;
+    this.selectedBuild = 'wind_turbine';
+    this.heading = null;
     const on = (key, fn) => bus.on(key, fn.bind(this));
     on('terraform:stats', this.updateMission);
     on('expedition:status', this.updateExpedition);
@@ -87,6 +116,10 @@ export class Hud {
       },
       'confirm-new': actions.start, 'cancel-new': () => { el('new-confirm').hidden = true; el('deploy').focus(); },
       continue: actions.continue, 'open-build': () => actions.menu('build'),
+      'objective-build': () => {
+        this.selectedBuild = 'wind_turbine';
+        actions.menu('build');
+      },
       'open-inventory': () => actions.menu('inventory'), 'open-expeditions': () => actions.menu('expedition'), 'open-pause': () => actions.menu('pause'),
       'close-menu': actions.resume, resume: actions.resume, save: actions.save,
       load: () => { el('load-confirm').hidden = false; el('confirm-load').focus(); },
@@ -131,8 +164,8 @@ export class Hud {
     const deployed = mode !== 'title';
     el('landing').hidden = deployed;
     if (deployed) el('new-confirm').hidden = true;
-    for (const id of ['mission', 'telemetry']) el(id).hidden = !deployed;
-    for (const id of ['crosshair', 'compass', 'quickbar', 'touch-controls']) el(id).hidden = !active;
+    for (const id of ['mission', 'telemetry']) el(id).hidden = !active;
+    for (const id of ['crosshair', 'compass', 'quickbar', 'touch-controls', 'hud-brand', 'clock', 'open-pause']) el(id).hidden = !active;
     el('prompt').hidden = !active || !this.prompt;
     el('placement-controls').hidden = !active || !this.build?.isPlacing;
     const dialog = el('game-menu');
@@ -205,7 +238,7 @@ export class Hud {
     note.dataset.tone = low ? 'warn' : produced > 0 ? 'good' : '';
     const night = this.daylight <= 0 ? ' · Solar offline at night' : '';
     text(note, low ? `Shortfall · ${Math.round(factor * 100)}% grid output${night}` : produced > 0
-      ? `Supply / demand · ${signed(produced - consumed)} kW reserve${night}` : `No power generated${night}`);
+      ? `Supply / demand · ${signed(produced - consumed)} kW reserve${night}` : `No generation${night}`);
   }
 
   updateMission(phase) {
@@ -215,7 +248,14 @@ export class Hud {
     text(el('stage-name'), phase.stageName);
     text(el('next-stage'), phase.nextStage ?? 'Planet complete');
     el('stage-progress').value = phase.nextProgress;
-    text(el('next-objective'), phase.inactive ? `Production paused while idle. Move or act to resume. ${phase.goal}` : phase.goal);
+    const firstBuild = phase.stage === 0 && !(phase.built?.wind_turbine > 0);
+    const goal = phase.inactive ? `Production paused while idle. Move or act to resume. ${phase.goal}` : phase.goal;
+    text(el('objective-title'), firstBuild ? 'Build wind power' : 'Next objective');
+    text(el('next-objective'), firstBuild && !phase.inactive ? 'Place a Wind Turbine on clear, level ground.' : goal);
+    text(el('phase-goal'), goal);
+    el('phase-goal').hidden = !firstBuild;
+    el('objective-build').hidden = !firstBuild;
+    el('pod-tip').hidden = !firstBuild;
     this.checklist(phase);
     if (stageChanged) {
       const next = phase.stage + 1;
@@ -428,12 +468,30 @@ export class Hud {
       : `Submit ${nameOf(survey.item)} survey (G) · ${have} / ${survey.amount}`);
   }
 
-  updateHeading(heading) { text(el('compass'), heading); }
+  updateHeading(value) {
+    const heading = Math.round(value) % 360;
+    if (heading === this.heading) return;
+    this.heading = heading;
+    const center = Math.round(heading / 15) * 15;
+    const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const degrees = value => String(value).padStart(3, '0');
+    const tape = el('compass-tape');
+    for (let index = 0; index < 5; index++) {
+      const angle = (center + (index - 2) * 15 + 360) % 360;
+      const mark = tape.children[index] ?? tape.appendChild(node('span'));
+      text(mark, angle % 45 === 0 ? directions[angle / 45] : index % 2 === 0 ? degrees(angle) : '');
+    }
+    const direction = directions[Math.round(heading / 45) % 8];
+    el('heading').setAttribute('aria-label', `Heading ${direction} ${degrees(heading)} degrees`);
+    text(el('heading'), `${degrees(heading)}°`);
+  }
 
-  setGuide(message) {
-    const guide = el('resource-guide');
-    guide.hidden = !message;
-    text(guide, message ?? '');
+  setGuide(message, { urgent = false } = {}) {
+    for (const [id, show] of [['resource-guide', !urgent], ['urgent-guide', urgent]]) {
+      const guide = el(id);
+      guide.hidden = !show || !message;
+      text(guide, show ? message ?? '' : '');
+    }
   }
 
   updateHotbar() {
@@ -446,7 +504,9 @@ export class Hud {
       button.disabled = count <= 0;
       button.dataset.testid = `slot-${index + 1}`;
       button.setAttribute('aria-label', `Use ${name}. ${count} available.`);
-      button.append(node('kbd', index + 1), document.createTextNode(name), node('strong', count));
+      const short = { oxygen_capsule: 'O₂', water_bottle: 'Water' }[id];
+      button.append(inventoryIcon(id, ITEMS[id]), node('span', name, short ? 'supply-full' : ''),
+        ...(short ? [node('span', short, 'supply-short')] : []), node('strong', `×${count}`), node('kbd', index + 1));
       button.addEventListener('click', () => this.actions.use(index));
       return [button];
     }));
@@ -472,13 +532,18 @@ export class Hud {
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
-    list.hidden = kind === 'pause' || kind === 'guide';
+    el('game-menu').dataset.menu = kind;
+    el('build-layout').hidden = kind !== 'build';
+    list.hidden = kind === 'pause' || kind === 'guide' || kind === 'build';
     el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
     for (const tab of el('menu-tabs').children) tab.setAttribute('aria-pressed', String(tab.dataset.open === kind));
     const focused = document.activeElement?.closest?.('.item')?.dataset.testid;
     const scroll = el('game-menu').scrollTop;
-    if (kind === 'build') list.replaceChildren(...STRUCTURE_ORDER.map(id => this.buildRow(id)));
+    if (kind === 'build') {
+      list.replaceChildren();
+      this.renderBuild();
+    }
     else if (kind === 'craft') list.replaceChildren(...CRAFT_ORDER.map(id => this.craftRow(id)));
     else if (kind === 'expedition') list.replaceChildren(...this.expeditionRows());
     else if (kind === 'inventory') {
@@ -515,11 +580,80 @@ export class Hud {
     return row;
   }
 
-  buildRow(id) {
-    const struct = STRUCTURES[id];
-    const details = describeStructure(id);
-    return this.itemRow(`build-${id}`, struct.name, `${struct.desc}${details ? ` ${details}` : ''}`,
-      STRUCTURE_COSTS[id], this.build.lockReason(id), 'Select', () => this.actions.build(id));
+  renderBuild() {
+    const list = el('build-list');
+    const detail = el('build-detail');
+    const locks = new Map(STRUCTURE_ORDER.map(id => [id, this.build.lockReason(id)]));
+    const firstBuild = this.phase?.stage === 0 && !(this.phase.built?.wind_turbine > 0);
+    const scroll = list.scrollTop;
+    const focus = document.activeElement;
+    const focusedRow = list.contains(focus) ? focus.dataset.testid : null;
+    const focusedAction = focus?.id === 'select-structure';
+    const id = this.selectedBuild;
+    const art = STRUCTURES[id];
+    const locked = locks.get(id);
+    const makeRow = kind => {
+      const struct = STRUCTURES[kind];
+      const lock = locks.get(kind);
+      const button = node('button', null, 'catalog-row');
+      button.type = 'button';
+      button.dataset.testid = `build-${kind}`;
+      button.dataset.locked = String(Boolean(lock));
+      button.setAttribute('aria-pressed', String(kind === id));
+      const label = node('span', null, 'catalog-label');
+      label.append(node('b', struct.name));
+      if (kind === 'wind_turbine' && firstBuild) label.append(node('small', 'First objective'));
+      if (lock) label.append(node('small', STAGES[struct.stage]?.name ?? 'Locked'));
+      button.append(artImage(kind, 'icon'), label, lock ? hudIcon('lock') : node('span', structurePower(struct)[0], 'catalog-power'));
+      button.addEventListener('click', () => { this.selectedBuild = kind; this.renderBuild(); });
+      return button;
+    };
+    list.replaceChildren(...[false, true].flatMap(lockedGroup => {
+      const rows = STRUCTURE_ORDER.filter(kind => Boolean(locks.get(kind)) === lockedGroup);
+      return rows.length ? [node('h3', lockedGroup ? 'Locked' : 'Buildable'), ...rows.map(makeRow)] : [];
+    }));
+
+    const schematic = node('div', null, 'build-schematic');
+    schematic.append(node('span', id === 'wind_turbine' ? 'POWER / 01' : 'STRUCTURE DATA'),
+      artImage(id, 'schematic', `${art.name} schematic`), node('small', 'SCHEMATIC'));
+    const info = node('div', null, 'build-spec');
+    const power = structurePower(art);
+    info.append(node('p', art.powerProduce || art.powerProduceDay ? 'Power generation' : 'Surface structure', 'build-kicker'),
+      node('h3', art.name), node('p', id === 'wind_turbine' ? 'Generates power day and night.' : art.desc, 'build-description'));
+    const grid = node('div', null, 'build-grid');
+    grid.append(hudIcon('power'), node('span', power[1]), node('strong', power[0]));
+    info.append(grid);
+    const effects = describeStructure(id).split('  |  ').filter(part => part && !part.includes('kW'));
+    if (effects.length) info.append(node('p', effects.join(' · '), 'detail'));
+    const cost = STRUCTURE_COSTS[id];
+    const table = node('table', null, 'build-materials');
+    const header = table.createTHead().insertRow();
+    for (const column of ['Material', 'Owned', 'Needed']) {
+      const cell = node('th', column);
+      cell.scope = 'col';
+      header.append(cell);
+    }
+    const rows = table.createTBody();
+    for (const [item, needed] of entries(cost)) {
+      const owned = this.inventory.count(item);
+      const row = rows.insertRow();
+      const material = node('th', nameOf(item));
+      material.scope = 'row';
+      row.append(material, node('td', owned, owned >= needed ? 'enough' : 'short'), node('td', needed));
+    }
+    info.append(table);
+    const affordable = this.inventory.canAfford(cost);
+    const footer = node('div', null, 'build-footer');
+    const select = node('button', `Select ${art.name}`, 'build-select');
+    select.id = 'select-structure';
+    select.type = 'button';
+    select.disabled = Boolean(locked) || !affordable;
+    select.addEventListener('click', () => this.actions.build(id));
+    footer.append(node('p', locked || (affordable ? 'Aim at dry, level ground to place.' : 'Missing materials.')), select);
+    detail.replaceChildren(schematic, info, footer);
+    list.scrollTop = scroll;
+    if (focusedRow) [...list.querySelectorAll('button')].find(row => row.dataset.testid === focusedRow)?.focus({ preventScroll: true });
+    if (focusedAction && !select.disabled) select.focus({ preventScroll: true });
   }
 
   craftRow(id) {

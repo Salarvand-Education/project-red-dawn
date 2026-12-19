@@ -12,35 +12,28 @@
   <div id="landscape-shell">
   <canvas id="world" aria-label="Red Dawn first-person world"></canvas>
   <main id="game-ui">
+    <svg class="hud-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="icon-oxygen" viewBox="0 0 20 20"><path d="M8 2h4v3l2 2v10l-2 1H8l-2-1V7l2-2Z M6 10h8"/></symbol>
+      <symbol id="icon-water" viewBox="0 0 20 20"><path d="M10 2c-2.5 4-5 7-5 10a5 5 0 0 0 10 0c0-3-2.5-6-5-10Z"/></symbol>
+      <symbol id="icon-health" viewBox="0 0 20 20"><path d="M10 17 3 10a4 4 0 0 1 7-5 4 4 0 0 1 7 5Z"/></symbol>
+      <symbol id="icon-power" viewBox="0 0 20 20"><path d="m11 2-8 9h6l-1 7 8-9h-6Z"/></symbol>
+      <symbol id="icon-pod" viewBox="0 0 20 20"><path d="M3 16V9l7-5 7 5v7Zm5 0v-5h4v5"/></symbol>
+      <symbol id="icon-build" viewBox="0 0 20 20"><path d="m2 6 8-4 8 4v8l-8 4-8-4Zm0 0 8 4 8-4m-8 4v8"/></symbol>
+      <symbol id="icon-pack" viewBox="0 0 20 20"><path d="M4 7h12l2 10H2Zm3 0V4h6v3M5 12h10"/></symbol>
+      <symbol id="icon-map" viewBox="0 0 20 20"><path d="m2 5 5-2 6 2 5-2v12l-5 2-6-2-5 2Zm5-2v12m6-10v12"/></symbol>
+      <symbol id="icon-lock" viewBox="0 0 20 20"><path d="M5 8h10v9H5Zm2 0V5a3 3 0 0 1 6 0v3"/></symbol>
+    </svg>
+    <div id="hud-brand" hidden><b>RED DAWN</b><span>SURFACE OPERATIONS</span></div>
+    <div id="clock" hidden></div>
     <section id="mission" class="mission panel" aria-label="Terraforming mission" hidden>
       <div class="panel-kicker"><span class="signal"></span> TERRAFORMING <span id="stage-index" class="stage-index"></span></div>
       <h2 id="stage-name">Barren Wasteland</h2>
-      <div class="next-line"><span>NEXT STAGE</span><strong id="next-stage" data-testid="next-stage">Blue Sky</strong></div>
-      <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
-      <div class="section-label">NEXT OBJECTIVE</div>
+      <h3 id="objective-title" class="objective-title"></h3>
       <p id="next-objective" data-testid="next-objective"></p>
-      <p id="resource-guide" class="detail" hidden></p>
-      <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
-      <button type="button" id="submit-survey" data-testid="submit-survey" hidden></button>
-      <div id="field-job" hidden><strong id="field-job-title"></strong><p id="field-job-detail" class="detail"></p><p id="field-job-reward" class="detail"></p><button type="button" id="finish-field-job" data-testid="finish-field-job">Claim reward (J)</button></div>
-      <div id="stage-unlocks" class="unlocks" hidden></div>
-      <div id="metrics" class="metrics" aria-label="Planet conditions"></div>
-    </section>
-    <section id="telemetry" aria-label="Suit and power grid" hidden>
-      <div class="panel telemetry">
-        <div class="panel-kicker"><span class="signal"></span> SUIT TELEMETRY</div>
-        <div class="vital oxygen" data-testid="oxygen-status"><span>Oxygen</span><strong id="oxygen-number">100%</strong><progress id="oxygen" max="100" value="100" aria-label="Oxygen"></progress></div>
-        <p id="oxygen-note" class="detail"></p>
-        <div class="vital water"><span>Hydration</span><strong id="hydration-number">100%</strong><progress id="hydration" max="100" value="100" aria-label="Hydration"></progress></div>
-        <div class="vital health"><span>Health</span><strong id="health-number">100%</strong><progress id="health" max="100" value="100" aria-label="Health"></progress></div>
-        <div class="vital fuel" id="fuel-row" hidden><span>Jetpack</span><strong id="fuel-number">100%</strong><progress id="fuel" max="100" value="100" aria-label="Jetpack fuel"></progress></div>
-      </div>
-      <div class="panel telemetry grid" data-testid="power-status">
-        <div class="panel-kicker"><span class="signal"></span> POWER GRID <span id="clock"></span></div>
-        <div class="reading" id="power-number">0 / 0</div>
-        <p class="detail" id="power-note">Supply / demand</p>
-      </div>
-      <div id="expedition-panel" class="panel telemetry expedition-status" data-testid="expedition-status" aria-label="Expedition objective" hidden>
+      <button type="button" id="objective-build" hidden>Open Wind Turbine <span aria-hidden="true">→</span></button>
+      <p id="pod-tip" hidden><svg class="hud-icon" aria-hidden="true"><use href="#icon-pod"/></svg>Refill oxygen at the landing pod.</p>
+      <p id="urgent-guide" class="detail" role="status" hidden></p>
+      <div id="expedition-panel" class="expedition-status" data-testid="expedition-status" aria-label="Expedition objective" hidden>
         <div class="panel-kicker"><span class="signal"></span> EXPEDITION <span id="expedition-step-number"></span></div>
         <h3 id="expedition-current" data-testid="expedition-current"></h3>
         <p id="expedition-waypoint" class="expedition-waypoint" data-testid="expedition-waypoint" hidden></p>
@@ -48,21 +41,47 @@
         <progress id="expedition-progress" max="1" value="0" aria-label="Expedition step progress" hidden></progress>
         <button type="button" id="expedition-live-action" data-testid="expedition-action" hidden></button>
       </div>
+      <details id="mission-details">
+        <summary>Stage details <span id="next-stage" data-testid="next-stage">Blue Sky</span></summary>
+        <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
+        <p id="phase-goal" class="detail"></p>
+        <p id="resource-guide" class="detail" hidden></p>
+        <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
+        <button type="button" id="submit-survey" data-testid="submit-survey" hidden></button>
+        <div id="field-job" hidden><strong id="field-job-title"></strong><p id="field-job-detail" class="detail"></p><p id="field-job-reward" class="detail"></p><button type="button" id="finish-field-job" data-testid="finish-field-job">Claim reward (J)</button></div>
+        <div id="stage-unlocks" class="unlocks" hidden></div>
+        <div id="metrics" class="metrics" aria-label="Planet conditions"></div>
+      </details>
+    </section>
+    <section id="telemetry" aria-label="Suit and power grid" hidden>
+      <div class="panel telemetry">
+        <div class="panel-kicker"><span class="signal"></span> SUIT TELEMETRY</div>
+        <div class="vital oxygen" data-testid="oxygen-status"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-oxygen"/></svg>Oxygen</span><strong id="oxygen-number">100%</strong><progress id="oxygen" max="100" value="100" aria-label="Oxygen"></progress></div>
+        <p id="oxygen-note" class="detail"></p>
+        <div class="vital water"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-water"/></svg>Hydration</span><strong id="hydration-number">100%</strong><progress id="hydration" max="100" value="100" aria-label="Hydration"></progress></div>
+        <div class="vital health"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-health"/></svg>Health</span><strong id="health-number">100%</strong><progress id="health" max="100" value="100" aria-label="Health"></progress></div>
+        <div class="vital fuel" id="fuel-row" hidden><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>Jetpack</span><strong id="fuel-number">100%</strong><progress id="fuel" max="100" value="100" aria-label="Jetpack fuel"></progress></div>
+        <div class="grid" data-testid="power-status">
+          <svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>
+          <div><strong>Power grid</strong><p class="detail" id="power-note">Supply / demand</p></div>
+          <strong class="reading" id="power-number">0 / 0 kW</strong>
+        </div>
+      </div>
     </section>
     <div id="crosshair" aria-hidden="true" hidden><i></i></div>
-    <div id="compass" aria-label="Heading" hidden></div>
+    <div id="compass" hidden><div id="compass-tape" aria-hidden="true"></div><span id="heading" aria-label="Heading"></span></div>
     <div id="prompt" hidden></div>
     <div id="toast" role="status" hidden></div>
     <div id="placement-controls" hidden><button type="button" id="place">Place</button><button type="button" id="rotate">Rotate</button><button type="button" id="cancel-placement">Cancel</button></div>
     <div id="quickbar" hidden>
-      <div id="hotbar" aria-label="Quick items"></div>
       <div id="shortcuts" aria-label="Game controls">
-        <button type="button" id="open-build" data-testid="open-build"><kbd>B</kbd> Build</button>
-        <button type="button" id="open-inventory" data-testid="open-inventory"><kbd>I</kbd> Inventory</button>
-        <button type="button" id="open-expeditions" data-testid="open-expeditions" hidden><kbd>X</kbd> Expeditions</button>
-        <button type="button" id="open-pause" data-testid="open-pause"><kbd>Esc</kbd> Pause</button>
+        <button type="button" id="open-build" data-testid="open-build"><svg class="hud-icon" aria-hidden="true"><use href="#icon-build"/></svg> Build <kbd>B</kbd></button>
+        <button type="button" id="open-inventory" data-testid="open-inventory"><svg class="hud-icon" aria-hidden="true"><use href="#icon-pack"/></svg> Inventory <kbd>I</kbd></button>
+        <button type="button" id="open-expeditions" data-testid="open-expeditions" hidden><svg class="hud-icon" aria-hidden="true"><use href="#icon-map"/></svg> Expeditions <kbd>X</kbd></button>
       </div>
+      <div id="hotbar" aria-label="Quick items"></div>
     </div>
+    <button type="button" id="open-pause" data-testid="open-pause" hidden><span aria-hidden="true">Ⅱ</span>Pause<kbd>Esc</kbd></button>
     <div id="touch-controls" hidden>
       <div id="joystick" aria-label="Move joystick"><i></i></div>
       <div id="rd-touch-tools"><button type="button" id="touch-reset-view" aria-label="Reset view to the horizon">Reset view</button>
@@ -86,10 +105,14 @@
       </div>
     </section>
     <dialog id="game-menu" aria-labelledby="menu-title">
-      <div class="menu-header"><div><div class="panel-kicker"><span class="signal"></span> EXPEDITION CONTROL</div><h2 id="menu-title"></h2></div><button type="button" id="close-menu" aria-label="Close menu" data-testid="close-menu">×</button></div>
+      <div class="menu-header"><div><div class="panel-kicker"><span class="signal"></span> EXPEDITION CONTROL <span class="menu-header-division">/</span> SURFACE OPERATIONS</div><h2 id="menu-title"></h2></div><button type="button" id="close-menu" aria-label="Close menu" data-testid="close-menu">×</button></div>
       <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="expedition" id="expedition-tab" hidden>Expeditions</button><button type="button" data-open="pause">Pause</button><button type="button" data-open="guide" data-testid="open-guide">Guide</button></div>
       <p id="menu-note" class="detail" role="status"></p>
       <div id="menu-list" class="menu-list"></div>
+      <div id="build-layout" hidden>
+        <nav id="build-list" aria-label="Structures"></nav>
+        <section id="build-detail" aria-label="Structure details"></section>
+      </div>
       <section id="guide-content" class="guide-content" data-testid="guide-content" aria-label="How to play" hidden>
         <article class="guide-card"><h3>Move, aim and interact</h3><p><strong>Touch:</strong> Use the joystick to move and drag the world to look. Aim at a deposit and hold <strong>Interact / mine</strong>. Tap a supply to use it.</p><p><strong>Keyboard:</strong> WASD to move, mouse to look, E to interact or mine, Space to jump, R to level the view (rotate while placing), L for the flashlight, B to build, X for expeditions.</p></article>
         <article class="guide-card"><h3>Start terraforming</h3><p>Open <strong>Build</strong>, select a Wind Turbine and place it on clear, level ground. Power drills for pressure and heaters for heat. Mine nearby deposits when you need more materials.</p><p>Wind works at night. If demand exceeds supply, add power before adding more machines.</p></article>

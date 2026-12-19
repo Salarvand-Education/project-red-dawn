@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 280" fill="none">
+ <defs><linearGradient id="blade"><stop stop-color="#b6c9cd"/><stop offset="1" stop-color="#4b626b"/></linearGradient><linearGradient id="tower"><stop stop-color="#354955"/><stop offset=".65" stop-color="#a6b9bc"/><stop offset="1" stop-color="#526873"/></linearGradient></defs>
+ <g transform="translate(0 15)" stroke-linejoin="round">
+  <circle cx="126" cy="93" r="81" stroke="#67858c" stroke-opacity=".48" stroke-dasharray="3 5"/>
+  <path d="M26 93h199M126 2v192M39 236h171m-154-5v10m139-10v10" stroke="#789399" stroke-opacity=".42" stroke-width=".8"/>
+  <path d="m117 111-12 107 23 7 13-9-10-110Z" fill="url(#tower)" stroke="#b2c2c3"/>
+  <path d="m128 126-2 88m-13-25 24 5m-23-17 21 4" stroke="#233741" stroke-opacity=".9"/>
+  <path d="m87 218 25-8 34 2 21 8v8l-30 12-50-10Z" fill="#405660" stroke="#b2c2c3"/>
+  <path d="m87 218 50 12 30-10m-30 10v10" stroke="#8ca6ad"/>
+  <path d="m111 82 28-8 15 8v20l-27 13-17-9Z" fill="#5b737b" stroke="#b2c2c3"/>
+  <path d="m118 89-10-22 6-32 12-25 2 5-2 48 2 25Zm11 12 26 2 34 18 14 14-5 2-44-18-25-11Zm-14-2-13 25-28 24-22 10-1-5 35-34 19-23Z" fill="url(#blade)" stroke="#afc0c2"/>
+  <circle cx="121" cy="98" r="13" fill="#739099" stroke="#d0dedb"/>
+  <circle cx="121" cy="98" r="6" fill="#27363b" stroke="#d1dfdc"/>
+  <path d="M199 151v64m-5-64h10m-10 64h10M52 182h30l16-26" stroke="#d59560" stroke-opacity=".85"/>
+  <circle cx="98" cy="156" r="2" fill="#ecab72"/>
+ </g>
+</svg>
