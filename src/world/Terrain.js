@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRegolithMaps } from './Regolith.js';
 
 export const TERRAIN_SIZE = 180;
 export const TERRAIN_HALF = 90;
@@ -55,11 +56,9 @@ function fbm(x, z, octaves) {
 // Vertex palettes are authored in sRGB hex; THREE.Color converts them to the
 // linear working space so lighting and tone mapping stay correct.
 const BARREN = {
-  low: new THREE.Color('#78564c'),
-  mid: new THREE.Color('#a77457'),
-  high: new THREE.Color('#c49a65'),
-  peak: new THREE.Color('#e0ae78'),
-  rock: new THREE.Color('#50515d'),
+  low: new THREE.Color('#bc786d'), mid: new THREE.Color('#d39c86'),
+  high: new THREE.Color('#e4bc98'), peak: new THREE.Color('#f0d7b1'),
+  rock: new THREE.Color('#7d574f'),
 };
 const LUSH = {
   low: new THREE.Color('#2c4f2b'),
@@ -104,44 +103,6 @@ function samplePalette(palette, t, rockWeight, variation, out, offset) {
  * Procedural Martian terrain: analytic height field, flat-shaded low-poly mesh
  * and precomputed barren/lush vertex colours that can be blended at runtime.
  */
-function createRegolithMap() {
-  if (typeof document === 'undefined') return null;
-  const pixels = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = pixels;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  const image = ctx.createImageData(pixels, pixels);
-  function tileNoise(u, v, period, salt) {
-    const x = u * period, y = v * period;
-    const ix = Math.floor(x), iy = Math.floor(y);
-    const ax = smoothstep(0, 1, x - ix), ay = smoothstep(0, 1, y - iy);
-    const sample = (i, j) => hash2(((i % period) + period) % period + salt, ((j % period) + period) % period);
-    const a = sample(ix, iy), b = sample(ix + 1, iy);
-    const c = sample(ix, iy + 1), d = sample(ix + 1, iy + 1);
-    return (a + (b - a) * ax) * (1 - ay) + (c + (d - c) * ax) * ay;
-  }
-  for (let y = 0; y < pixels; y++) for (let x = 0; x < pixels; x++) {
-    const u = x / pixels, v = y / pixels;
-    const flow = tileNoise(u, v, 3, 71);
-    const grit = tileNoise(u, v, 22, 27);
-    const flecks = hash2(x + 472, y + 153);
-    const ripple = 0.5 + 0.5 * Math.sin(2 * Math.PI * (7 * u + 11 * v + 1.65 * flow));
-    const pebble = smoothstep(0.59, 0.91, tileNoise(u, v, 39, 417));
-    const value = 183 + 32 * flow + 23 * grit + 18 * (flecks - 0.5) + 16 * ripple - 53 * pebble;
-    const index = (y * pixels + x) * 4;
-    image.data[index] = image.data[index + 1] = image.data[index + 2] = value;
-    image.data[index + 3] = 255;
-  }
-  ctx.putImageData(image, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.name = 'RegolithDetail';
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(38, 38);
-  texture.anisotropy = 2;
-  return texture;
-}
-
 export class Terrain {
   constructor() {
     this.lushness = 0;
@@ -238,9 +199,15 @@ export class Terrain {
 
       const band = valueNoise(x * 0.065 + 4.1, z * 0.065 - 2.3);
       const scatter = valueNoise(x * 0.18 - 2.6, z * 0.18 + 7.4);
-      const darkBasalt = smoothstep(0.48, 0.88, scatter) * 0.72;
-      samplePalette(BARREN, clamp01(elevation + (band - 0.36) * 0.52), Math.max(rockWeight, darkBasalt), variation, barrenGrid, i * 3);
-      samplePalette(LUSH, elevation, rockWeight, variation, lushGrid, i * 3);
+      // Pigment contrasts at world scale rather than repeating larger shapes
+      // in the detail tile. This shading doesn't change the terrain surface.
+      const darkBasalt = smoothstep(.50, .84, scatter) * .50;
+      const layer = .5 + .5 * Math.sin(1.88 * h + .06 * x - .025 * z + (band - .5) * .65);
+      const banded = .7 * smoothstep(.59, .88, layer);
+      const exposed = Math.max(rockWeight * .54, banded, darkBasalt * .18);
+      const barrenLevel = clamp01(elevation + (band - .45) * .43 + .2);
+      samplePalette(BARREN, barrenLevel, exposed, variation, barrenGrid, i * 3);
+      samplePalette(LUSH, clamp01(elevation + (band - .5) * .2), Math.max(rockWeight, darkBasalt * .60), variation, lushGrid, i * 3);
     }
 
     // Keep one vertex per grid coordinate instead of repeating it per triangle.
@@ -253,7 +220,8 @@ export class Terrain {
     this.lushColors = lushGrid;
     this.geometry = plane;
     const material = new THREE.MeshStandardMaterial({
-      name: 'TerrainMaterial', vertexColors: true, map: createRegolithMap(), roughness: 0.97, metalness: 0,
+      name: 'TerrainMaterial', vertexColors: true, ...createRegolithMaps(),
+      normalScale: new THREE.Vector2(.39, .39), roughness: 0.96, metalness: 0,
     });
     this.mesh = new THREE.Mesh(plane, material);
     this.mesh.name = 'Terrain';

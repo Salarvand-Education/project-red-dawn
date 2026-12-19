@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BALANCE, daylightAt } from '../gameplay/TerraformBalance.js';
+import { DustVeils } from './DustVeils.js';
+import { FarHorizon } from './FarHorizon.js';
 
 const SKY_VERTEX = /* glsl */ `
 varying vec3 vWorldPosition;
@@ -17,14 +19,25 @@ uniform vec3 horizonColor;
 uniform vec3 bottomColor;
 uniform vec3 sunColor;
 uniform vec3 sunDirection;
+uniform float nightSky;
+uniform float weathering;
 varying vec3 vWorldPosition;
 void main() {
   vec3 dir = normalize(vWorldPosition - cameraPosition);
-  float h = dir.y;
-  vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.62, h));
-  col = mix(col, bottomColor, 1.0 - smoothstep(-0.4, 0.0, h));
-  float sd = max(dot(dir, sunDirection), 0.0);
-  col += sunColor * (pow(sd, 320.0) * 2.4 + pow(sd, 14.0) * 0.22);
+  float elevation = dir.y;
+  vec3 col = mix(horizonColor, topColor, smoothstep(-0.015, 0.55, elevation));
+  col = mix(col, bottomColor, 1.0 - smoothstep(-0.27, 0.0, elevation));
+  float nearSun = max(dot(dir, sunDirection), 0.0);
+  float glimmer = pow(nearSun, 48.0) * .37 + pow(nearSun, 570.0) * 1.7;
+  float disk = smoothstep(.99972, .99985, nearSun) * 12.0;
+  float duskBand = exp(-abs(elevation - .045) * 11.) * (.56 + .44 * nearSun);
+  col += sunColor * (glimmer + disk + duskBand * weathering * .24);
+  // Small stars above the haze, invisible in daylight and near the horizon.
+  vec2 st = vec2(atan(dir.z, dir.x) * 98., elevation * 171.);
+  vec2 cell = floor(st);
+  float seed = fract(sin(dot(cell, vec2(17.19, 31.57))) * 31452.4156);
+  float spot = 1.0 - smoothstep(.045, .18, length(fract(st) - vec2(.5)));
+  col += vec3(.67,.78,1.) * spot * step(.986, seed) * nightSky * smoothstep(.12,.43,elevation);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -35,14 +48,14 @@ const KEYS = ['skyTop', 'skyHorizon', 'skyBottom', 'fog', 'sun', 'hemiSky', 'hem
 
 const PALETTE = {
   barren: {
-    skyTop: '#6f3226',
-    skyHorizon: '#d9875c',
-    skyBottom: '#a8502f',
-    fog: '#bf6a44',
-    sun: '#ffc494',
-    hemiSky: '#e2a07f',
-    hemiGround: '#57261a',
-    dust: '#ffd3a8',
+    skyTop: '#474662',
+    skyHorizon: '#d27560',
+    skyBottom: '#825461',
+    fog: '#b47072',
+    sun: '#ffbc8e',
+    hemiSky: '#c3c6ec',
+    hemiGround: '#786585',
+    dust: '#ffd5ac',
   },
   lush: {
     skyTop: '#1a66d6',
@@ -179,6 +192,8 @@ export class Environment {
       bottomColor: { value: new THREE.Color() },
       sunColor: { value: new THREE.Color() },
       sunDirection: { value: this._sunDirection.clone() },
+      nightSky: { value: 0 },
+      weathering: { value: 1 },
     };
     const skyMaterial = new THREE.ShaderMaterial({
       name: 'SkyDomeMaterial',
@@ -195,6 +210,7 @@ export class Environment {
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -10;
     scene.add(this.sky);
+    this.farHorizon = new FarHorizon(scene);
 
     // --- lights
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.9);
@@ -246,6 +262,7 @@ export class Environment {
     this.dust.name = 'DustMotes';
     this.dust.frustumCulled = false;
     scene.add(this.dust);
+    this.veils = new DustVeils(scene);
 
     // --- low-poly clouds (Stage 2, one InstancedMesh draw call)
     this.cloudMaterial = new THREE.MeshStandardMaterial({
@@ -401,7 +418,18 @@ export class Environment {
 
     // --- sun / sky follow the camera
     this.sky.position.copy(camera.position);
-    this._shadowOffset.set(46, 16 + 52 * Math.max(elev, 0.05), 28);
+    // The light travels across the scene independently of the gameplay
+    // daylight curve above. Preserve the existing daylight/stage API.
+    const azimuth = .9 + (this.dayTime - .35) * 2.8;
+    const sunAngle = Math.max(-.11, Math.min(.94, elev * 1.06));
+    const horizontal = Math.cos(sunAngle);
+    this._sunDirection.set(Math.sin(azimuth) * horizontal, Math.sin(sunAngle), Math.cos(azimuth) * horizontal);
+    this.skyUniforms.sunDirection.value.copy(this._sunDirection);
+    const twilight = THREE.MathUtils.smoothstep(elev, -.14, .04);
+    this.skyUniforms.sunColor.value.copy(this._current.sun).multiplyScalar(twilight);
+    this.skyUniforms.nightSky.value = (1 - twilight) * .8;
+    this._shadowOffset.set(Math.sin(azimuth) * 51, 9 + 35 * Math.max(elev, 0.05), Math.cos(azimuth) * 51);
+    this.veils.update(elapsed, this.terrain, this.terraform, daylight);
     this._focus.set(camera.position.x, camera.position.y - 1.7, camera.position.z);
     this.sun.target.position.copy(this._focus);
     this.sun.position.copy(this._focus).add(this._shadowOffset);
@@ -517,18 +545,19 @@ export class Environment {
     this.skyUniforms.topColor.value.copy(current.skyTop).multiplyScalar(skyNight);
     this.skyUniforms.horizonColor.value.copy(current.skyHorizon).multiplyScalar(skyNight);
     this.skyUniforms.bottomColor.value.copy(current.skyBottom).multiplyScalar(skyNight);
-    this.skyUniforms.sunColor.value.copy(current.sun).multiplyScalar(1 - night);
+    this.skyUniforms.weathering.value = 1 - t;
 
     this.fog.color.copy(current.fog).multiplyScalar(fogNight);
-    this.fog.near = lerp(24, 46, t);
-    this.fog.far = lerp(122, 265, t);
+    this.farHorizon.tint(this.skyUniforms.horizonColor.value, this.skyUniforms.topColor.value);
+    this.fog.near = lerp(26, 46, t);
+    this.fog.far = lerp(145, 265, t);
 
     this.sun.color.copy(current.sun).lerp(this._nightMoon, night);
     this.sun.intensity = lerp(2.15, 2.65, t) * (0.19 + 0.81 * dl);
 
     this.hemi.color.copy(current.hemiSky);
     this.hemi.groundColor.copy(current.hemiGround);
-    this.hemi.intensity = lerp(0.82, 1.02, t) + 0.52 * night;
+    this.hemi.intensity = lerp(1.03, 1.02, t) + 0.44 * night;
 
     this.dustMaterial.color.copy(current.dust);
     this.dustMaterial.opacity = 0.55 * Math.pow(1 - t, 1.3) * (0.5 + 0.5 * dl);

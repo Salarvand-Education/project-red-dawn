@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { seatOnTerrain } from '../world/seatOnTerrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeOreModel } from '../world/OreModels.js';
 
 import { BALANCE, PHASE_RESOURCES } from './TerraformBalance.js';
 
@@ -145,20 +146,21 @@ export class Resources {
 
     const random = mulberry32(mining.seed);
     const sites = [];
+    // Keep the original ore hulls for mining, camera collision and seating;
+    // only the geometry that draws on screen is changing.
+    const collisionMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
     for (const type of TYPE_ORDER) {
       const def = RESOURCE_TYPES[type];
       const geometry = buildNodeGeometry(type);
       const material = new THREE.MeshStandardMaterial({
         name: `Resource_${type}`,
-        color: def.color,
+        vertexColors: true,
         emissive: def.emissive,
-        emissiveIntensity: def.emissiveIntensity,
-        roughness: def.roughness,
-        metalness: def.metalness,
+        emissiveIntensity: type === 'cobalt' || type === 'ice' ? 0.12 : 0.065,
+        roughness: Math.max(0.32, def.roughness),
+        metalness: Math.min(0.3, def.metalness),
         flatShading: true,
-        transparent: Boolean(def.transparent),
-        opacity: def.opacity ?? 1,
       });
 
       const typeNodes = [];
@@ -212,11 +214,16 @@ export class Resources {
         });
       }
 
-      const mesh = new THREE.InstancedMesh(geometry, material, typeNodes.length);
+      const mesh = new THREE.InstancedMesh(geometry, collisionMaterial, typeNodes.length);
       mesh.name = `ResourceNodes_${type}`;
       mesh.visible = (def.stage ?? 0) <= this.stage;
-      mesh.castShadow = !def.transparent;
-      mesh.receiveShadow = true;
+      const renderMesh = new THREE.InstancedMesh(makeOreModel(type, geometry.boundingBox), material, typeNodes.length);
+      renderMesh.name = `OreModel_${type}`;
+      renderMesh.instanceMatrix = mesh.instanceMatrix;
+      renderMesh.raycast = () => {}; // The invisible original is the only hit target.
+      renderMesh.castShadow = !def.transparent;
+      renderMesh.receiveShadow = true;
+      mesh.add(renderMesh);
       mesh.userData.nodes = typeNodes;
       mesh.userData.type = type;
       mesh.userData.dirty = false;
@@ -234,6 +241,9 @@ export class Resources {
       }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
+      // This bound covers every original spawn; respawning restores a subset
+      // to the same transforms, so keep it conservative when a node depletes.
+      renderMesh.computeBoundingSphere();
 
       this.group.add(mesh);
       this.meshes.push(mesh);

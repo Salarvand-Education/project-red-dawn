@@ -1,3 +1,5 @@
+import { AmbientScore } from './AmbientScore.js';
+
 /**
  * Procedural sound using only the Web Audio API. No audio files are shipped.
  * The AudioContext is created on the first user gesture (unlock()).
@@ -30,6 +32,8 @@ export class AudioManager {
     this.miningActive = false;
     this.lowOxygen = false;
     this._heartTimer = 0;
+    this.score = null;
+    this.gamePlaying = false;
 
     bus.on('ui:click', () => this.playUiClick());
     bus.on('audio:footstep', (payload) => this.playFootstep(payload));
@@ -144,6 +148,13 @@ export class AudioManager {
     this.miningChain = { osc, filter, gain };
 
     this._applyWindForTerraform(0.15);
+    try {
+      this.score = new AmbientScore(ctx, this.master);
+      this.score.setDanger(this.lowOxygen);
+      this.score.setPlaying(this.gamePlaying);
+    } catch {
+      this._dropScore(); // Music must never prevent existing ambience, cues or UI audio.
+    }
   }
 
   _applyWindForTerraform(timeConstant) {
@@ -172,8 +183,23 @@ export class AudioManager {
     this.master.gain.setTargetAtTime(this.muted ? 0 : this.masterVolume, this.ctx.currentTime, 0.05);
   }
 
+  _dropScore() {
+    try { this.score?.dispose(); } catch { /* The score is optional. */ }
+    this.score = null;
+  }
+
+  _score(method, value) {
+    try { this.score?.[method](value); } catch { this._dropScore(); }
+  }
+
+  setGamePlaying(value) {
+    this.gamePlaying = Boolean(value);
+    this._score('setPlaying', this.gamePlaying);
+  }
+
   /** Low oxygen / low health heartbeat driver. */
   update(dt) {
+    this._score('update');
     if (!this.lowOxygen || !this.ready || this.muted) {
       this._heartTimer = 0;
       return;
@@ -189,6 +215,7 @@ export class AudioManager {
 
   setLowOxygen(flag) {
     this.lowOxygen = Boolean(flag);
+    this._score('setDanger', this.lowOxygen);
     if (!this.lowOxygen) this._heartTimer = 0;
   }
 
@@ -302,6 +329,7 @@ export class AudioManager {
   }
 
   playStageUp() {
+    this._score('duck', 1.3);
     const notes = [392, 494, 587, 784];
     for (let i = 0; i < notes.length; i++) {
       this._tone(notes[i], notes[i] * 1.5, 0.24, 0.06, 'triangle', i * 0.11);
@@ -309,6 +337,7 @@ export class AudioManager {
   }
 
   playDenied() {
+    this._score('duck', .7);
     this._tone(230, 160, 0.16, 0.055, 'square');
   }
 }

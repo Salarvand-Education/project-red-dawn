@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { seatOnTerrain } from './seatOnTerrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeRidgeModel } from './RidgeModel.js';
+import { buildScree } from './Scree.js';
 
 /** Small deterministic PRNG so the world is identical on every load. */
 function mulberry32(seed) {
@@ -163,6 +165,7 @@ export class Props {
     const random = mulberry32(0x5eedc0de);
     this._addRocks(random);
     this._addRidges(random);
+    this.group.add(buildScree(terrain));
     this._buildFlora(mulberry32(0x0f10a77));
 
     this._applyFlora();
@@ -260,21 +263,28 @@ export class Props {
       else if (y < 0.75) positions.setXYZ(i, 1.8 * positions.getX(i), 0, 1.8 * positions.getZ(i));
     }
     const geometry = roughen(ridge, 0.22);
+    geometry.computeBoundingBox();
 
     const material = new THREE.MeshStandardMaterial({
-      name: 'RidgeMaterial',
-      color: 0xffffff,
+      name: 'RidgeStrataMaterial',
+      vertexColors: true,
+      emissive: '#613e37',
+      emissiveIntensity: .16,
       roughness: 1,
       metalness: 0,
       flatShading: true,
     });
 
-    const colors = ['#4a2720', '#5b2f25', '#6a3a2a', '#3e2522'].map((hex) => new THREE.Color(hex));
+    const colors = ['#c49279', '#bb8273', '#ce9f80', '#b17b6c'].map(hex => new THREE.Color(hex));
     const count = 46;
-    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    // The original geometry and matrices still drive terrain-edge collisions.
+    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ visible: false }), count);
     mesh.name = 'DistantRidges';
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
+    const strata = new THREE.InstancedMesh(makeRidgeModel(geometry), material, count);
+    strata.name = 'DistantRidgeStrata';
+    strata.instanceMatrix = mesh.instanceMatrix;
+    strata.raycast = () => {};
+    mesh.add(strata);
 
     const dummy = this._dummy;
     for (let i = 0; i < count; i++) {
@@ -307,11 +317,12 @@ export class Props {
       dummy.scale.set(sx, sy, sz);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, colors[Math.floor(random() * colors.length)]);
+      strata.setColorAt(i, colors[Math.floor(random() * colors.length)]);
     }
     mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    if (typeof mesh.computeBoundingSphere === 'function') mesh.computeBoundingSphere();
+    if (strata.instanceColor) strata.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    strata.computeBoundingSphere();
 
     this.group.add(mesh);
   }

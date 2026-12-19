@@ -279,6 +279,7 @@ function createGame(hud, bus, engine) {
     input.setActive(!document.hidden);
     engine.setPaused(document.hidden);
     audio.unlock();
+    audio.setGamePlaying(!document.hidden);
     if (settings.pointerLock && !input.touchUI) input.requestPointerLock();
   }
 
@@ -289,6 +290,7 @@ function createGame(hud, bus, engine) {
     engine.setPaused(true);
     input.exitPointerLock();
     audio.setMining(false);
+    audio.setGamePlaying(false);
     hud.setSaved(Boolean(validSave(saves.load())));
     hud.openMenu(kind);
   }
@@ -422,6 +424,7 @@ function createGame(hud, bus, engine) {
     } else {
       input.setActive(true);
       engine.setPaused(false);
+      audio.setGamePlaying(true);
     }
   });
 
