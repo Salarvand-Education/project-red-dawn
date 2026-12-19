@@ -1,0 +1,203 @@
+{
+  "variant": "unattended production upper bound",
+  "stage": 5,
+  "completed": true,
+  "elapsedSeconds": 12133.22696167285,
+  "simulatedHours": 3.3703408226869027,
+  "measuredMeaningfulSeconds": 990.226961694756,
+  "waitingFraction": 0.9183871722813112,
+  "maxConsecutiveWaitingSeconds": 2383.9999999999072,
+  "breakdownSeconds": {
+    "walk": 671.8269617092185,
+    "mining": 118.49999999999541,
+    "build": 115.89999999999556,
+    "recover": 79.99999999999754,
+    "survey": 3.9999999999999933,
+    "forcedWait": 11142.999999978094
+  },
+  "totalMeters": 3627.865593230096,
+  "unitsMined": {
+    "iron": 64,
+    "silicon": 30,
+    "silicate": 12,
+    "titanium": 41,
+    "magnesium": 27,
+    "brine": 27,
+    "cobalt": 1,
+    "nutrient": 13,
+    "ice": 4,
+    "spore": 18
+  },
+  "deaths": 0,
+  "blockedByIdle": false,
+  "snapshots": [
+    {
+      "stage": 1,
+      "name": "Blue Sky",
+      "elapsedSeconds": 471.80538325055767,
+      "sinceLastStage": 471.80538325055767,
+      "walk": 34.855383250484735,
+      "mining": 7.99999999999998,
+      "build": 21.35000000000017,
+      "recover": 0,
+      "survey": 0,
+      "forcedWait": 407.6000000000584,
+      "fleet": {
+        "wind_turbine": 3,
+        "drill_t1": 2,
+        "heater_t1": 2
+      },
+      "unlocks": [
+        "solar_panel",
+        "climate_array",
+        "silicate"
+      ]
+    },
+    {
+      "stage": 2,
+      "name": "Clouds & Rain",
+      "elapsedSeconds": 2013.3007255904984,
+      "sinceLastStage": 1541.4953423399406,
+      "walk": 163.50072559178,
+      "mining": 34.50000000000018,
+      "build": 48.799999999999365,
+      "recover": 20.00000000000013,
+      "survey": 1,
+      "forcedWait": 1745.4999999989602,
+      "fleet": {
+        "wind_turbine": 7,
+        "drill_t1": 2,
+        "heater_t1": 2,
+        "solar_panel": 2,
+        "climate_array": 3
+      },
+      "unlocks": [
+        "condenser",
+        "thermal_generator",
+        "brine"
+      ]
+    },
+    {
+      "stage": 3,
+      "name": "Liquid Water",
+      "elapsedSeconds": 4440.810221279908,
+      "sinceLastStage": 2427.509495689409,
+      "walk": 308.61022127256365,
+      "mining": 59.99999999999873,
+      "build": 67.09999999999833,
+      "recover": 39.99999999999983,
+      "survey": 2.0000000000000004,
+      "forcedWait": 3963.100000005652,
+      "fleet": {
+        "wind_turbine": 7,
+        "drill_t1": 2,
+        "heater_t1": 2,
+        "solar_panel": 2,
+        "climate_array": 3,
+        "condenser": 4,
+        "thermal_generator": 2
+      },
+      "unlocks": [
+        "vegetube_t1",
+        "oxygen_outpost",
+        "nutrient"
+      ]
+    },
+    {
+      "stage": 4,
+      "name": "Moss & Flora",
+      "elapsedSeconds": 7752.2233282741645,
+      "sinceLastStage": 3311.413106994257,
+      "walk": 492.67332825486886,
+      "mining": 88.99999999999709,
+      "build": 94.54999999999677,
+      "recover": 59.99999999999868,
+      "survey": 2.999999999999997,
+      "forcedWait": 7013.000000016747,
+      "fleet": {
+        "wind_turbine": 7,
+        "drill_t1": 2,
+        "heater_t1": 2,
+        "solar_panel": 2,
+        "climate_array": 3,
+        "condenser": 4,
+        "thermal_generator": 4,
+        "vegetube_t1": 6,
+        "oxygen_outpost": 1
+      },
+      "unlocks": [
+        "ecosystem_array",
+        "spore"
+      ]
+    },
+    {
+      "stage": 5,
+      "name": "Living Planet",
+      "elapsedSeconds": 12132.876961672855,
+      "sinceLastStage": 4380.6536333986905,
+      "walk": 671.8269617092185,
+      "mining": 118.49999999999541,
+      "build": 115.89999999999556,
+      "recover": 79.99999999999754,
+      "survey": 3.9999999999999933,
+      "forcedWait": 11142.649999978099,
+      "fleet": {
+        "wind_turbine": 7,
+        "drill_t1": 2,
+        "heater_t1": 2,
+        "solar_panel": 2,
+        "climate_array": 3,
+        "condenser": 4,
+        "thermal_generator": 7,
+        "vegetube_t1": 6,
+        "oxygen_outpost": 1,
+        "ecosystem_array": 4
+      },
+      "unlocks": [
+        "restoration_hub",
+        "crystal"
+      ]
+    }
+  ],
+  "lastStatus": {
+    "ti": 1,
+    "tiPercent": 100,
+    "values": {
+      "oxygen": 7580,
+      "heat": 690,
+      "pressure": 830,
+      "biomass": 5650,
+      "water": 1570
+    },
+    "rates": {
+      "oxygen": 0,
+      "heat": 0,
+      "pressure": 0,
+      "biomass": 0,
+      "water": 0
+    },
+    "stage": 5,
+    "stageName": "Living Planet",
+    "nextStage": null,
+    "nextProgress": 1,
+    "goal": "Explore without suit oxygen drain. Mine Bio-crystal for a Restoration Hub.",
+    "thresholds": null,
+    "requiredMachines": {},
+    "built": {
+      "wind_turbine": 7,
+      "drill_t1": 2,
+      "heater_t1": 2,
+      "solar_panel": 2,
+      "climate_array": 3,
+      "thermal_generator": 7,
+      "condenser": 4,
+      "oxygen_outpost": 1,
+      "vegetube_t1": 6,
+      "ecosystem_array": 4
+    },
+    "inactive": false,
+    "survey": null,
+    "surveyDone": false,
+    "surveyReady": true
+  }
+}

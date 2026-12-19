@@ -10,6 +10,7 @@ import { LandingPod, POD } from './world/LandingPod.js';
 import { Environment, formatClock } from './world/Environment.js';
 import { Water } from './world/Water.js';
 import { Props } from './world/Props.js';
+import { ExpeditionSites } from './world/ExpeditionSites.js';
 import { Player } from './player/Player.js';
 import { Stats } from './player/Stats.js';
 import { Inventory, ITEMS } from './player/Inventory.js';
@@ -18,8 +19,9 @@ import { BuildSystem } from './gameplay/BuildSystem.js';
 import { computePower } from './gameplay/Machines.js';
 import { CRAFT_RECIPES } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
+import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
-import { BALANCE, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
+import { BALANCE, EXPEDITION_SITES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
 import { Hud } from './ui/Hud.js';
 
 const element = id => document.getElementById(id);
@@ -117,13 +119,14 @@ function createGame(hud, bus, engine) {
   const world = {
     buildings: [],
     getStage: () => terraform?.stage ?? 0,
+    getExpeditionPerks: () => expeditions.perks,
     getDaylight: () => environment.getDaylight(),
     getGroundHeightAt: (x, z) => pod.getFloorHeightAt(x, z, terrain.getHeightAt(x, z)),
     isWallAt: (x, z) => pod.isWallAt(x, z) || world.buildings.some(b => circle(x, z, b.x, b.z, b.blockRadius)),
     isSubmerged: (x, z) => water.mesh.visible && terrain.getHeightAt(x, z) < water.getLevel(),
     isOxygenOutpostNear: (x, z) => build.power.factor >= BALANCE.power.outpostMinFactor &&
       world.buildings.some(b => b.kind === 'oxygen_outpost' && machineUnlocked(b.kind, world.getStage()) &&
-        circle(x, z, b.x, b.z, BALANCE.survival.outpostRadius)),
+        circle(x, z, b.x, b.z, BALANCE.survival.outpostRadius + expeditions.perks.outpost)),
   };
   const player = new Player(camera, input, bus, world);
   const stats = new Stats(bus, world);
@@ -133,12 +136,23 @@ function createGame(hud, bus, engine) {
   const resources = new Resources(scene, bus, terrain);
   // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
   if (resources.group.parent !== scene) scene.add(resources.group);
+  const expeditions = new ExpeditionManager(bus, {
+    inventory,
+    buildSystem: build,
+    getPlayerPosition: () => player.position,
+    getDaylight: () => environment.getDaylight(),
+    getStage: () => world.getStage(),
+    getVitals: () => stats.getSnapshot(),
+  });
+  const expeditionSites = new ExpeditionSites(scene, terrain, EXPEDITION_SITES);
+  bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
     getPlayerPosition: () => player.position,
     getDaylight: () => environment.getDaylight(),
+    expeditions,
   });
   const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
-  for (const system of [particles, player, stats, environment, pod, resources, build, terraform, water, props, interaction, audio]) engine.addSystem(system);
+  for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, audio]) engine.addSystem(system);
 
   let mode = 'title';
   let saveTime = 0;
@@ -149,8 +163,12 @@ function createGame(hud, bus, engine) {
   };
 
   function guide() {
+    const heading = ((-player.yaw * 180 / Math.PI) + 360) % 360;
+    const label = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
+    hud.updateHeading(`${label} ${String(Math.round(heading) % 360).padStart(3, '0')}°`);
     const needed = hud.phase?.survey?.item ?? (terraform.stage === 0 ? 'iron' : null);
     const { x, z } = player.position;
+    hud.updateExpeditionPosition?.({ x, z, yaw: player.yaw });
     if (!stats.inSafeZone && stats.oxygen < BALANCE.survival.warningBelow.oxygen) {
       hud.setGuide(`Landing pod · ${Math.round(Math.hypot(x, z))} m ${direction(-x, -z)}`);
       return;
@@ -164,6 +182,7 @@ function createGame(hud, bus, engine) {
       jetpackUnlocked: player.jetpackUnlocked, jetpackFuel: player.jetpackFuel },
     environment: environment.getTime(), stats: stats.serialize(), inventory: inventory.serialize(),
     buildings: build.serialize(), resources: resources.serialize(), terraform: terraform.serialize(),
+    expeditions: expeditions.serialize(),
   });
   const validSave = data => Boolean(data && !Array.isArray(data) && (
     [data.player, data.stats, data.inventory, data.terraform, data.terraforming, data.environment, data.time].some(value => value && typeof value === 'object' && !Array.isArray(value)) ||
@@ -179,12 +198,13 @@ function createGame(hud, bus, engine) {
     // Update derived state immediately after load, without running the simulation forward.
     environment.update(0, 0, camera);
     bus.emit('time:change', { ...environment.getTime(), daylight: environment.getDaylight(), label: formatClock(environment.dayTime, environment.dayCount) });
-    build.power = computePower(build.buildings, daylightAt(environment.dayTime), terraform.stage);
+    build.power = computePower(build.buildings, daylightAt(environment.dayTime), terraform.stage, expeditions.perks);
     hud.updatePower(build.power);
     stats.update(0, 0, camera);
     hud.updateVitals(stats.getSnapshot());
     hud.updateFuel(player.jetpackFuel, player.jetpackUnlocked);
     terraform.publish();
+    expeditions.publish();
     guide();
   }
 
@@ -193,6 +213,7 @@ function createGame(hud, bus, engine) {
     build.clearAll();
     resources.reset();
     terraform.reset();
+    expeditions.reset();
     terraform.applyVisuals({ instant: true });
     resources.setStage(0);
     stats.reset();
@@ -225,6 +246,7 @@ function createGame(hud, bus, engine) {
     build.restore(data.buildings ?? data.structures);
     resources.setStage(terraform.stage);
     resources.restore(data.resources);
+    expeditions.restore(data.expeditions);
     syncFrame();
     return true;
   }
@@ -312,8 +334,25 @@ function createGame(hud, bus, engine) {
     if (!terraform.completeFieldJob()) hud.toast('Field job requirements not yet met.');
   }
 
+  function startExpedition(id) {
+    if (!(mode === 'play' || (mode === 'menu' && hud.menu === 'expedition'))) return false;
+    if (!expeditions.start(id)) { hud.toast('That expedition is not available.'); return false; }
+    return true;
+  }
+
+  function expeditionAction(choiceId) {
+    if (!(mode === 'play' || (mode === 'menu' && hud.menu === 'expedition'))) return false;
+    if (!expeditions.perform(choiceId)) {
+      const message = choiceId === undefined ? 'Check the expedition prerequisites.' : 'That choice did not pass. Recheck the observations and site requirements.';
+      if (mode === 'menu') hud.menuMessage(message);
+      else hud.toast(message);
+      return false;
+    }
+    return true;
+  }
+
   hud.connect({ inventory, build, settings, actions: {
-    start: () => start(false), continue: () => start(true), resume, menu, use, craft, craftLock, survey, fieldJob,
+    start: () => start(false), continue: () => start(true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     save: () => persist(true), setting: setPreference,
     load: () => {
       if (!restore(saves.load())) { hud.menuMessage('No valid saved expedition found.'); return; }
@@ -354,6 +393,11 @@ function createGame(hud, bus, engine) {
     if (mode !== 'play' || event.repeat) return;
     if (event.code === 'KeyG') survey();
     if (event.code === 'KeyJ') fieldJob();
+    if (event.code === 'KeyX') menu('expedition');
+    if (event.code === 'KeyC') {
+      if (expeditions.current()?.step.options) menu('expedition');
+      else expeditionAction();
+    }
   });
   document.addEventListener('visibilitychange', () => {
     if (mode !== 'play') return;

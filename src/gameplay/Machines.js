@@ -320,15 +320,15 @@ export function createGhost(kind) {
 }
 
 /** Power grid summary for all built structures. */
-export function computePower(buildings, daylight, stage = 0) {
+export function computePower(buildings, daylight, stage = 0, perks = null) {
   let produced = 0;
   let consumed = 0;
   for (let i = 0; i < buildings.length; i++) {
     const kind = buildings[i].kind;
     if (!machineUnlocked(kind, stage)) continue;
     const def = STRUCTURES[kind];
-    produced += def.powerProduce + def.powerProduceDay * daylight;
-    consumed += def.powerUse;
+    produced += def.powerProduce + def.powerProduceDay * daylight + (perks?.generator?.[kind] ?? 0);
+    consumed += Math.max(0, def.powerUse - (perks?.demand?.[kind] ?? 0));
   }
   const { epsilon } = BALANCE.power;
   const factor = consumed <= epsilon ? 1 : Math.min(1, produced / consumed);

@@ -22,6 +22,7 @@ export class Hud {
     this.bus = bus;
     this.mode = 'title';
     this.phase = null;
+    this.expedition = null;
     this.daylight = 0;
     this.suit = null;
     this.power = null;
@@ -29,6 +30,7 @@ export class Hud {
     this.toastTimer = 0;
     const on = (key, fn) => bus.on(key, fn.bind(this));
     on('terraform:stats', this.updateMission);
+    on('expedition:status', this.updateExpedition);
     on('stats:change', this.updateVitals);
     on('power:change', this.updatePower);
     on('toast', this.toast);
@@ -49,13 +51,19 @@ export class Hud {
       if (this.mode === 'menu') this.renderMenu();
     });
     for (const [id, fn] of Object.entries({
-      deploy: actions.start, continue: actions.continue, 'open-build': () => actions.menu('build'),
-      'open-inventory': () => actions.menu('inventory'), 'open-pause': () => actions.menu('pause'),
+      deploy: () => {
+        if (el('continue').hidden) actions.start();
+        else { el('new-confirm').hidden = false; el('confirm-new').focus(); }
+      },
+      'confirm-new': actions.start, 'cancel-new': () => { el('new-confirm').hidden = true; el('deploy').focus(); },
+      continue: actions.continue, 'open-build': () => actions.menu('build'),
+      'open-inventory': () => actions.menu('inventory'), 'open-expeditions': () => actions.menu('expedition'), 'open-pause': () => actions.menu('pause'),
       'close-menu': actions.resume, resume: actions.resume, save: actions.save,
       load: () => { el('load-confirm').hidden = false; el('confirm-load').focus(); },
       'confirm-load': actions.load, 'cancel-load': () => { el('load-confirm').hidden = true; el('load').focus(); },
       place: actions.interact, rotate: actions.rotate, 'cancel-placement': actions.cancel,
       'submit-survey': actions.survey, 'finish-field-job': actions.fieldJob,
+      'expedition-live-action': () => this.runLiveExpeditionAction(),
     })) el(id).addEventListener('click', () => { this.bus.emit('ui:click'); fn(); });
     for (const button of document.querySelectorAll('[data-open]')) {
       button.addEventListener('click', () => actions.menu(button.dataset.open));
@@ -65,6 +73,7 @@ export class Hud {
       el(id).addEventListener('change', () => actions.setting(field, el(id).checked));
     }
     this.setSettings(settings);
+    if (this.expedition) this.updateExpedition(this.expedition);
   }
 
   setSettings(settings) {
@@ -91,8 +100,9 @@ export class Hud {
     const active = mode === 'play';
     const deployed = mode !== 'title';
     el('landing').hidden = deployed;
+    if (deployed) el('new-confirm').hidden = true;
     for (const id of ['mission', 'telemetry']) el(id).hidden = !deployed;
-    for (const id of ['crosshair', 'quickbar', 'touch-controls']) el(id).hidden = !active;
+    for (const id of ['crosshair', 'compass', 'quickbar', 'touch-controls']) el(id).hidden = !active;
     el('prompt').hidden = !active || !this.prompt;
     el('placement-controls').hidden = !active || !this.build?.isPlacing;
     const dialog = el('game-menu');
@@ -121,6 +131,7 @@ export class Hud {
   toast(message) {
     const body = el('toast');
     text(body, message);
+    if (this.mode === 'menu' && this.menu === 'expedition') this.menuMessage(message);
     body.hidden = false;
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { body.hidden = true; }, 4300);
@@ -205,11 +216,146 @@ export class Hud {
     if (!job) return;
     text(el('field-job-title'), job.title);
     text(el('field-job-detail'), [job.detail, typeof job.progress === 'number'
-      ? `${Math.round(job.progress * 100)}%` : job.progress].filter(Boolean).join(' · '));
+      ? `${Math.round(job.progress * 100)}% of assignments logged` : job.progress].filter(Boolean).join(' · '));
     const reward = typeof job.reward === 'string' ? job.reward : entries(job.reward).map(([key, count]) => `${count} ${nameOf(key)}`).join(', ');
     el('field-job-reward').hidden = !reward;
     text(el('field-job-reward'), reward ? `Reward: ${reward}` : '');
     el('finish-field-job').disabled = !job.ready;
+  }
+
+  // Authoritative requirements and actions come from ExpeditionManager. The HUD formats them only.
+  updateExpedition(report) {
+    this.expedition = report;
+    const enabled = Boolean(report && this.actions?.startExpedition && this.actions?.expeditionAction);
+    for (const id of ['expedition-panel', 'open-expeditions', 'expedition-tab']) el(id).hidden = !enabled;
+    if (!enabled) return;
+    const { current, available, qualifies } = report;
+    const { step } = current ?? {};
+    const count = available?.length ?? 0;
+    const title = step?.title ?? (qualifies ? 'Stage operation logged' : count ? 'Choose an operation' : 'No operations available');
+    text(el('expedition-current'), title);
+    const order = el('expedition-step-number');
+    text(order, current && Number.isFinite(current.stepIndex) && current.totalSteps ? `${Math.min(current.totalSteps, current.stepIndex + 1)} / ${current.totalSteps}` : '');
+    const nextCheck = step?.checks?.find(check => check && typeof check === 'object' && (check.ok ?? check.done ?? check.met) === false)?.label;
+    const testTime = step?.running && step.seconds ? `Test: ${Math.floor(step.elapsed ?? 0)} / ${step.seconds} s` : '';
+    text(el('expedition-step'), step ? [nextCheck || step.detail, testTime].filter(Boolean).join(' · ') :
+      qualifies ? 'This phase has a completed operation.' : count ? 'Open Expeditions to choose a route.' : 'Check back at the next stage.');
+    const waypoint = el('expedition-waypoint');
+    const direction = this.expeditionWaypoint(step);
+    waypoint.hidden = !direction;
+    text(waypoint, direction);
+    const progress = el('expedition-progress');
+    progress.hidden = !(step?.running && step.seconds > 0 && Number.isFinite(step.progress));
+    progress.value = step?.progress ?? 0;
+    const live = el('expedition-live-action');
+    live.hidden = !step?.ready;
+    text(live, step?.choices?.length ? 'Choose action (X)' : `${step?.actionLabel || 'Log step'} (C)`);
+    if (this.mode === 'menu' && this.menu === 'expedition') this.renderMenu();
+  }
+
+  expeditionWaypoint(step) {
+    if (!step) return '';
+    const siteName = typeof step.site === 'string' ? step.site : step.site?.title ?? step.site?.name;
+    const distance = Number.isFinite(step.distance) ? `${Math.ceil(Math.max(0, step.distance))} m` : '';
+    return [siteName, [distance, step.heading].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  }
+
+  runLiveExpeditionAction() {
+    const step = this.expedition?.current?.step;
+    if (!step?.ready) return;
+    if (step.choices?.length) this.actions.menu('expedition');
+    else this.actions.expeditionAction();
+  }
+
+  expeditionRows() {
+    const { current, available, completed, qualifies } = this.expedition ?? {};
+    const rows = [];
+    const qualification = node('p', qualifies ? 'Stage requirement met. Other operations are optional.' :
+      'Complete one operation this phase to qualify for the next stage.', 'expedition-qualification');
+    qualification.dataset.testid = 'expedition-qualification';
+    qualification.dataset.qualified = String(Boolean(qualifies));
+    rows.push(qualification);
+
+    if (current) {
+      const { step } = current;
+      const row = node('section', null, 'item expedition-detail');
+      row.dataset.testid = 'expedition-active-detail';
+      row.append(node('b', current.title));
+      const stepNumber = Number.isFinite(current.stepIndex) ? `${Math.min(current.totalSteps, current.stepIndex + 1)} / ${current.totalSteps}` : '';
+      row.append(node('span', stepNumber, 'amount expedition-ordinal'));
+      if (current.summary) row.append(node('p', current.summary));
+      if (current.steps?.length) {
+        const plan = node('ol', null, 'expedition-plan');
+        plan.dataset.testid = 'expedition-plan';
+        for (const [index, milestone] of current.steps.entries()) {
+          const item = node('li', milestone.title);
+          item.dataset.done = String(Boolean(milestone.done));
+          if (index === current.stepIndex) item.setAttribute('aria-current', 'step');
+          plan.append(item);
+        }
+        row.append(plan);
+      }
+      const reward = entries(current.reward).map(([id, count]) => `${count} ${nameOf(id)}`).join(' · ');
+      if (reward) row.append(node('p', `Operation reward: ${reward}`, 'expedition-waypoint'));
+      if (current.perk) row.append(node('p', `Permanent upgrade: ${current.perk}`, 'expedition-waypoint'));
+      if (step) {
+        row.append(node('h3', step.title));
+        if (step.detail) row.append(node('p', step.detail));
+        const direction = this.expeditionWaypoint(step);
+        if (direction) row.append(node('p', direction, 'expedition-waypoint'));
+        if (step.running && step.seconds) row.append(node('p', `Test progress: ${Math.floor(step.elapsed ?? 0)} / ${step.seconds} seconds`));
+        if (step.checks?.length) {
+          const checks = node('ul', null, 'expedition-checks');
+          checks.dataset.testid = 'expedition-checklist';
+          for (const check of step.checks) {
+            const label = typeof check === 'string' ? check : check.label ?? check.detail ?? check.title ?? '';
+            if (!label) continue;
+            const item = node('li', label);
+            if (typeof check !== 'string') item.dataset.done = String(Boolean(check.done ?? check.met ?? check.ok));
+            checks.append(item);
+          }
+          row.append(checks);
+        }
+        const choices = node('div', null, 'expedition-choices');
+        if (step.choices?.length) for (const choice of step.choices) {
+          const button = node('button', choice.label);
+          button.type = 'button';
+          button.dataset.testid = `expedition-choice-${choice.id}`;
+          button.disabled = !step.ready || choice.ready === false || choice.enabled === false;
+          if (choice.detail) button.title = choice.detail;
+          button.addEventListener('click', () => this.actions.expeditionAction(choice.id));
+          choices.append(button);
+        }
+        else if (step.ready) {
+          const button = node('button', step.actionLabel || 'Log step');
+          button.type = 'button';
+          button.dataset.testid = 'expedition-menu-action';
+          button.addEventListener('click', () => this.actions.expeditionAction());
+          choices.append(button);
+        }
+        if (choices.childElementCount) row.append(choices);
+      } else row.append(node('p', 'Operation complete.'));
+      rows.push(row);
+    }
+
+    for (const route of available ?? []) {
+      const isCurrent = route.id === current?.id;
+      const finished = (completed ?? []).includes(route.id);
+      const row = node('section', null, 'item');
+      row.dataset.testid = `expedition-route-${route.id}`;
+      row.dataset.state = finished ? 'complete' : isCurrent ? 'active' : 'available';
+      const button = node('button', finished ? 'Completed' : isCurrent ? 'Active' : 'Select route');
+      button.type = 'button';
+      button.disabled = finished || isCurrent || route.ready === false;
+      button.addEventListener('click', () => this.actions.startExpedition(route.id));
+      row.append(node('b', route.title), button);
+      if (!finished && !isCurrent && route.stepIndex > 0) row.append(node('p', `Progress saved · ${route.stepIndex} / ${route.totalSteps} steps complete`, 'expedition-waypoint'));
+      if (route.summary) row.append(node('p', route.summary));
+      if (route.perk) row.append(node('p', `Permanent upgrade: ${route.perk}`, 'expedition-waypoint'));
+      rows.push(row);
+    }
+    if (rows.length === 1) rows.push(node('p', 'No expedition routes are available at this stage.', 'detail'));
+    return rows;
   }
 
   checklist(phase) {
@@ -245,6 +391,8 @@ export class Hud {
       ? `Survey pending · ${have} / ${survey.amount} ${nameOf(survey.item)}`
       : `Submit ${nameOf(survey.item)} survey (G) · ${have} / ${survey.amount}`);
   }
+
+  updateHeading(heading) { text(el('compass'), heading); }
 
   setGuide(message) {
     const guide = el('resource-guide');
@@ -282,8 +430,8 @@ export class Hud {
 
   renderMenu(initial = false) {
     const kind = this.menu;
-    const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', pause: 'Expedition paused' };
-    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', pause: 'World simulation is paused. Saves stay in this browser.' };
+    const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused' };
+    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: 'World simulation is paused. Saves stay in this browser.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
@@ -295,6 +443,7 @@ export class Hud {
     const scroll = el('game-menu').scrollTop;
     if (kind === 'build') list.replaceChildren(...STRUCTURE_ORDER.map(id => this.buildRow(id)));
     else if (kind === 'craft') list.replaceChildren(...CRAFT_ORDER.map(id => this.craftRow(id)));
+    else if (kind === 'expedition') list.replaceChildren(...this.expeditionRows());
     else if (kind === 'inventory') {
       const inventory = Object.entries(ITEMS).filter(([id]) => this.inventory.count(id) > 0);
       list.replaceChildren(...inventory.map(([id, item]) => {

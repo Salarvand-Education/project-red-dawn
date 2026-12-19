@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "savedAt": 1700000000000,
+  "player": { "x": 2.5, "z": 13, "yaw": 0.35, "pitch": -0.1 },
+  "stats": { "oxygen": 63, "hydration": 72, "health": 81 },
+  "inventory": { "items": { "iron": 37, "titanium": 9, "silicon": 8, "ice": 5, "cobalt": 4, "magnesium": 6, "oxygen_capsule": 2, "water_bottle": 1 } },
+  "buildings": [
+    { "kind": "wind_turbine", "x": 12, "z": 12, "rotY": 0 },
+    { "kind": "drill_t1", "x": 16, "z": 12, "rotY": 0.785 },
+    { "kind": "heater_t1", "x": 20, "z": 12, "rotY": 0 },
+    { "kind": "vegetube_t1", "x": 20, "z": 16, "rotY": 0 },
+    { "kind": "crafting_station", "x": 12, "z": 16, "rotY": 0 }
+  ],
+  "resources": [{ "id": "iron_0", "remaining": 0 }, { "id": "cobalt_0", "remaining": 1 }],
+  "terraforming": { "values": { "oxygen": 100, "heat": 100, "pressure": 100, "biomass": 100 }, "stage": 4 }
+}

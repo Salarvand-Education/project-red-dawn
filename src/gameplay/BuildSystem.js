@@ -179,7 +179,7 @@ export class BuildSystem {
 
     // --- power grid & machine animation
     const daylight = this.world.getDaylight ? this.world.getDaylight() : 1;
-    const power = computePower(this.buildings, daylight, this.stage);
+    const power = computePower(this.buildings, daylight, this.stage, this.world.getExpeditionPerks?.());
     this.power = power;
     const ctx = { daylight, speed: power.low ? Math.max(0, power.factor) : 1 };
 

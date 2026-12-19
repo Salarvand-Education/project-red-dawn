@@ -38,7 +38,8 @@ export class Stats {
     const inPod = Math.hypot(x, z) <= SAFE_RADIUS;
     this.inSafeZone = inPod || (this.world.isOxygenOutpostNear?.(x, z) ?? false);
     const stage = this.world.getStage?.() ?? 0;
-    const oxygenUse = S.phaseOxygenUse[stage] ?? 1;
+    const perks = this.world.getExpeditionPerks?.();
+    const oxygenUse = (S.phaseOxygenUse[stage] ?? 1) * (1 - clamp01(perks?.oxygen ?? 0));
     const darkness = 1 - clamp01(this.world.getDaylight?.() ?? 1);
 
     // Oxygen
@@ -57,7 +58,7 @@ export class Stats {
     if (this.hydration <= 0) damage += S.waterEmptyDamage;
     if (damage > 0) this.health = Math.max(0, this.health - damage * dt);
     else if (this.oxygen > S.regenerateAbove.oxygen && this.hydration > S.regenerateAbove.hydration) {
-      this.health = Math.min(S.vitalsMax, this.health + S.healthRegen * dt);
+      this.health = Math.min(S.vitalsMax, this.health + S.healthRegen * (1 + (perks?.health ?? 0)) * dt);
     }
 
     if (this.health <= 0 && !this._deathEmitted) {

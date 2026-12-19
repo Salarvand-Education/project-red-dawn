@@ -4,7 +4,7 @@
  */
 const STORAGE_KEY = 'project-red-dawn:save:v1';
 const SETTINGS_KEY = 'project-red-dawn:settings:v1';
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 export class SaveManager {
   save(data) {

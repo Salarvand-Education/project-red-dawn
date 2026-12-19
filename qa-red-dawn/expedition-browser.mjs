@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const output = process.env.RED_DAWN_SCREENSHOT_DIR ?? 'artifacts';
+await mkdir(output, {recursive:true});
+const url = process.env.RED_DAWN_URL ?? 'http://127.0.0.1:3005/';
+const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME_PATH || undefined, args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const store = 'project-red-dawn:save:v1';
+const fixture = { version: 2, player:{x:-7,z:26,yaw:Math.PI/2,pitch:0.04},
+ inventory:{items:{iron:12,titanium:4,silicon:5,ice:2,cobalt:3,magnesium:3,oxygen_capsule:2,water_bottle:2}},
+ stats:{oxygen:100,hydration:100,health:100}, buildings:[],resources:[] };
+try {
+ const page=await browser.newPage({viewport:{width:1280,height:800}});
+ page.setDefaultTimeout(8000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);
+ await page.evaluate(({store,fixture})=>{
+   localStorage.setItem(store, JSON.stringify(fixture));
+   localStorage.setItem('project-red-dawn:settings:v1',JSON.stringify({pointerLock:false,shadows:false,mute:true}));
+ },{store,fixture});
+ await page.reload();
+ await page.getByTestId('continue-game').click();
+ await page.keyboard.press('x');
+ await page.getByTestId('expedition-route-shelf-core').getByRole('button',{name:'Select route'}).click();
+ await page.screenshot({path:join(output, 'red-dawn-real-route-card.png')});
+ await page.getByTestId('close-menu').click();
+ assert.equal(await page.getByTestId('expedition-action').isVisible(),false,'survey rejected out of range');
+ await page.keyboard.down('w');
+ await page.getByTestId('expedition-action').waitFor({state:'visible'});
+ await page.keyboard.up('w');
+ await page.screenshot({path:join(output, 'red-dawn-real-approach.png')});
+ await page.keyboard.press('c');
+ await page.getByTestId('expedition-current').getByText('Fit the portable survey reader').waitFor();
+ await page.keyboard.press('c');
+ await page.getByTestId('expedition-current').getByText('Interpret the layers').waitFor();
+ await page.keyboard.press('c');
+ await page.getByTestId('expedition-choice-reference').click();
+ await page.locator('#menu-note').getByText(/did not pass|review the observations/i).waitFor();
+ await page.screenshot({path:join(output, 'red-dawn-real-diagnosis.png')});
+ await page.getByTestId('expedition-choice-thaw').click();
+ await page.getByTestId('expedition-menu-action').click();
+ await page.getByTestId('close-menu').click();
+ await page.waitForFunction(() => Number(document.querySelector('#expedition-progress')?.value)>0.027);
+ await page.getByTestId('open-pause').click();
+ await page.getByTestId('save-game').click();
+ const saved=await page.evaluate(store=>JSON.parse(localStorage.getItem(store)),store);
+ assert.equal(saved.version,4);
+ assert.equal(saved.inventory.items.cobalt,1);
+ assert.equal(saved.inventory.items.ice,undefined);
+ const progress=saved.expeditions.progress['shelf-core'];
+ assert.equal(progress.step,3);
+ assert.equal(progress.running,true);
+ assert.ok(progress.elapsed>0 && progress.elapsed<40);
+ await page.reload();
+ await page.getByTestId('continue-game').click();
+ await page.getByTestId('expedition-current').getByText('Record the sample run').waitFor();
+ await page.waitForFunction(prior=>Number(document.querySelector('#expedition-progress')?.value)>=prior/40,progress.elapsed);
+ await page.screenshot({path:join(output, 'red-dawn-real-resumed.png')});
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({flow:'real off-site/approach/survey/supplies/diagnosis/commission/save/reload', savedVersion:saved.version, recoveredCommissionSeconds:progress.elapsed, errors}));
+} finally { await browser.close(); }

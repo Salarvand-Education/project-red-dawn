@@ -117,6 +117,7 @@ export class Terraforming {
     for (const kind in counts) counts[kind] = 0;
     for (const key of METRICS) rates[key] = 0;
     const powerFactor = this.inactive ? 0 : clamp01(this.buildSystem.power.factor);
+    const researchFactor = this.options.expeditions?.acceleration(this.stage) ?? 1;
     for (const { kind } of this.buildSystem.buildings) {
       if (!machineUnlocked(kind, this.stage)) continue;
       counts[kind] = (counts[kind] ?? 0) + 1;
@@ -125,12 +126,13 @@ export class Terraforming {
     for (const key of METRICS) {
       if (!(key in phase.gate) || this.values[key] >= phase.gate[key]) { rates[key] = 0; continue; }
       // Apply shortage to generation first, so reserve machinery can recover a small brownout.
-      rates[key] = Math.min(rates[key] * powerFactor, phase.ceiling[key]);
+      rates[key] = Math.min(rates[key] * powerFactor, phase.ceiling[key]) * researchFactor;
       this.values[key] = Math.min(phase.gate[key], this.values[key] + rates[key] * dt);
     }
     const hasMachines = Object.entries(phase.machines).every(([kind, n]) => (counts[kind] ?? 0) >= n);
     const hasMetrics = Object.entries(phase.gate).every(([key, amount]) => this.values[key] >= amount);
-    if (hasMachines && hasMetrics && powerFactor > 0 && (!phase.survey || this.surveyDone)) {
+    const expeditionQualified = this.options.expeditions?.qualifies(this.stage) ?? true;
+    if (hasMachines && hasMetrics && powerFactor > 0 && (!phase.survey || this.surveyDone) && expeditionQualified) {
       this.stage++;
       this.surveyDone = false;
       this.fieldJobsDone = [];
@@ -160,6 +162,7 @@ export class Terraforming {
       rates: next ? { ...this.rates } : blank(), stage: this.stage, stageName: phase.name,
       nextStage: next?.name ?? null, nextProgress, goal: phase.goal,
       thresholds: phase.gate, requiredMachines: phase.machines, built: { ...this.counts },
+      expeditionQualified: this.options.expeditions?.qualifies(this.stage) ?? true,
       fieldJob: this.#fieldJob()?.report ?? null, inactive: this.inactive, survey: phase.survey, surveyDone: this.surveyDone, surveyReady: nextProgress >= BALANCE.surveyStartsAt,
     });
   }

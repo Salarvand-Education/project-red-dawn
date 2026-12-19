@@ -3,32 +3,33 @@ import { BuildSystem } from '../src/gameplay/BuildSystem.js';
 import { Water } from '../src/world/Water.js';
 import { Terrain } from '../src/world/Terrain.js';
 import { EventBus } from '../src/core/EventBus.js';
-import { MACHINES, STAGES, FIELD_JOBS, BALANCE, daylightAt } from '../src/gameplay/TerraformBalance.js';
+import { MACHINES, STAGES, FIELD_JOBS, EXPEDITIONS, EXPEDITION_SITES, BALANCE, daylightAt } from '../src/gameplay/TerraformBalance.js';
 import { computePower } from '../src/gameplay/Machines.js';
 import { Resources } from '../src/gameplay/Resources.js';
 import { Inventory } from '../src/player/Inventory.js';
 import { Stats } from '../src/player/Stats.js';
+import { ExpeditionManager } from '../src/gameplay/ExpeditionManager.js';
 import { Terraforming } from '../src/gameplay/Terraforming.js';
 
 const visual = { setTerraformTarget() {}, setCloudTarget() {}, setTarget() {}, setFloraTarget() {} };
 const counts = (...pairs) => Object.fromEntries(pairs);
 export const profiles = {
   // Each row commissions *additional* equipment; turbines and machines stay in service.
-  balanced: { workSpeed: 3.4, buildSeconds: 13, refillBelow: 44, startDelay: 35, routeGap: 22, plans: [
+  balanced: { routes: ['mast-baseline','ravine-air','catchment-line','nursery-trial','seed-bank'], workSpeed: 3.4, buildSeconds: 13, refillBelow: 44, startDelay: 35, routeGap: 22, plans: [
     counts(['wind_turbine', 3], ['drill_t1', 2], ['heater_t1', 2], ['crafting_station', 1]),
     counts(['wind_turbine', 1], ['solar_panel', 2], ['climate_array', 2]),
     counts(['thermal_generator', 2], ['condenser', 3]),
     counts(['thermal_generator', 1], ['vegetube_t1', 5], ['oxygen_outpost', 1]),
     counts(['thermal_generator', 2], ['ecosystem_array', 3]),
   ] },
-  solarHeavy: { workSpeed: 2.65, buildSeconds: 20, refillBelow: 53, startDelay: 60, routeGap: 30, plans: [
+  solarHeavy: { routes: ['shelf-core','ravine-air','catchment-line','oxygen-link','seed-bank'], workSpeed: 2.65, buildSeconds: 20, refillBelow: 53, startDelay: 60, routeGap: 30, plans: [
     counts(['wind_turbine', 3], ['drill_t1', 2], ['heater_t1', 2], ['crafting_station', 1]),
     counts(['solar_panel', 4], ['climate_array', 2]),
     counts(['thermal_generator', 1], ['solar_panel', 3], ['condenser', 3]),
     counts(['thermal_generator', 1], ['solar_panel', 2], ['vegetube_t1', 5], ['oxygen_outpost', 1]),
     counts(['thermal_generator', 1], ['solar_panel', 3], ['ecosystem_array', 3]),
   ] },
-  expanded: { workSpeed: 4.25, buildSeconds: 9, refillBelow: 37, startDelay: 20, routeGap: 16, plans: [
+  expanded: { routes: ['shelf-core','ridge-calibration','storm-reserve','oxygen-link','habitat-link'], workSpeed: 4.25, buildSeconds: 9, refillBelow: 37, startDelay: 20, routeGap: 16, plans: [
     counts(['wind_turbine', 5], ['drill_t1', 3], ['heater_t1', 3], ['crafting_station', 1]),
     counts(['wind_turbine', 2], ['solar_panel', 2], ['climate_array', 4]),
     counts(['thermal_generator', 4], ['condenser', 4]),
@@ -48,7 +49,7 @@ export function simulate(profile) {
   let walkMeters = 0;
   let ore = 0;
   let deaths = 0;
-  const byActivity = { orientation: 0, mining: 0, building: 0, travel: 0, recovery: 0, fieldwork: 0, waiting: 0 };
+  const byActivity = { orientation: 0, mining: 0, building: 0, travel: 0, recovery: 0, fieldwork: 0, expedition: 0, commissionWait: 0, waiting: 0 };
   let assignments = 0;
   let x = 0;
   let z = 0;
@@ -56,10 +57,11 @@ export function simulate(profile) {
   const trace = [];
   const water = new Water(scene, terrain);
   const cfg = BALANCE.survival;
-  const inside = (u, v, b) => Math.hypot(u - b.x, v - b.z) <= cfg.outpostRadius;
+  const inside = (u, v, b) => Math.hypot(u - b.x, v - b.z) <= cfg.outpostRadius + expeditions.perks.outpost;
   const stats = new Stats(bus, {
     getDaylight: () => sunlight,
     getStage: () => terraform.stage,
+    getExpeditionPerks: () => expeditions.perks,
     isOxygenOutpostNear: (u, v) => grid.power.factor >= BALANCE.power.outpostMinFactor &&
       buildings.some((b) => b.kind === 'oxygen_outpost' && inside(u, v, b)),
   });
@@ -69,8 +71,11 @@ export function simulate(profile) {
     isSubmerged: (u, v) => water.mesh.visible && terrain.getHeightAt(u, v) <= water.getLevel(),
   }, inventory, { burst() {} });
   const buildings = grid.buildings;
+  const expeditions = new ExpeditionManager(bus, { buildSystem: grid, inventory,
+    getPlayerPosition: () => ({ x, z }), getDaylight: () => sunlight, getVitals: () => stats.getSnapshot(),
+    getStage: () => terraform.stage });
   const terraform = new Terraforming(bus, grid, visual, water, visual, inventory,
-    { getPlayerPosition: () => ({ x, z }), getDaylight: () => sunlight });
+    { getPlayerPosition: () => ({ x, z }), getDaylight: () => sunlight, expeditions });
   const camera = { position: { x, z } };
   inventory.reset();
   bus.on('stats:died', () => { deaths++; throw new Error(`Modeled surveyor died at ${time}s`); });
@@ -89,11 +94,12 @@ export function simulate(profile) {
       byActivity[activity] += dt;
       if (time > 60 * 60 * 7) throw new Error(`Profile stalled at ${STAGES[terraform.stage].name}`);
       sunlight = daylightAt((BALANCE.day.startsAt + time / BALANCE.day.length) % 1);
-      grid.power = computePower(buildings, sunlight, terraform.stage);
+      grid.power = computePower(buildings, sunlight, terraform.stage, expeditions.perks);
       camera.position.x = x;
       camera.position.z = z;
       stats.update(dt, time, camera);
       resources.update(dt, time);
+      expeditions.update(dt);
       terraform.update(dt);
       if (terraform.stage === STAGES.length - 1) return;
       left -= dt;
@@ -142,7 +148,7 @@ export function simulate(profile) {
         move(node.x, node.z);
         advance(profile.routeGap / 4, 'mining');
         while (node.alive && inventory.count(item) < count) {
-          advance(BALANCE.mining.interval, 'mining');
+          advance(BALANCE.mining.interval / (1 + expeditions.perks.mining), 'mining');
           if (!resources.mine(node, time).ok) throw new Error(`Could not mine an unlocked ${item}`);
           inventory.add(item, 1);
           ore++;
@@ -151,7 +157,7 @@ export function simulate(profile) {
     }
   }
 
-  function commission(kind) {
+  function commission(kind, worksite = null) {
     const { cost, stage } = MACHINES[kind];
     if (stage > terraform.stage) throw new Error(`Attempted early placement: ${kind}`);
     acquire(cost);
@@ -159,12 +165,12 @@ export function simulate(profile) {
     // Space the base in an expanding ring, on low-slope dry land; reserve a
     // more distant oxygen site. This is a route estimate, not mouse automation.
     let slot = null;
-    const preferredRadius = kind === 'oxygen_outpost' ? 37 : 11 + Math.sqrt(buildings.length) * 3.5;
+    const preferredRadius = worksite ? worksite.radius * 0.50 : kind === 'oxygen_outpost' ? 37 : 11 + Math.sqrt(buildings.length) * 3.5;
     for (let i = 0; i < 96 && !slot; i++) {
       const angle = (buildings.length + i) * 2.39996323;
-      const r = preferredRadius + Math.floor(i / 24) * 3;
-      const u = Math.cos(angle) * r;
-      const v = Math.sin(angle) * r;
+      const r = preferredRadius + Math.floor(i / 24) * (worksite ? 1 : 3);
+      const u = (worksite?.x ?? 0) + Math.cos(angle) * r;
+      const v = (worksite?.z ?? 0) + Math.sin(angle) * r;
       const standing = { position: { x: u - Math.cos(angle) * BALANCE.build.distance, z: v - Math.sin(angle) * BALANCE.build.distance } };
       if (grid._validate(kind, u, v, standing).valid) slot = { u, v, standing };
     }
@@ -195,6 +201,54 @@ export function simulate(profile) {
     return false;
   }
 
+  function doExpedition(phase) {
+    const route = EXPEDITIONS.find(route => route.id === profile.routes[phase]);
+    if (!route || !expeditions.start(route.id)) throw new Error(`Cannot start ${route?.id}`);
+    for (const step of route.steps) {
+      const site = EXPEDITION_SITES.find(site => site.id === step.site);
+      if (step.cost) acquire(step.cost);
+      if (step.local) for (const [kind, needed] of Object.entries(step.local)) {
+        const actual = buildings.filter(b => b.kind === kind && Math.hypot(b.x - site.x, b.z - site.z) <= site.radius).length;
+        for (let n = actual; n < needed; n++) commission(kind, site);
+      }
+      refill();
+      move(site.x, site.z, 'expedition');
+      if (stats.oxygen < (step.oxygen ?? BALANCE.expedition.minimumOxygen)) {
+        refill(true);
+        move(site.x, site.z, 'expedition');
+      }
+      advance(step.kind === 'diagnosis' ? 12 : 4, 'expedition');
+      if (!expeditions.perform(step.correct)) {
+        if (!expeditions.status().current.step.checks.every(c => c.ok || c.id === 'power')) {
+          throw new Error(`Blocked ${route.id}/${step.kind}: ${JSON.stringify(expeditions.status().current.step.checks)}`);
+        }
+        // Try recovery by improving the actual continuous grid, not setting a power override.
+        commission(phase >= 2 ? 'thermal_generator' : 'wind_turbine');
+        refill();
+        move(site.x, site.z, 'expedition');
+        if (!expeditions.perform(step.correct)) throw new Error(`Cannot recover ${route.id}/${step.kind}`);
+      }
+      if (step.seconds) {
+        const starting = expeditions.current().record.elapsed;
+        const target = step.seconds;
+        while (expeditions.current().record.elapsed < target) {
+          refill();
+          if (Math.hypot(x, z) > 9) move(0, 7.4, 'recovery');
+          advance(12, 'commissionWait');
+          if (expeditions.current().record.elapsed === starting && time - lastCommission > BALANCE.day.length) {
+            commission(phase >= 2 ? 'thermal_generator' : 'wind_turbine');
+            lastCommission = time;
+          }
+        }
+        refill();
+        move(site.x, site.z, 'expedition');
+        advance(3, 'expedition');
+        if (!expeditions.perform()) throw new Error(`Cannot certify ${route.id}: ${JSON.stringify(expeditions.status().current.step.checks)}`);
+      }
+    }
+  }
+
+  let lastCommission = 0;
   advance(profile.startDelay, 'orientation');
   for (let phase = 0; phase < STAGES.length - 1; phase++) {
     if (terraform.stage !== phase) throw new Error(`Unexpected phase ${terraform.stage}`);
@@ -202,6 +256,8 @@ export function simulate(profile) {
     for (const [kind, count] of Object.entries(profile.plans[phase])) {
       for (let n = 0; n < count; n++) commission(kind);
     }
+    lastCommission = time;
+    doExpedition(phase);
     if (survey) acquire({ [survey.item]: survey.amount });
     while (terraform.stage === phase) {
       if (survey) terraform.supplySurvey();
@@ -212,5 +268,5 @@ export function simulate(profile) {
       advance(profile.routeGap, 'waiting');
     }
   }
-  return { seconds: trace.at(-1).cumulative, trace, trips, walkMeters, ore, deaths, byActivity, assignments };
+  return { seconds: trace.at(-1).cumulative, trace, trips, walkMeters, ore, deaths, byActivity, assignments, completedRoutes: expeditions.status().completed };
 }

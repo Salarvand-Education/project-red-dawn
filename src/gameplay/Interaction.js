@@ -228,11 +228,12 @@ export class Interaction {
       }
 
       const holding = this.input.isInteractHeld() || pressedInteract;
+      const interval = MINE_INTERVAL / (1 + (this.buildSystem.world.getExpeditionPerks?.()?.mining ?? 0));
       if (holding) {
         if (this._miningNode !== node) this._startMining(node);
         this._mineTimer += dt;
-        while (this._mineTimer >= MINE_INTERVAL && node.alive) {
-          this._mineTimer -= MINE_INTERVAL;
+        while (this._mineTimer >= interval && node.alive) {
+          this._mineTimer -= interval;
           this._mineUnit(node, def, resourceHit.point, elapsed);
         }
       } else {

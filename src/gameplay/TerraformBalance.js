@@ -74,7 +74,7 @@ export const BALANCE = {
   legacy: { cap: 100, maximumFirstGateCredit: 0.85 },
   fieldZoneRadius: 6,
   surveyStartsAt: 0.45,
-  idleProductionGrace: 120,
+  expedition: { interactRadius: 10, primaryAcceleration: 0.14, secondAcceleration: 0.10, minimumOxygen: 18 },
   autosaveInterval: 30,
   hudInterval: 0.15,
   targetHours: [3, 5],
@@ -116,4 +116,103 @@ export const FIELD_JOBS = [
     { title: 'Validate the cross-basin habitat', at: 0.74, zone: [48, 28], reward: { titanium: 4, magnesium: 3 }, credit: 0.037 },
   ],
   [],
+];
+
+// Expedition assets may decorate these exact usable locations, but never set
+// production, locks, costs or mission state. Positive Z is south.
+export const EXPEDITION_SITES = [
+  { id: 'wind-mast', title: 'Wind Mast', kind: 'mast', x: 20, z: 13, radius: 10 },
+  { id: 'core-shelf', title: 'Core Shelf', kind: 'geology', x: -19, z: 26, radius: 10 },
+  { id: 'thermal-ridge', title: 'Thermal Ridge', kind: 'thermal', x: 28, z: 11, radius: 11 },
+  { id: 'pressure-ravine', title: 'Pressure Ravine', kind: 'pressure', x: -31, z: 15, radius: 11 },
+  { id: 'catchment', title: 'High Catchment', kind: 'water', x: 49, z: 28, radius: 12 },
+  { id: 'storm-relay', title: 'Storm Relay', kind: 'power', x: -17, z: -51, radius: 12 },
+  { id: 'nursery', title: 'Cliff Nursery', kind: 'biology', x: 21, z: 39, radius: 12 },
+  { id: 'oxygen-link', title: 'Field Link', kind: 'oxygen', x: 57, z: 9, radius: 12 },
+  { id: 'habitat', title: 'Habitat Plateau', kind: 'habitat', x: 48, z: -41, radius: 13 },
+  { id: 'seed-reserve', title: 'Seed Reserve', kind: 'flora', x: 45, z: 43, radius: 13 },
+];
+
+const walk = (site, title, detail) => ({ kind: 'survey', site, title, detail });
+const supply = (site, title, detail, cost) => ({ kind: 'supply', site, title, detail, cost });
+const place = (site, title, detail, local, options = {}) => ({ kind: 'infrastructure', site, title, detail, local, ...options });
+const diagnosis = (site, title, detail, options, correct, conditions = {}) => ({ kind: 'diagnosis', site, title, detail, options, correct, ...conditions });
+const test = (site, title, detail, seconds, conditions) => ({ kind: 'commission', site, title, detail, seconds, ...conditions });
+const option = (id, label) => ({ id, label });
+
+export const EXPEDITIONS = [
+  { id: 'mast-baseline', stage: 0, title: 'Build the Wind Mast Network', summary: 'Set up wind power outside the landing zone and verify a live pressure reading.', reward: { iron: 5, cobalt: 2, oxygen_capsule: 1 }, perk: { label: 'Wind turbines generate +0.65 kW each', generator: { wind_turbine: 0.65 } }, steps: [
+    walk('wind-mast', 'Locate the wind mast', 'Find the mast southeast of the pod, then register it on your map.'),
+    place('wind-mast', 'Give the mast a steady supply', 'Place a Wind Turbine and a Drill inside the marked site. Other machinery can stay near the pod.', { wind_turbine: 1, drill_t1: 1 }, { grid: 0.65 }),
+    diagnosis('wind-mast', 'Choose the wind baseline', 'The signal stays strong in darkness but drops when the drill starts. Which adjustment measures the baseline without confusing solar input?',
+      [option('solar', 'Read the solar reference'), option('wind', 'Use wind and log the load step'), option('bypass', 'Ignore the drill load')], 'wind'),
+    test('wind-mast', 'Commission the mast', 'Start the pressure run. Keep the local equipment and supply intact; you can work elsewhere while it runs.', 55, { local: { wind_turbine: 1, drill_t1: 1 }, grid: 0.65 }),
+  ] },
+  { id: 'shelf-core', stage: 0, title: 'Read the Old Shoreline', summary: 'Haul a mixed core, interpret its layers, then commission a portable survey reader.', reward: { silicon: 4, titanium: 2, water_bottle: 2 }, perk: { label: 'Survey laser mines 20% faster', mining: 0.20 }, steps: [
+    walk('core-shelf', 'Find the core shelf', 'Head southwest to the exposed layers. Mind your oxygen reserve on the first long trip.'),
+    supply('core-shelf', 'Fit the portable survey reader', 'Bring a magnetic reference and a water-ice sample to the shelf.', { cobalt: 2, ice: 2 }),
+    diagnosis('core-shelf', 'Interpret the layers', 'The top layer thaws and leaves coarse opaque grains; the blue lower layer is unchanged. Which reading calls for the heat probe?',
+      [option('reference', 'Magnetic reference only'), option('thaw', 'Compare the upper layer before and after thaw'), option('mix', 'Average both layers without distinguishing them')], 'thaw'),
+    test('core-shelf', 'Record the sample run', 'Run the portable reader on its own battery. You can take a refill trip while it runs.', 40, {}),
+  ] },
+  { id: 'ridge-calibration', stage: 1, title: 'Keep a Heater Running After Dusk', summary: 'Set up a heat relay and use the day-to-night change to confirm a reliable range.', reward: { titanium: 4, silicon: 3, water_bottle: 2 }, perk: { label: 'Heaters and climate arrays use 1 kW less each', demand: { heater_t1: 1, climate_array: 1 } }, steps: [
+    walk('thermal-ridge', 'Locate the ridge relay', 'Follow the eastern rise to establish a heat reference.'),
+    place('thermal-ridge', 'Build the relay load', 'Place a Climate Array and a Heater within the ridge survey radius.', { climate_array: 1, heater_t1: 1 }, { grid: 0.7 }),
+    diagnosis('thermal-ridge', 'Read the dusk fault', 'The relay shows a heat drop only when daylight disappears. What should you check before adding another heater?',
+      [option('reserve', 'Check continuous power reserve'), option('size', 'Add another heater immediately'), option('pressure', 'Raise the pressure target')], 'reserve'),
+    test('thermal-ridge', 'Log the off-solar test', 'A dusk or night result verifies the relay is not depending on solar alone. You can continue other work until the test window.', 62, { local: { climate_array: 1, heater_t1: 1 }, grid: 0.64, darkness: 0.25 }),
+  ] },
+  { id: 'ravine-air', stage: 1, title: 'Compare the Ravine Air Columns', summary: 'Compare elevations, deliver a sealed calibrant and prove a steady air feed.', reward: { silicate: 4, iron: 4, oxygen_capsule: 2 }, perk: { label: 'Suit oxygen drains 11% slower outside shelter', oxygen: 0.11 }, steps: [
+    walk('pressure-ravine', 'Trace the western ravine', 'Locate the ravine station and log its pressure datum.'),
+    supply('pressure-ravine', 'Seal a fresh pressure sample', 'Bring silicate seals and a casing from your mining route.', { silicate: 2, iron: 2 }),
+    diagnosis('pressure-ravine', 'Explain opposite readings', 'The upper reading and lower reading drift in opposite directions when the relief port opens. Which setting keeps the comparison valid?',
+      [option('average', 'Use one averaged height'), option('seal', 'Close the relief port and reread both elevations'), option('full', 'Increase both readouts by the same amount')], 'seal'),
+    test('pressure-ravine', 'Commission the air sampler', 'Run the pressure sampler. It can log unattended using its sealed cell.', 60, {}),
+  ] },
+  { id: 'catchment-line', stage: 2, title: 'Connect the High Catchment', summary: 'Commission collection above rising water and resolve where to retain flow.', reward: { brine: 4, titanium: 3, water_bottle: 3 }, perk: { label: 'Condensers use 1.5 kW less each', demand: { condenser: 1.5 } }, steps: [
+    walk('catchment', 'Survey the dry collection shelf', 'Follow the southeast ridge. Build above the eventual water line.'),
+    place('catchment', 'Connect a local condenser', 'Install a Condenser near the catchment. It needs a live grid during the flow check.', { condenser: 1 }, { grid: 0.75 }),
+    supply('catchment', 'Fit the settling cartridge', 'Bring brine salts for the settling bed and silicon for the flow meter.', { brine: 2, silicon: 2 }),
+    diagnosis('catchment', 'Choose an overflow route', 'The lower bed is becoming saturated while the high shelf is still dry. Which route preserves the repair path?',
+      [option('lower', 'Send flow across the service path'), option('high', 'Keep the station high and route overflow downhill'), option('stop', 'Keep both outlets closed')], 'high'),
+    test('catchment', 'Run the collection test', 'Maintain the condenser while the overflow is logged.', 85, { local: { condenser: 1 }, grid: 0.75 }),
+  ] },
+  { id: 'storm-reserve', stage: 2, title: 'Verify the Storm Reserve Line', summary: 'Build a continuous generator and prove that the remote station can carry itself through darkness.', reward: { brine: 3, magnesium: 4, oxygen_capsule: 2 }, perk: { label: 'Thermal generators generate +3 kW each', generator: { thermal_generator: 3 } }, steps: [
+    walk('storm-relay', 'Find the northwest storm relay', 'Check your return oxygen before heading out. Bring an emergency capsule if needed.'),
+    place('storm-relay', 'Add a local reserve', 'Secure a Thermal Generator within the relay site.', { thermal_generator: 1 }),
+    diagnosis('storm-relay', 'Wire uninterrupted supply', 'The critical circuit must stay live when the sun goes down. Which circuit goes on the generator?',
+      [option('critical', 'Run the critical circuit on thermal; solar supports optional load'), option('light', 'Reserve thermal for indicator lights'), option('solar', 'Move critical loads onto solar alone')], 'critical'),
+    test('storm-relay', 'Confirm a nighttime reserve', 'The relay counts nighttime only. If the local generator is removed, the unfinished run pauses.', 72, { local: { thermal_generator: 1 }, grid: 0.68, darkness: 0.18 }),
+  ] },
+  { id: 'nursery-trial', stage: 3, title: 'Start a Nursery Above the Waterline', summary: 'Build a nursery, compare nutrient treatment and power a vegetation trial.', reward: { nutrient: 4, silicon: 4, water_bottle: 3 }, perk: { label: 'Vegetubes draw 1 kW less each', demand: { vegetube_t1: 1 } }, steps: [
+    walk('nursery', 'Read the cliff nursery', 'Reach the dry shoulder above the recovered water before planting.'),
+    place('nursery', 'Build two local Vegetubes', 'Keep both Vegetubes on dry ground so the trial has a meaningful control sample.', { vegetube_t1: 2 }, { grid: 0.75 }),
+    supply('nursery', 'Split the trial cultures', 'Deliver clay from the newly exposed deposits. The untreated culture acts as the control.', { nutrient: 3 }),
+    diagnosis('nursery', 'Isolate the treatment', 'One culture gets clay and the other does not. Which setting lets you tell a nutrient effect from a heat effect?',
+      [option('vary', 'Heat the treated plant more'), option('same', 'Hold heat and lighting the same for both'), option('add', 'Add clay to both immediately')], 'same'),
+    test('nursery', 'Monitor the nursery trial', 'Maintain the power supply while the cultures are compared.', 95, { local: { vegetube_t1: 2 }, grid: 0.75 }),
+  ] },
+  { id: 'oxygen-link', stage: 3, title: 'Link the Eastern Refill Route', summary: 'Extend safe exploration across the site, then validate reach and grid supply.', reward: { nutrient: 2, cobalt: 4, oxygen_capsule: 3 }, perk: { label: 'Powered refill stations reach 3.5 m farther', outpost: 3.5 }, steps: [
+    walk('oxygen-link', 'Reach the eastern shoulder', 'Scout a refill route on dry ground away from the landing pad.'),
+    place('oxygen-link', 'Install a field refill station', 'Build a powered Oxygen Outpost close enough to reach before a return becomes risky.', { oxygen_outpost: 1 }, { grid: 0.70 }),
+    diagnosis('oxygen-link', 'Plan a safe return', 'The suit predicts 55 seconds to empty and the pod is 65 seconds away. The powered outpost is 15 seconds away. What is the stable route?',
+      [option('direct', 'Head directly to the pod'), option('outpost', 'Refill at the outpost before continuing'), option('wait', 'Wait at the current position')], 'outpost', { oxygen: 55 }),
+    test('oxygen-link', 'Commission the refilling circuit', 'Leave the station powered while the circuit verifies a refill.', 90, { local: { oxygen_outpost: 1 }, grid: 0.70 }),
+  ] },
+  { id: 'habitat-link', stage: 4, title: 'Commission the Plateau Habitat', summary: 'Design a sheltered habitat that keeps its oxygen and biomass running overnight.', reward: { spore: 4, titanium: 5, water_bottle: 4 }, perk: { label: 'Ecosystem arrays use 2 kW less each', demand: { ecosystem_array: 2 } }, steps: [
+    walk('habitat', 'Scout the Plateau Habitat', 'Plot the northeast approach and mark a safe return path.'),
+    place('habitat', 'Build an independent habitat', 'Put a Thermal Generator and two Ecosystem Arrays within the marked zone.', { ecosystem_array: 2, thermal_generator: 1 }, { grid: 0.8 }),
+    supply('habitat', 'Stock the habitat culture', 'Deliver moss spores and a trace mineral for the culture starter.', { spore: 3, magnesium: 2 }),
+    diagnosis('habitat', 'Choose reserve priority', 'In darkness the habitat must preserve minimum biology before cosmetic lighting. Which branch stays powered first?',
+      [option('lighting', 'Deck illumination'), option('biology', 'Oxygen and culture circulation'), option('both', 'Leave no priority for either branch')], 'biology'),
+    test('habitat', 'Prove an overnight habitat circuit', 'The habitat test counts at night while local machines are present and the grid has reserve.', 105, { local: { ecosystem_array: 2, thermal_generator: 1 }, grid: 0.8, darkness: 0.23 }),
+  ] },
+  { id: 'seed-bank', stage: 4, title: 'Establish a Seed Reserve', summary: 'Protect reserve plots and stabilize an ecosystem array without using the habitat route.', reward: { spore: 3, silicon: 5, oxygen_capsule: 4 }, perk: { label: 'Field restoration improves suit health recovery by 25%', health: 0.25 }, steps: [
+    walk('seed-reserve', 'Map the seed reserve', 'Locate the divide above the catchment and commit a dry route.'),
+    supply('seed-reserve', 'Separate reserves from the live mix', 'Pack spores and nutrient clay at the reserve for two independent stocks.', { spore: 4, nutrient: 2 }),
+    place('seed-reserve', 'Set up the reserve plot', 'Build one Ecosystem Array and one Vegetube in range of the reserve marker.', { ecosystem_array: 1, vegetube_t1: 1 }, { grid: 0.75 }),
+    diagnosis('seed-reserve', 'Pick treatment for the live plot', 'A treatment might improve growth but could damage the stock. Which plot should you expose first?',
+      [option('all', 'Treat all seed stocks at once'), option('live', 'Trial the live plot, keep the reserve untouched'), option('reserved', 'Treat only the irreplaceable reserve stock')], 'live'),
+    test('seed-reserve', 'Validate the reserve study', 'Keep the live plot powered during the follow-up check.', 105, { local: { ecosystem_array: 1, vegetube_t1: 1 }, grid: 0.75 }),
+  ] },
 ];

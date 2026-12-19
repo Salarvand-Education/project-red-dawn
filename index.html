@@ -39,8 +39,17 @@
         <div class="reading" id="power-number">0 / 0</div>
         <p class="detail" id="power-note">Supply / demand</p>
       </div>
+      <div id="expedition-panel" class="panel telemetry expedition-status" data-testid="expedition-status" aria-label="Expedition objective" hidden>
+        <div class="panel-kicker"><span class="signal"></span> EXPEDITION <span id="expedition-step-number"></span></div>
+        <h3 id="expedition-current" data-testid="expedition-current"></h3>
+        <p id="expedition-waypoint" class="expedition-waypoint" data-testid="expedition-waypoint" hidden></p>
+        <p id="expedition-step" class="detail" data-testid="expedition-step"></p>
+        <progress id="expedition-progress" max="1" value="0" aria-label="Expedition step progress" hidden></progress>
+        <button type="button" id="expedition-live-action" data-testid="expedition-action" hidden></button>
+      </div>
     </section>
     <div id="crosshair" aria-hidden="true" hidden><i></i></div>
+    <div id="compass" aria-label="Heading" hidden></div>
     <div id="prompt" hidden></div>
     <div id="toast" role="status" hidden></div>
     <div id="placement-controls" hidden><button type="button" id="place">Place</button><button type="button" id="rotate">Rotate</button><button type="button" id="cancel-placement">Cancel</button></div>
@@ -49,6 +58,7 @@
       <div id="shortcuts" aria-label="Game controls">
         <button type="button" id="open-build" data-testid="open-build"><kbd>B</kbd> Build</button>
         <button type="button" id="open-inventory" data-testid="open-inventory"><kbd>I</kbd> Inventory</button>
+        <button type="button" id="open-expeditions" data-testid="open-expeditions" hidden><kbd>X</kbd> Expeditions</button>
         <button type="button" id="open-pause" data-testid="open-pause"><kbd>Esc</kbd> Pause</button>
       </div>
     </div>
@@ -64,6 +74,7 @@
           <h1 id="landing-title">RED<br><em>DAWN</em></h1>
           <p id="landing-caption">Land on a barren world. Build the machines that make it livable.</p>
           <div class="landing-actions"><button type="button" id="deploy" class="primary" data-testid="deploy">Begin expedition <span aria-hidden="true">↗</span></button><button type="button" id="continue" data-testid="continue-game" hidden>Continue saved expedition</button></div>
+          <div id="new-confirm" class="save-actions" hidden><span>Starting over replaces this browser's saved expedition when the game next saves.</span><button type="button" id="confirm-new" data-testid="confirm-new-game">Start over</button><button type="button" id="cancel-new">Cancel</button></div>
           <label class="setting"><input type="checkbox" id="pointer-lock" checked> Capture mouse for first-person look</label>
           <p id="startup-error" role="alert" hidden></p>
         </div>
@@ -72,7 +83,7 @@
     </section>
     <dialog id="game-menu" aria-labelledby="menu-title">
       <div class="menu-header"><div><div class="panel-kicker"><span class="signal"></span> EXPEDITION CONTROL</div><h2 id="menu-title"></h2></div><button type="button" id="close-menu" aria-label="Close menu" data-testid="close-menu">×</button></div>
-      <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="pause">Pause</button></div>
+      <div id="menu-tabs" class="menu-tabs" aria-label="Field menus"><button type="button" data-open="build">Build</button><button type="button" data-open="inventory">Inventory</button><button type="button" data-open="expedition" id="expedition-tab" hidden>Expeditions</button><button type="button" data-open="pause">Pause</button></div>
       <p id="menu-note" class="detail" role="status"></p>
       <div id="menu-list" class="menu-list"></div>
       <div id="pause-actions" hidden>
