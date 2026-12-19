@@ -680,3 +680,52 @@
 }
 
 .build-grid strong {text-transform:none}
+
+/* Title layout uses the real title-camera view, with three states from one screen. */
+#landing {
+  --title-gutter:clamp(22px,5vw,64px);
+  padding:0;
+  display:block;
+  background:linear-gradient(90deg,#161513f8 0%,#211a17ee 25%,#291e169e 43%,#20151122 72%),linear-gradient(0deg,#1c1515da,transparent 24%);
+  overflow:auto;
+}
+#landing .landing-frame {position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(min-content,1fr) auto;justify-content:stretch;min-height:100%;padding:clamp(22px,5.25vh,38px) var(--title-gutter) clamp(16px,4.6vh,33px);border:0;gap:12px}
+#landing .landing-brand,#landing .landing-footer {color:#f2ddc5;font:700 .69rem var(--mono);letter-spacing:.13em;margin:0}
+#landing .brand-mark {width:14px;height:10px;background:repeating-linear-gradient(114deg,#ffb571 0 3px,transparent 3px 5px);clip-path:none}
+#landing .landing-brand {gap:8px}
+#landing .landing-copy {align-self:center;width:min(540px,55vw);padding:0}
+#landing .landing-kicker {color:#ffb571;font-size:.69rem;letter-spacing:.12em}
+#landing h1 {font:750 clamp(63px,13vh,122px)/.89 system-ui,sans-serif;letter-spacing:-.073em;margin:13px 0 16px;text-shadow:none}
+#landing h1 em {color:#ffb571;margin:0}
+#landing h1 br {display:initial}
+#landing #landing-caption {margin:0;color:#f0ded0;max-width:32ch;font-size:1.06rem;line-height:1.42}
+#landing :is(.landing-actions,.title-actions) {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}
+#landing :is(.landing-actions,.title-actions) button {display:inline-flex;align-items:center;justify-content:center;gap:14px;min-height:44px;padding:8px 12px;border-radius:0;background:#ffb571;color:#24170e;border:1px solid #ffd2ac;font-size:.78rem;box-shadow:inset 0 -3px #b373413b}
+#landing :is(.landing-actions,.title-actions) button:hover:not(:disabled) {background:#ffd09f}
+#landing[data-has-save=true] #deploy,#landing #cancel-new {background:#211f1c;color:#e8e6d8;border-color:#77776d;box-shadow:none}
+#landing[data-has-save=true] #deploy .hud-icon {display:none}
+#landing[data-has-save=true] #deploy:hover:not(:disabled),#landing #cancel-new:hover:not(:disabled) {background:#37342d}
+#landing .title-switch {margin-top:4px;min-height:36px;color:#e4ece6;gap:8px}
+#landing .title-switch input {appearance:none;position:relative;margin:0;width:29px;height:16px;border:1px solid #80928a;border-radius:10px;background:#232c2a;flex:none}
+#landing .title-switch input::after {content:'';position:absolute;width:8px;height:8px;top:3px;left:3px;background:#c6d0c9;border-radius:50%}
+#landing .title-switch input:checked {background:#385c55;border-color:#a0c5b9}
+#landing .title-switch input:checked::after {left:16px;background:#dbefe3}
+#landing #new-confirm {padding:0;background:none;border:0}
+#landing .title-note {max-width:340px;margin-top:9px;padding:8px 10px;background:#382b25;border:1px solid #b28761;color:#f7e4cf;font-size:.86rem}
+#landing .title-note p {margin:3px 0 0;color:inherit;font-size:inherit;line-height:1.35}
+#landing:has(#new-confirm:not([hidden])) :is(.landing-actions,#landing-caption) {display:none}
+@media (max-width:960px),(max-height:560px) {
+  #landing {--title-gutter:clamp(16px,3.6vw,30px)}
+  #landing .landing-frame {padding-block:20px 17px;gap:7px}
+  #landing .landing-brand,#landing .landing-footer {font-size:.62rem;display:flex}
+  #landing .landing-copy {width:min(440px,61vw)}
+  #landing h1 {font-size:clamp(42px,13.7vh,64px);margin:7px 0 9px}
+  #landing #landing-caption {font-size:.82rem}
+  #landing :is(.landing-actions,.title-actions) {margin-top:9px}
+  #landing .title-note {font-size:.72rem;margin-top:5px}
+  #landing .title-switch {min-height:29px;font-size:.68rem}
+}
+@media (orientation:portrait) and (max-width:560px) {
+  #landing .landing-copy {width:min(355px,100%)}
+  #landing .landing-footer {font-size:.54rem}
+}

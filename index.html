@@ -21,6 +21,7 @@
       <symbol id="icon-build" viewBox="0 0 20 20"><path d="m2 6 8-4 8 4v8l-8 4-8-4Zm0 0 8 4 8-4m-8 4v8"/></symbol>
       <symbol id="icon-pack" viewBox="0 0 20 20"><path d="M4 7h12l2 10H2Zm3 0V4h6v3M5 12h10"/></symbol>
       <symbol id="icon-map" viewBox="0 0 20 20"><path d="m2 5 5-2 6 2 5-2v12l-5 2-6-2-5 2Zm5-2v12m6-10v12"/></symbol>
+      <symbol id="icon-arrow" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6"/></symbol>
       <symbol id="icon-lock" viewBox="0 0 20 20"><path d="M5 8h10v9H5Zm2 0V5a3 3 0 0 1 6 0v3"/></symbol>
     </svg>
     <div id="hud-brand" hidden><b>RED DAWN</b><span>SURFACE OPERATIONS</span></div>
@@ -93,15 +94,24 @@
       <div class="landing-frame">
         <div class="landing-brand"><span class="brand-mark" aria-hidden="true"></span> EXPEDITION CONTROL</div>
         <div class="landing-copy">
-          <div class="landing-kicker"><span class="signal"></span> SURFACE OPERATIONS / 01</div>
+          <div class="landing-kicker">SURFACE OPERATIONS / 01</div>
           <h1 id="landing-title">RED<br><em>DAWN</em></h1>
           <p id="landing-caption">Land on a barren world. Build the machines that make it livable.</p>
-          <div class="landing-actions"><button type="button" id="deploy" class="primary" data-testid="deploy">Begin expedition <span aria-hidden="true">↗</span></button><button type="button" id="continue" data-testid="continue-game" hidden>Continue saved expedition</button></div>
-          <div id="new-confirm" class="save-actions" hidden><span>Starting over replaces this browser's saved expedition when the game next saves.</span><button type="button" id="confirm-new" data-testid="confirm-new-game">Start over</button><button type="button" id="cancel-new">Cancel</button></div>
-          <label class="setting"><input type="checkbox" id="pointer-lock" checked> Capture mouse for first-person look</label>
-          <p id="startup-error" role="alert" hidden></p>
+          <div id="startup-note" class="title-note" role="alert" hidden><strong>3D world unavailable</strong><p id="startup-error"></p></div>
+          <div class="landing-actions">
+            <button type="button" id="continue" data-testid="continue-game" hidden>Continue saved expedition <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+            <button type="button" id="deploy" data-testid="deploy">Begin expedition <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          </div>
+          <div id="new-confirm" hidden>
+            <div class="title-note" id="confirm-start-copy"><strong>Start a new expedition?</strong><p>Starting over replaces this browser's saved expedition when the game next saves.</p></div>
+            <div class="title-actions">
+              <button type="button" id="confirm-new" data-testid="confirm-new-game" aria-describedby="confirm-start-copy">Start over <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+              <button type="button" id="cancel-new">Cancel</button>
+            </div>
+          </div>
+          <label class="setting title-switch"><input type="checkbox" id="pointer-lock" checked> Capture mouse for first-person look</label>
         </div>
-        <div class="landing-footer"><span>PLANETARY TERRAFORMING PROGRAM</span><span>01 // FIELD OPERATIONS</span></div>
+        <div class="landing-footer"><span>PLANETARY TERRAFORMING PROGRAM</span><span>01 / FIELD OPERATIONS</span></div>
       </div>
     </section>
     <dialog id="game-menu" aria-labelledby="menu-title">

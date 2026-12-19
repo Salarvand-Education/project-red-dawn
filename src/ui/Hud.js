@@ -112,7 +112,7 @@ export class Hud {
     for (const [id, fn] of Object.entries({
       deploy: () => {
         if (el('continue').hidden) actions.start();
-        else { el('new-confirm').hidden = false; el('confirm-new').focus(); }
+        else { el('new-confirm').hidden = false; el('cancel-new').focus(); }
       },
       'confirm-new': actions.start, 'cancel-new': () => { el('new-confirm').hidden = true; el('deploy').focus(); },
       continue: actions.continue, 'open-build': () => actions.menu('build'),
@@ -147,7 +147,7 @@ export class Hud {
   }
 
   setTitleError(message) {
-    el('startup-error').hidden = false;
+    el('startup-note').hidden = false;
     text(el('startup-error'), message);
     el('deploy').disabled = true;
     el('continue').disabled = true;
@@ -156,6 +156,7 @@ export class Hud {
   setSaved(available) {
     el('continue').hidden = !available;
     el('load').disabled = !available;
+    el('landing').dataset.hasSave = String(available);
   }
 
   setMode(mode) {
