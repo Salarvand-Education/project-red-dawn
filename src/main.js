@@ -5,6 +5,7 @@ import { InputManager } from './core/InputManager.js';
 import { AudioManager } from './core/AudioManager.js';
 import { ParticlePool } from './core/Particles.js';
 import { SaveManager } from './core/SaveManager.js';
+import { createSoloRecovery, decodeRecovery, PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY } from './core/SoloRecovery.js';
 import { Terrain } from './world/Terrain.js';
 import { LandingPod, POD } from './world/LandingPod.js';
 import { Environment, formatClock } from './world/Environment.js';
@@ -173,6 +174,11 @@ function createGame(hud, bus, engine) {
   for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, audio]) engine.addSystem(system);
 
   let orbit = null;
+  const recovery = createSoloRecovery(() => window.localStorage);
+  let pendingNew = null;
+  let recoverySession = null;
+  let recoveryAutoPaused = false;
+  let temporarySession = false;
   let mode = 'title';
   let saveTime = 0;
   let guideTime = 0;
@@ -208,6 +214,18 @@ function createGame(hud, bus, engine) {
 
   function persist(manual = false) {
     if (orbit) { saveTime = 0; void orbit.save(manual); return; }
+    if (temporarySession) { if (manual) hud.menuMessage('This temporary expedition does not write any saves.'); return; }
+    if (recoverySession) {
+      if (!manual && recoveryAutoPaused) return;
+      const raw = JSON.stringify({ version:4, savedAt:Date.now(), ...saveData() });
+      const result = recoverySession.write(raw);
+      recoveryAutoPaused = !result.ok;
+      if (result.ok) { hud.setSaved(true); saveTime = 0; }
+      const failure = result.reason === 'stale' ? 'Recovery copy changed in another tab. Load that copy before saving again.' : 'Could not save the recovery copy. The main save was not changed.';
+      if (manual) hud.menuMessage(result.ok ? 'Saved to the recovery copy. Main save unchanged.' : failure);
+      else if (!result.ok) hud.toast(failure);
+      return;
+    }
     const ok = saves.save(saveData());
     if (ok) { hud.setSaved(true); saveTime = 0; }
     if (manual) hud.menuMessage(ok ? 'Saved to this browser.' : 'Save failed. Browser storage may be full or unavailable.');
@@ -303,23 +321,69 @@ function createGame(hud, bus, engine) {
   function menu(kind) {
     if (mode === 'title' || (orbit && !orbit.canPlay)) return;
     park('menu');
-    hud.setSaved(orbit ? orbit.session.canPlay : Boolean(validSave(saves.load())));
+    hud.setSaved(orbit ? orbit.session.canPlay : !temporarySession && (recoverySession ? recoverySession.hasValid() : Boolean(validSave(saves.load()))));
     hud.openMenu(kind);
+    if (!orbit && kind === 'pause' && recoverySession) hud.menuMessage('Recovery copy · Save and Load here do not change your main expedition.');
+    if (!orbit && kind === 'pause' && temporarySession) hud.menuMessage('Temporary expedition · No game saves will be written.');
   }
 
-  function start(fromSave) {
+  function refreshTitle() {
+    if (mode !== 'title' || orbit) return;
+    const state = recovery.snapshot();
+    hud.setSaved(Boolean(validSave(saves.load())));
+    hud.setRecoveryTitle(Boolean(state.ok && decodeRecovery(state.recovery, validSave)), Boolean(state.ok && state.primary !== null));
+  }
+
+  function start(fromSave, temporary = false) {
     if (orbit) { void orbit.start(fromSave); return; }
+    if (mode !== 'title') return;
+    pendingNew = null;
     if (fromSave) {
-      if (!restore(saves.load())) {
-        hud.toast('No valid saved expedition found.');
-        hud.setSaved(false);
-        return;
-      }
-    } else {
-      resetWorld();
-    }
+      if (!restore(saves.load())) { hud.showSaveNotice('No valid main expedition was found.'); refreshTitle(); return; }
+    } else resetWorld();
+    recoverySession = null;
+    temporarySession = temporary;
+    hud.setRecoveryMode(false, temporarySession);
     resume();
     hud.toast(fromSave ? 'Expedition loaded.' : 'Start with wind power. Use B to open the build catalog.');
+  }
+
+  function requestNew() {
+    if (mode !== 'title') return;
+    if (orbit) { start(false); return; }
+    const state = recovery.snapshot();
+    if (!state.ok) { hud.showSaveNotice('Browser storage is unavailable. You can still play a temporary expedition without saving.', true); return; }
+    if (state.primary === null) { start(false); return; }
+    pendingNew = state;
+    hud.openNewConfirmation(state.recovery !== null && state.recovery !== state.primary);
+  }
+
+  function confirmNew() {
+    if (mode !== 'title' || orbit || !pendingNew) return;
+    const pending = pendingNew;
+    pendingNew = null;
+    const replaceReviewed = pending.recovery !== null && pending.recovery !== pending.primary;
+    const result = recovery.archiveBeforeNew(pending, replaceReviewed);
+    if (!result.ok) {
+      hud.closeNewConfirmation();
+      hud.showSaveNotice(result.reason === 'stale' ? 'A save changed in another tab. Check the saves before starting over.' : 'Could not verify a recovery copy. A new expedition was not started.', result.reason !== 'stale');
+      refreshTitle();
+      return;
+    }
+    start(false);
+  }
+
+  function startRecovery() {
+    if (mode !== 'title' || orbit) return;
+    pendingNew = null;
+    const session = recovery.open(validSave);
+    if (!session || !restore(session.initial)) { hud.showSaveNotice('No playable recovery copy was found.'); refreshTitle(); return; }
+    recoverySession = session;
+    temporarySession = false;
+    recoveryAutoPaused = false;
+    hud.setRecoveryMode(true);
+    resume();
+    hud.toast('Recovery copy loaded. Progress is saved separately.');
   }
 
   function use(index) {
@@ -391,13 +455,17 @@ function createGame(hud, bus, engine) {
   }
 
   hud.connect({ inventory, build, settings, actions: {
-    start: () => start(false), continue: () => start(true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
+    start: requestNew, confirmNew, cancelNew: () => { pendingNew = null; hud.closeNewConfirmation(); },
+    continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     save: () => persist(true), setting: setPreference,
     load: () => {
       if (orbit) { void orbit.start(true); return; }
-      if (!restore(saves.load())) { hud.menuMessage('No valid saved expedition found.'); return; }
+      if (temporarySession) return;
+      const data = recoverySession ? recoverySession.loadLatest() : saves.load();
+      if (!restore(data)) { hud.menuMessage('No valid saved expedition found.'); return; }
+      recoveryAutoPaused = false;
       resume();
-      hud.toast('Expedition loaded.');
+      hud.toast(recoverySession ? 'Recovery copy loaded.' : 'Expedition loaded.');
     },
     build: kind => {
       if (build.startPlacement(kind)) resume();
@@ -487,7 +555,8 @@ function createGame(hud, bus, engine) {
     },
   });
   if (orbit) void orbit.boot();
-  else hud.setSaved(Boolean(validSave(saves.load())));
+  else refreshTitle();
+  window.addEventListener('storage', event => { if ([null, PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
   // A title-only viewpoint. New or continued play always restores the real player pose.
   camera.position.set(11.6, 5.6, 16.8);
   camera.lookAt(-3.7, 1.2, -0.5);

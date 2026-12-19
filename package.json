@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/*.test.mjs qa-red-dawn/*.test.mjs",
+    "test": "node --test test/*.test.mjs qa-red-dawn/*.test.mjs qa-red-dawn/platform/*.test.mjs",
     "simulate": "node scripts/simulate-terraforming.mjs",
     "test:pacing": "node scripts/simulate-terraforming.mjs --strict-active",
     "build:standalone": "npm run build && node scripts/inline-build.mjs",

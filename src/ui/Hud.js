@@ -112,12 +112,8 @@ export class Hud {
       if (this.mode === 'menu') this.renderMenu();
     });
     for (const [id, fn] of Object.entries({
-      deploy: () => {
-        if (el('continue').hidden) actions.start();
-        else { el('new-confirm').hidden = false; el('cancel-new').focus(); }
-      },
-      'confirm-new': actions.start, 'cancel-new': () => { el('new-confirm').hidden = true; el('deploy').focus(); },
-      continue: actions.continue, 'open-build': () => actions.menu('build'),
+      deploy: actions.start, 'confirm-new': actions.confirmNew, 'cancel-new': actions.cancelNew,
+      continue: actions.continue, 'continue-recovery': actions.recover, 'play-temporary': actions.temporary, 'open-build': () => actions.menu('build'),
       'objective-build': () => {
         this.selectedBuild = 'wind_turbine';
         actions.menu('build');
@@ -153,6 +149,42 @@ export class Hud {
     text(el('startup-error'), message);
     el('deploy').disabled = true;
     el('continue').disabled = true;
+    el('continue-recovery').disabled = true;
+  }
+
+  setRecoveryTitle(available, primaryExists) {
+    el('continue-recovery').hidden = !available;
+    el('landing').dataset.hasPrimary = String(primaryExists);
+  }
+
+  showSaveNotice(message, temporary = false) {
+    text(el('save-notice'), message);
+    el('save-notice').hidden = !message;
+    el('play-temporary').hidden = !temporary;
+  }
+
+  openNewConfirmation(replace) {
+    this.showSaveNotice('');
+    text(el('new-copy-warning'), replace
+      ? 'Starting over will replace the earlier recovery copy with your current saved expedition. The main slot changes only when the new expedition saves.'
+      : 'Your current saved expedition will be kept as a separate recovery copy before the new expedition starts.');
+    text(el('confirm-new'), replace ? 'Replace recovery copy and start over' : 'Make recovery copy and start over');
+    el('new-confirm').hidden = false;
+    el('cancel-new').focus();
+  }
+
+  closeNewConfirmation() {
+    el('new-confirm').hidden = true;
+    el('deploy').focus();
+  }
+
+  setRecoveryMode(active, temporary = false) {
+    el('save').disabled = temporary;
+    el('recovery-slot-label').hidden = !active;
+    text(el('save'), active ? 'Save recovery copy' : 'Save game');
+    text(el('load'), active ? 'Load recovery copy' : 'Load game');
+    text(el('confirm-load'), active ? 'Load saved recovery copy' : 'Load saved game');
+    text(el('load-copy-warning'), active ? 'Replace unsaved recovery progress with the saved recovery copy?' : 'Load saved expedition? This replaces unsaved progress.');
   }
 
   setSaved(available) {

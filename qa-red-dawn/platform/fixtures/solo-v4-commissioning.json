@@ -1,0 +1,80 @@
+{
+  "version": 4,
+  "savedAt": 1700000000000,
+  "player": {
+    "x": -19,
+    "z": 26,
+    "yaw": 0.12,
+    "pitch": -0.07,
+    "jetpackUnlocked": false,
+    "jetpackFuel": 1
+  },
+  "environment": {
+    "dayTime": 0.62,
+    "dayCount": 3
+  },
+  "stats": {
+    "oxygen": 88,
+    "hydration": 76,
+    "health": 97
+  },
+  "inventory": {
+    "items": {
+      "iron": 9,
+      "titanium": 5,
+      "ice": 2,
+      "water_bottle": 2
+    }
+  },
+  "buildings": [
+    {
+      "kind": "wind_turbine",
+      "x": 20,
+      "z": 13,
+      "rotY": 0.196
+    },
+    {
+      "kind": "drill_t1",
+      "x": 24,
+      "z": 15,
+      "rotY": 0.392
+    }
+  ],
+  "resources": [
+    {
+      "id": "iron_0",
+      "remaining": 0
+    },
+    {
+      "id": "cobalt_0",
+      "remaining": 1,
+      "progress": 0.42
+    }
+  ],
+  "terraform": {
+    "schema": 1,
+    "values": {
+      "oxygen": 0,
+      "heat": 33,
+      "pressure": 42,
+      "biomass": 0,
+      "water": 0
+    },
+    "stage": 0,
+    "surveyDone": false,
+    "fieldJobsDone": [
+      0
+    ]
+  },
+  "expeditions": {
+    "schema": 1,
+    "active": "shelf-core",
+    "progress": {
+      "shelf-core": {
+        "step": 3,
+        "elapsed": 15.25,
+        "running": true
+      }
+    }
+  }
+}

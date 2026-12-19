@@ -110,15 +110,18 @@
           <div class="landing-actions">
             <button type="button" id="continue" data-testid="continue-game" hidden>Continue saved expedition <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
             <button type="button" id="deploy" data-testid="deploy">Begin expedition <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+            <button type="button" id="continue-recovery" data-testid="continue-recovery" hidden>Continue recovery copy</button>
             <a id="root-online-entry" hidden>Play online</a>
           </div>
           <div id="new-confirm" hidden>
-            <div class="title-note" id="confirm-start-copy"><strong>Start a new expedition?</strong><p>Starting over replaces this browser's saved expedition when the game next saves.</p></div>
+            <div class="title-note" id="confirm-start-copy"><strong>Start a new expedition?</strong><p id="new-copy-warning"></p></div>
             <div class="title-actions">
-              <button type="button" id="confirm-new" data-testid="confirm-new-game" aria-describedby="confirm-start-copy">Start over <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+              <button type="button" id="confirm-new" data-testid="confirm-new-game" aria-describedby="confirm-start-copy">Make recovery copy and start over <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
               <button type="button" id="cancel-new">Cancel</button>
             </div>
           </div>
+          <p id="save-notice" role="alert" hidden></p>
+          <button type="button" id="play-temporary" data-testid="play-temporary" hidden>Play without saving</button>
           <label class="setting title-switch"><input type="checkbox" id="pointer-lock" checked> Capture mouse for first-person look</label>
         </div>
         <div class="landing-footer"><span>PLANETARY TERRAFORMING PROGRAM</span><span>01 / FIELD OPERATIONS</span></div>
@@ -147,9 +150,10 @@
         <section class="field-card pause-save">
           <div class="panel-code">Local save</div><h3>Expedition paused</h3>
           <p>World simulation is paused. Saves stay in this browser.</p>
+          <p id="recovery-slot-label" hidden>RECOVERY COPY · separate from the main save</p>
           <p id="pause-save-status" class="save-status" role="status" hidden></p>
           <div class="save-actions"><button type="button" id="resume" class="menu-primary">Resume</button><button type="button" id="save" data-testid="save-game">Save game</button><button type="button" id="load" data-testid="load-game">Load game</button></div>
-          <div id="load-confirm" hidden><p><strong>Load saved expedition?</strong> This replaces unsaved progress.</p><div class="save-actions"><button type="button" id="confirm-load" class="menu-primary" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div></div>
+          <div id="load-confirm" hidden><p id="load-copy-warning">Load saved expedition? This replaces unsaved progress.</p><div class="save-actions"><button type="button" id="confirm-load" class="menu-primary" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div></div>
         </section>
         <section class="field-card pause-settings"><div class="panel-code">Preferences</div><h3>Settings</h3>
           <div class="game-settings"><label class="setting"><span>Mute audio</span><input type="checkbox" id="mute"></label><label class="setting"><span>Capture mouse</span><input type="checkbox" id="pause-pointer-lock" checked></label><label class="setting"><span>Show touch controls</span><input type="checkbox" id="touch-setting"></label><label class="setting"><span>Render shadows</span><input type="checkbox" id="shadows" checked></label></div>
@@ -162,11 +166,11 @@
   </div>
   <script type="module">
 (() => {
-  const startButtons = new Set(['deploy', 'continue', 'confirm-new']);
+  const startButtons = new Set(['deploy', 'continue', 'continue-recovery', 'confirm-new', 'play-temporary']);
   document.addEventListener('click', (event) => {
     const start = event.target instanceof Element && event.target.closest('button');
     if (!event.isTrusted || !start || start.disabled || !startButtons.has(start.id)) return;
-    if (start.id === 'deploy' && !document.getElementById('continue')?.hidden) return;
+    if (start.id === 'deploy' && document.getElementById('landing')?.dataset.hasPrimary === 'true') return;
     if (!matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints < 1 ||
         Math.min(screen.width, screen.height) > 760) return;
     const root = document.documentElement;

@@ -1056,3 +1056,20 @@
   html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar:not(:empty)) {background:#231a16ed;border:1px solid #8d7362;border-radius:13px;padding:2px;gap:3px}
   html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar) button {min-height:40px;border-radius:10px}
 }
+
+/* Local recovery controls keep the current title and independent Online slot. */
+#landing .landing-actions #continue-recovery {background:#211f1c;color:#f2dbc5;border-color:#9c735a;box-shadow:none}
+#save-notice {margin:.45rem 0;color:#ffd6ad;font-size:.8rem}
+#recovery-slot-label {margin:.5rem 0;color:#ffbe91;font-size:.76rem;font-weight:700}
+#play-temporary {margin:.2rem 0;min-height:44px}
+@media (orientation:landscape) and (max-height:360px) {
+  #landing:has(#continue-recovery:not([hidden]),#new-confirm:not([hidden]),#play-temporary:not([hidden])) .landing-frame {
+    padding-block:max(9px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-bottom,0px));
+    padding-inline:max(var(--title-gutter),calc(env(safe-area-inset-left,0px) + 6px)) max(var(--title-gutter),calc(env(safe-area-inset-right,0px) + 6px));gap:4px;
+  }
+  #landing:has(#continue-recovery:not([hidden]),#new-confirm:not([hidden])) .landing-copy {width:min(560px,100%)}
+  #landing:has(#continue-recovery:not([hidden]),#new-confirm:not([hidden])) h1 {font-size:clamp(38px,13vh,49px);margin-block:4px 6px}
+  #landing:has(#continue-recovery:not([hidden]),#new-confirm:not([hidden])) :is(.landing-actions,.title-actions) {gap:6px;margin-top:6px}
+  #landing:has(#new-confirm:not([hidden])) .landing-copy>.setting {display:none}
+  #landing:has(#continue-recovery:not([hidden])):not(:has(#new-confirm:not([hidden]))) .landing-footer {display:none}
+}
