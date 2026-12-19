@@ -14,6 +14,7 @@
 
 ## Existing review limits
 
-- Snap Extension Foundation chooses orientation from the front doorway. The generic Rotate control is visible but has no effect on it. Build the shell, door and connector separately.
+- Snap Extension Foundation aims through a free front or left Pressure Door from outside, with the existing catalog option and price (**3 Iron and 1 Titanium**). An existing front link does not use the left socket. The ordinary platform snaps six metres away, faces back automatically, and adds no save field. A used socket, unsafe terrain or blocked gap refuses without charging you.
+- Build the shell and pressure door separately, then join the left-side branch with the Side Pressure Connector. Nothing is auto-purchased. The foundation gives an exact refund on removal if the suit has space. The generic Rotate control still has no effect in either snap direction.
 - The opt-in `?coop-preview=1` panel is an offline interface only. It cannot create or join rooms and does not change the solo save. The Left Pressure Door and Side Pressure Connector are solo-only in this review.
 - Desktop and emulated touch review does not establish physical-device performance or a full campaign. The 6–8 hour active pacing target is still unmet.

@@ -159,20 +159,24 @@ export class HabitatSite {
     let selected=null, best=EXTENSION_REACH;
     for (const room of this.layout.rooms) {
       if (!room.shell || !room.seal) continue;
-      const from=roomLocal(room,x,z), next=roomLocal(room,x+this.dir.x,z+this.dir.z);
-      const dz=next.z-from.z;
-      if (from.z<=EDGE || dz>=-1e-5) continue;
-      const distance=(EDGE-from.z)/dz;
-      if (distance>=best) continue;
-      const across=from.x+distance*(next.x-from.x), up=y+distance*this.dir.y-room.y;
-      if (Math.abs(across)>.76 || up<.1 || up>2.2) continue;
-      selected=room;
-      best=distance;
+      const apertures=room.leftDoor ? [['front', room.turn],['left',(room.turn+3)%4]] : [['front',room.turn]];
+      for (const [sourcePort,turn] of apertures) {
+        const aperture=sourcePort==='front' ? room : {...room,turn};
+        const from=roomLocal(aperture,x,z), next=roomLocal(aperture,x+this.dir.x,z+this.dir.z);
+        const dz=next.z-from.z;
+        if (from.z<=EDGE || dz>=-1e-5) continue;
+        const distance=(EDGE-from.z)/dz;
+        if (distance>=best) continue;
+        const across=from.x+distance*(next.x-from.x), up=y+distance*this.dir.y-room.y;
+        if (Math.abs(across)>.76 || up<.1 || up>2.2) continue;
+        selected={sourceId:room.id,sourcePort};
+        best=distance;
+      }
     }
     if (!selected) return undefined;
     // The opening itself is empty; ordinary mesh picks reject other habitat pieces in front of it.
     const occluder=this.pick(camera,EXTENSION_REACH);
-    return occluder && occluder.distance<best-.035 ? undefined : selected.id;
+    return occluder && occluder.distance<best-.035 ? undefined : selected;
   }
 
   preview(camera) {
@@ -181,7 +185,7 @@ export class HabitatSite {
     const length=Math.hypot(this.dir.x,this.dir.z) || 1;
     const {x,z}=camera.position;
     const pose={x:x+5.1*this.dir.x/length,z:z+5.1*this.dir.z/length,turn:this.ghost.turn,player:camera.position};
-    if (this.ghost.kind==='extension') pose.sourceId=this.aimExtension(camera);
+    if (this.ghost.kind==='extension') Object.assign(pose,this.aimExtension(camera));
     this.ghost.pose=pose;
     const result=this.layout.candidate(this.ghost.kind,pose);
     const funded=this.inventory.canAfford(HABITAT[this.ghost.kind].cost);

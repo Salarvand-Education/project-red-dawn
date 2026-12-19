@@ -104,16 +104,18 @@ export class HabitatLayout {
     return {ok:true,anchor:nearest};
   }
 
-  extensionCandidate(sourceId,player) {
-    const source=this.rooms.find(room=>room.id===sourceId && room.shell && room.seal);
+  extensionCandidate(sourceId,player,sourcePort='front') {
+    if (sourcePort!=='front' && sourcePort!=='left') return {ok:false,reason:'Invalid doorway.'};
+    const source=this.rooms.find(room=>room.id===sourceId && room.shell && room.seal && (sourcePort==='front' || room.leftDoor));
     if (!source) return {ok:false,reason:'Aim through an existing Pressure Door from outside.'};
-    if (this.connected(source.id)) return {ok:false,reason:'This doorway already has a connector.'};
-    const yaw=source.turn*QUARTER, fx=Math.round(Math.sin(yaw)), fz=Math.round(Math.cos(yaw));
-    const x=source.x+ROOM_SPACING*fx, z=source.z+ROOM_SPACING*fz, turn=mod4(source.turn+2);
+    if (this.connected(source.id,sourcePort)) return {ok:false,reason:'This doorway already has a connector.'};
+    const doorTurn=sourcePort==='left' ? mod4(source.turn+3) : source.turn;
+    const yaw=doorTurn*QUARTER, fx=Math.round(Math.sin(yaw)), fz=Math.round(Math.cos(yaw));
+    const x=source.x+ROOM_SPACING*fx, z=source.z+ROOM_SPACING*fz, turn=mod4(doorTurn+2);
     const placement=this.candidate('foundation',{x,z,turn,player});
     if (!placement.ok) return placement;
     const {anchor}=placement;
-    if (player && (roomLocal(source,player.x,player.z).z<=EDGE ||
+    if (player && (roomLocal({...source,turn:doorTurn},player.x,player.z).z<=EDGE ||
         Math.hypot(player.x-x,player.z-z)>EXTENSION_REACH)) {
       return {ok:false,reason:'Stand near the expansion space and face the doorway.',anchor};
     }
@@ -128,10 +130,10 @@ export class HabitatLayout {
     return placement;
   }
 
-  candidate(kind,{x,z,turn=0,player,sourceId}) {
+  candidate(kind,{x,z,turn=0,player,sourceId,sourcePort}) {
     if (!Object.hasOwn(HABITAT,kind) || !Number.isFinite(x) || !Number.isFinite(z)) return {ok:false,reason:'Invalid habitat placement.'};
     if (kind==='connector' || kind==='branchConnector') return this.connectorCandidate(x,z,player,kind==='branchConnector');
-    if (kind==='extension') return this.extensionCandidate(sourceId,player);
+    if (kind==='extension') return this.extensionCandidate(sourceId,player,sourcePort);
     if (kind === 'foundation') {
       if (this.rooms.length >= MAX_ROOMS) return {ok:false,reason:'Habitat limit reached.'};
       x=cell(x); z=cell(z);
