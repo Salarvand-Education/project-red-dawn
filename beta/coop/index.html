@@ -4687,7 +4687,7 @@ var ly=class{constructor(e){this.terrain=e,this.priority=47,this.group=new yi,th
 _updateLook(){
   const input = this.input;
   input.consumeLook(this._look);
-  const sensitivity = input.touchUI ? s2 : input.pointerLocked ? o2 : CAMERA_DRAG_SENSITIVITY;
+  const sensitivity = input.touchUI ? (document.documentElement.classList.contains("rd-coop-on") ? .0066 : s2) : input.pointerLocked ? o2 : CAMERA_DRAG_SENSITIVITY;
   if (Number.isFinite(this._look.x) && this._look.x !== 0) {
     const yaw = this.yaw - this._look.x * sensitivity;
     this.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
@@ -5793,6 +5793,56 @@ html.rd-coop-on :is(#mission,#telemetry,#hotbar,#expedition-live-action,#expedit
 html.rd-coop-on :is(#open-expeditions,#save,#load),
 html.rd-coop-on #menu-tabs [data-open=expedition]{display:none!important}
 
+</style>
+<style id="rd-coop-touch-refresh">
+/* Backport the approved solo touch lanes without enabling solo HUD or actions in a room. */
+@media (orientation:landscape) and (max-height:560px), (orientation:portrait) and (max-width:560px) {
+  html.rd-coop-on.phone-landscape .show-touch #game-ui {
+    --ct-left:max(14px,calc(var(--safe-l,0px) + 8px));
+    --ct-right:max(14px,calc(var(--safe-r,0px) + 8px));
+    --ct-bottom:max(16px,calc(var(--safe-b,0px) + 8px));
+    --ct-key:44px;--ct-gap:8px;--ct-pad:168px;
+    --ct-stick:clamp(80px,calc(var(--play-h) * .245),104px);
+    --ct-stick-inset:clamp(18px,calc(var(--play-w) * .037),38px);
+    --ct-stick-lift:clamp(14px,calc(var(--play-h) * .05),22px);
+    --ct-bar-left:calc(var(--ct-left) + var(--ct-stick-inset) + var(--ct-stick) + 10px);
+    --ct-bar-right:calc(var(--ct-right) + var(--ct-pad) + 8px);
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #touch-controls {
+    inset:auto var(--ct-right) var(--ct-bottom) var(--ct-left);align-items:flex-end;
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #joystick {
+    width:var(--ct-stick);height:var(--ct-stick);flex:none;
+    margin:0 0 var(--ct-stick-lift) var(--ct-stick-inset);
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #joystick i {width:36px;height:36px;margin:-18px}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #rd-touch-tools {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ct-gap);width:var(--ct-pad);
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #touch-actions {display:contents}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #rd-touch-tools :is(#flashlight-toggle,#touch-reset-view,#touch-actions button) {
+    position:static;inset:auto;min-width:var(--ct-key);width:100%;height:var(--ct-key);min-height:var(--ct-key);
+    border-radius:12px;padding:0 3px;white-space:normal;font-size:.66rem;line-height:1.1;touch-action:none;
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #rd-touch-tools #flashlight-toggle {grid-area:1 / 1;touch-action:manipulation}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-reset-view {grid-area:1 / 2;touch-action:manipulation}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-jump {grid-area:2 / 1}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-interact {grid-area:2 / 2 / auto / -1}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #quickbar {
+    inset:auto var(--ct-bar-right) var(--ct-bottom) var(--ct-bar-left);
+    max-width:calc(var(--play-w) - var(--ct-bar-left) - var(--ct-bar-right));
+    transform:none;margin-inline:auto;width:fit-content;justify-content:center;padding:3px 4px;border-radius:18px;
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #shortcuts {width:auto;flex-wrap:nowrap;gap:4px}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #shortcuts button {
+    min-width:44px;min-height:44px;padding-inline:7px;font-size:.68rem;border-radius:12px;
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #placement-controls {
+    top:auto;bottom:calc(var(--ct-bottom) + 105px);max-width:calc(var(--play-w) - var(--ct-left) - var(--ct-right));
+  }
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #placement-controls button {min-height:44px}
+  html.rd-coop-on.phone-landscape .show-touch #game-ui #toast {bottom:calc(var(--ct-bottom) + 158px)}
+}
 </style>
 </head>
 <body>
