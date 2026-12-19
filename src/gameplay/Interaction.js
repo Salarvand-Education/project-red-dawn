@@ -174,6 +174,16 @@ export class Interaction {
       return;
     }
 
+    const authored = this.authoredRuin?.target();
+    const ruin = authored ?? this.surveyWreck?.target();
+    if (ruin) {
+      this._stopMining();
+      this._setTarget(ruin, { kind: 'station', id: ruin.id, name: ruin.name });
+      this.hud.setPrompt(ruin.read || this.input.touchUI ? ruin.label : `<kbd>E</kbd> ${ruin.label}`);
+      if (pressedInteract) (authored ? this.authoredRuin : this.surveyWreck).claim(ruin.id);
+      return;
+    }
+
     // ---- raycast: resource + building
     camera.getWorldDirection(this._dir);
     const origin = camera.position;

@@ -13,6 +13,11 @@ export const CRAFT_RECIPES = {
     station: true,
     desc: `Restores ${BALANCE.survival.capsuleEffect}% oxygen when used.`,
   },
+  field_oxygen_capsule: {
+    id: 'field_oxygen_capsule', name: 'Field Oxygen Capsule', output: 'oxygen_capsule', qty: 1,
+    cost: { cobalt: 1, silicon: 1 }, station: true,
+    desc: 'Makes one standard capsule using a silicon shell and less cobalt.',
+  },
   water_bottle: {
     id: 'water_bottle',
     name: 'Water Bottle',

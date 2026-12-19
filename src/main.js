@@ -34,6 +34,16 @@ import { VesperTerrain, VESPER_ORE } from './world/VesperTerrain.js';
 import { VesperEnvironment } from './world/VesperEnvironment.js';
 import { SoloAutomation, isAutomationStructure } from './gameplay/SoloAutomation.js';
 import { automationRows } from './gameplay/AutomationPanel.js';
+import { hasRuinBlueprint, newRuinState, performRuinAction, restoreRuin, RUIN, ruinBlocksMove, ruinContainsSolid, ruinReservesBuild, ruinTargetAt } from './gameplay/AuthoredRuin.js';
+import { createAuthoredRuinView } from './world/AuthoredRuinView.js';
+import { initialWreckState, makeSurveyWreck, planWreckAction, restoreWreck, wreckBlocksMove, wreckPointSolid, wreckReservesBuild, wreckTarget } from './gameplay/SurveyWreck.js';
+import { createSurveyWreckView } from './world/SurveyWreckView.js';
+
+const localFlags = new URLSearchParams(location.search);
+const wreckEnabled = import.meta.env.DEV && localFlags.get('survey-wreck') === '1';
+const authoredRuinEnabled = import.meta.env.DEV && (localFlags.get('authored-ruin') === '1' || wreckEnabled);
+const wreckSeed = localFlags.get('wreck-seed');
+const explorationSlot = wreckEnabled ? 'project-red-dawn:survey-wreck:dev:v1' : authoredRuinEnabled ? 'project-red-dawn:authored-ruin:dev:v1' : undefined;
 
 const element = id => document.getElementById(id);
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -122,7 +132,10 @@ function createGame(hud, bus, engine, orbitScene) {
   if (vesper) element('hud-brand').querySelector('b').textContent = 'VESPER BASIN';
   const input = new InputManager(canvas, bus);
   const audio = new AudioManager(bus);
-  const saves = new SaveManager();
+  const saves = new SaveManager({storageKey: explorationSlot});
+  let exploration = newRuinState();
+  let wreck = initialWreckState(wreckSeed);
+  let wreckPlan = null, wreckView = null;
   const savedSettings = saves.loadSettings() ?? {};
   const settings = {
     pointerLock: savedSettings.pointerLock !== false,
@@ -168,7 +181,15 @@ function createGame(hud, bus, engine, orbitScene) {
     discoverAutomationVein: node => automation.discover(node),
   });
   world.blocksMove = createSolidWorld(pod, props, resources, () => world.buildings);
-  world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => world.buildings);
+  const ruinView = authoredRuinEnabled ? createAuthoredRuinView(scene, terrain) : null;
+  if (ruinView || wreckEnabled) world.authoredSiteReserves = (x,z,r) => {
+    if (ruinView && ruinReservesBuild(x,z,r)) return 'Keep the Signal Shelter paths clear';
+    if (wreckEnabled && wreckReservesBuild(x,z,r)) return 'Keep the Survey Wreck paths clear';
+    return '';
+  };
+  const staticBoxes = [...(ruinView?.bounds ?? [])];
+  const authoredBoxes = staticBoxes.length;
+  world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => world.buildings, staticBoxes);
   // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
   if (resources.group.parent !== scene) scene.add(resources.group);
   const expeditions = new ExpeditionManager(bus, {
@@ -182,7 +203,7 @@ function createGame(hud, bus, engine, orbitScene) {
   const expeditionSites = new ExpeditionSites(scene, terrain, EXPEDITION_SITES);
   const terrainBlocks = world.blocksMove;
   const landmarksBlock = expeditionFootprints(expeditionSites.sites);
-  world.blocksMove = (fx, fz, x, z) => terrainBlocks(fx, fz, x, z) || landmarksBlock(fx, fz, x, z);
+  world.blocksMove = (fx, fz, x, z) => terrainBlocks(fx, fz, x, z) || landmarksBlock(fx, fz, x, z) || (authoredRuinEnabled && ruinBlocksMove(fx, fz, x, z)) || (wreckPlan && wreckBlocksMove(wreckPlan,wreck,fx,fz,x,z));
   bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
     getPlayerPosition: () => player.position,
@@ -190,6 +211,8 @@ function createGame(hud, bus, engine, orbitScene) {
     expeditions,
   });
   const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene });
+  if (ruinView) interaction.authoredRuin = { target: () => ruinTargetAt(exploration, player.position), claim: claimArchiveAction };
+  if (wreckEnabled) interaction.surveyWreck = { target: () => wreckPlan && wreckTarget(wreckPlan,wreck,player.position), claim: claimWreck };
   for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, automation, audio]) engine.addSystem(system);
 
   let orbit = null;
@@ -221,13 +244,15 @@ function createGame(hud, bus, engine, orbitScene) {
     hud.setGuide(closest ? `Nearest ${RESOURCE_TYPES[needed].name} · ${Math.round(closest.distance)} m ${direction(closest.node.x - x, closest.node.z - z)}` : '');
   }
 
-  const saveData = () => ({
+  const saveData = (explorationOverride = exploration, wreckOverride = wreck, inventoryOverride = inventory.serialize()) => ({
     player: { x: player.position.x, z: player.position.z, yaw: player.yaw, pitch: player.pitch,
       jetpackUnlocked: player.jetpackUnlocked, jetpackFuel: player.jetpackFuel },
-    environment: environment.getTime(), stats: stats.serialize(), inventory: inventory.serialize(),
+    environment: environment.getTime(), stats: stats.serialize(), inventory: inventoryOverride,
     buildings: build.serialize(), resources: resources.serialize(), terraform: terraform.serialize(),
     expeditions: expeditions.serialize(),
     automation: automation.serialize(),
+    ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
+    ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
   });
   const validSave = data => Boolean(data && !Array.isArray(data) && (
     [data.player, data.stats, data.inventory, data.terraform, data.terraforming, data.environment, data.time].some(value => value && typeof value === 'object' && !Array.isArray(value)) ||
@@ -252,6 +277,46 @@ function createGame(hud, bus, engine, orbitScene) {
     if (manual) hud.menuMessage(ok ? 'Saved to this browser.' : 'Save failed. Browser storage may be full or unavailable.');
   }
 
+  function claimArchiveAction(id) {
+    if (mode !== 'play' || !ruinView) return;
+    const result = performRuinAction(exploration, player.position, id, next => saves.save(saveData(next)));
+    exploration = result.state;
+    if (result.outcome === 'awarded') {
+      ruinView.setArchiveState(exploration);
+      hud.setSaved(true);
+      saveTime = 0;
+      if (result.archiveRevealed) hud.toast(result.blueprintAwarded ? 'Blueprint saved. The Second Signal clue is on the map.' : 'The Second Signal: both clues linked. Check the Field Expeditions map.');
+      else if (result.blueprintAwarded) hud.toast('Blueprint recovered and saved: Field Oxygen Capsule.');
+      else if (result.id === 'downlink') hud.toast('Shelter flight seal archived.');
+      else hud.toast('Evidence saved in the Field Expeditions map.');
+    } else if (result.outcome === 'save-failed') hud.toast('Could not save the discovery. Make room in browser storage and try again.');
+  }
+
+  function syncWreckScene() {
+    if (!wreckEnabled) return;
+    if (!wreckPlan || wreckPlan.seed !== wreck.seed) {
+      wreckView?.dispose();
+      wreckPlan = makeSurveyWreck(wreck.seed);
+      wreckView = createSurveyWreckView(scene,terrain,wreckPlan);
+    }
+    const boxes = wreckView.update(wreck);
+    staticBoxes.splice(authoredBoxes,staticBoxes.length-authoredBoxes,...boxes);
+  }
+
+  function claimWreck(id) {
+    if (mode !== 'play' || !wreckPlan) return;
+    const result = planWreckAction({plan:wreckPlan,state:wreck,pose:player.position,id,stock:inventory.serialize()});
+    if (result.outcome === 'full') { hud.toast('Not enough room for the whole salvage packet. It is still in the vault.'); return; }
+    if (result.outcome !== 'card' && result.outcome !== 'salvage') return;
+    if (!saves.save(saveData(exploration,result.state,result.stock))) { hud.toast('Could not save the recovery. Try again after freeing browser storage.'); return; }
+    wreck = result.state;
+    if (result.outcome === 'salvage') inventory.restore(result.stock);
+    syncWreckScene();
+    saveTime = 0;
+    hud.setSaved(true);
+    hud.toast(result.outcome === 'card' ? 'Access card saved. The wreck vault is open.' : `Salvage saved: ${result.reward.qty} ${result.reward.label}.`);
+  }
+
   function syncFrame() {
     // Update derived state immediately after load, without running the simulation forward.
     environment.update(0, 0, camera);
@@ -266,7 +331,7 @@ function createGame(hud, bus, engine, orbitScene) {
     guide();
   }
 
-  function resetWorld() {
+  function resetWorld(wreckSnapshot = null) {
     build.cancelPlacement();
     build.clearAll();
     automation.reset();
@@ -274,6 +339,10 @@ function createGame(hud, bus, engine, orbitScene) {
     resources.reset();
     terraform.reset();
     expeditions.reset();
+    exploration = newRuinState();
+    ruinView?.setArchiveState(exploration);
+    wreck = restoreWreck(wreckSnapshot,wreckSeed);
+    syncWreckScene();
     terraform.applyVisuals({ instant: true });
     resources.setStage(0);
     stats.reset();
@@ -287,12 +356,12 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function restore(data) {
     if (!validSave(data)) return false;
-    resetWorld();
+    resetWorld(data.surveyWreck);
     const snapshot = data.player ?? {};
     const limit = BALANCE.build.worldLimit;
     const x = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
     const z = finite(snapshot.z) ? snapshot.z : POD.spawn.z;
-    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z);
+    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z) && (!authoredRuinEnabled || !ruinContainsSolid(x,z)) && (!wreckPlan || !wreckPointSolid(wreckPlan,wreck,x,z));
     player.setPose({ x: safePose ? x : POD.spawn.x, z: safePose ? z : POD.spawn.z,
       yaw: finite(snapshot.yaw) ? Math.atan2(Math.sin(snapshot.yaw), Math.cos(snapshot.yaw)) : 0,
       pitch: clampCameraPitch(snapshot.pitch) });
@@ -308,6 +377,7 @@ function createGame(hud, bus, engine, orbitScene) {
     resources.restore(data.resources);
     automation.restore(data.automation);
     expeditions.restore(data.expeditions);
+    if (ruinView) { exploration = restoreRuin(data.exploration); ruinView.setArchiveState(exploration); }
     syncFrame();
     return true;
   }
@@ -354,6 +424,11 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function refreshTitle() {
     if (mode !== 'title' || orbit) return;
+    if (explorationSlot) {
+      hud.setSaved(Boolean(validSave(saves.load())));
+      hud.setRecoveryTitle(false, saves.has());
+      return;
+    }
     const state = recovery.snapshot();
     hud.setSaved(Boolean(validSave(saves.load())));
     hud.setRecoveryTitle(Boolean(state.ok && decodeRecovery(state.recovery, validSave)), Boolean(state.ok && state.primary !== null));
@@ -376,6 +451,13 @@ function createGame(hud, bus, engine, orbitScene) {
   function requestNew() {
     if (mode !== 'title') return;
     if (orbit) { start(false); return; }
+    if (explorationSlot) {
+      const snapshot = saves.load();
+      if (!snapshot) { start(false); return; }
+      pendingNew = { experimental: JSON.stringify(snapshot) };
+      hud.openNewConfirmation('preview');
+      return;
+    }
     const state = recovery.snapshot();
     if (!state.ok) { hud.showSaveNotice('Browser storage is unavailable. You can still play a temporary expedition without saving.', true); return; }
     if (state.primary === null) { start(false); return; }
@@ -387,6 +469,16 @@ function createGame(hud, bus, engine, orbitScene) {
     if (mode !== 'title' || orbit || !pendingNew) return;
     const pending = pendingNew;
     pendingNew = null;
+    if (explorationSlot) {
+      if (pending.experimental !== JSON.stringify(saves.load())) {
+        hud.closeNewConfirmation();
+        hud.showSaveNotice('The local preview save changed. Check it before starting over.');
+        refreshTitle();
+        return;
+      }
+      start(false);
+      return;
+    }
     const replaceReviewed = pending.recovery !== null && pending.recovery !== pending.primary;
     const result = recovery.archiveBeforeNew(pending, replaceReviewed);
     if (!result.ok) {
@@ -399,7 +491,7 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function startRecovery() {
-    if (mode !== 'title' || orbit) return;
+    if (mode !== 'title' || orbit || explorationSlot) return;
     pendingNew = null;
     const session = recovery.open(validSave);
     if (!session || !restore(session.initial)) { hud.showSaveNotice('No playable recovery copy was found.'); refreshTitle(); return; }
@@ -423,6 +515,7 @@ function createGame(hud, bus, engine, orbitScene) {
   function craftLock(id) {
     if (!Object.hasOwn(CRAFT_RECIPES, id)) return 'Unknown recipe';
     const recipe = CRAFT_RECIPES[id];
+    if (id === RUIN.blueprintId && (!authoredRuinEnabled || !hasRuinBlueprint(exploration))) return 'Recover the Signal Shelter blueprint';
     if (recipe.unique) return player.jetpackUnlocked ? 'Upgrade already installed' : '';
     const preview = craftSupplies(inventory, id, { dryRun: true });
     return preview.reason === 'output_full' ? `Make room for ${ITEMS[preview.item].name} before crafting.` : '';
@@ -482,6 +575,8 @@ function createGame(hud, bus, engine, orbitScene) {
   hud.connect({ inventory, build, settings, actions: {
     start: requestNew, confirmNew, cancelNew: () => { pendingNew = null; hud.closeNewConfirmation(); },
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
+    authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
+    surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
     automationTitle: () => automationTarget?.api.def.name ?? 'Field storage',
     automationRows: () => automationRows(automation.inspect(automationTarget), (action, item, quantity) => {
       if (mode !== 'menu' || hud.menu !== 'automation' || !automationTarget) return;
@@ -593,7 +688,7 @@ function createGame(hud, bus, engine, orbitScene) {
   }, orbitScene);
   if (orbit) void orbit.boot();
   else refreshTitle();
-  window.addEventListener('storage', event => { if ([null, PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
+  window.addEventListener('storage', event => { if ([null, explorationSlot ?? PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
   // A title-only viewpoint. New or continued play always restores the real player pose.
   camera.position.set(11.6, 5.6, 16.8);
   camera.lookAt(-3.7, 1.2, -0.5);
@@ -605,6 +700,10 @@ const bus = new EventBus();
 const hud = new Hud(bus);
 async function boot() {
   try {
+    if (explorationSlot && localFlags.get('orbit') === 'review') {
+      hud.setTitleError('Open one local preview at a time. Remove either the orbit or the exploration option from the address.');
+      return;
+    }
     const orbitScene = await readOrbitSceneContext();
     createGame(hud, bus, new Engine(element('world'), bus), orbitScene);
   } catch (error) {

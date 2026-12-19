@@ -26,7 +26,7 @@ function cameraTerrainHeight(terrain, x, z) {
   return u + v <= 1 ? a + u * (d - a) + v * (b - a) : c + (1 - u) * (b - c) + (1 - v) * (d - c);
 }
 
-export function createCameraCollision(terrain, pod, props, resources, buildings) {
+export function createCameraCollision(terrain, pod, props, resources, buildings, staticBoxes = []) {
   const cellSize = 8;
   const cells = new Map();
   const matrix = new THREE.Matrix4();
@@ -75,6 +75,7 @@ export function createCameraCollision(terrain, pod, props, resources, buildings)
   return (out, x, y, z, r, previous) => {
     y = Math.max(y, terrainFloor(x, z, r));
     active.length = 0;
+    for (const box of staticBoxes) if (coversXZ(box, x, z, 1)) active.push(box);
     // A one-cell border permits escape and floor checks beyond the current cell.
     for (let ix = cell(x) - 1; ix <= cell(x) + 1; ix++) for (let iz = cell(z) - 1; iz <= cell(z) + 1; iz++) {
       const entries = cells.get(key(ix, iz));

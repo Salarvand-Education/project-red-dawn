@@ -1,4 +1,6 @@
 import { ITEMS } from '../player/Inventory.js';
+import { authoredRuinRow } from './AuthoredRuinMap.js';
+import { surveyWreckRow } from './SurveyWreckMap.js';
 import { STRUCTURES, describeStructure } from '../gameplay/Machines.js';
 import { STRUCTURE_COSTS, STRUCTURE_ORDER, CRAFT_RECIPES, CRAFT_ORDER } from '../gameplay/Recipes.js';
 import { BALANCE, PHASE_RESOURCES, STAGES } from '../gameplay/TerraformBalance.js';
@@ -166,6 +168,13 @@ export class Hud {
 
   openNewConfirmation(replace) {
     this.showSaveNotice('');
+    if (replace === 'preview') {
+      text(el('new-copy-warning'), 'The next save replaces only this local preview expedition. The main save and recovery copy are not changed.');
+      text(el('confirm-new'), 'Start preview over');
+      el('new-confirm').hidden = false;
+      el('cancel-new').focus();
+      return;
+    }
     text(el('new-copy-warning'), replace
       ? 'Starting over will replace the earlier recovery copy with your current saved expedition. The main slot changes only when the new expedition saves.'
       : 'Your current saved expedition will be kept as a separate recovery copy before the new expedition starts.');
@@ -489,6 +498,8 @@ export class Hud {
     }
     if (routes.childElementCount) rows.push(routes);
     if (rows.length === 1) rows.push(node('p', 'No expedition routes are available at this stage.', 'detail'));
+    if (this.actions.authoredRuin) rows.splice(1, 0, authoredRuinRow(this.actions.authoredRuin()));
+    if (this.actions.surveyWreck) rows.splice(1, 0, surveyWreckRow(this.actions.surveyWreck()));
     return rows;
   }
 
@@ -658,7 +669,7 @@ export class Hud {
       });
       return button;
     };
-    if (craft) nav.replaceChildren(node('h3', 'Station recipes'), ...CRAFT_ORDER.map(catalogRow));
+    if (craft) nav.replaceChildren(node('h3', 'Station recipes'), ...(this.actions.authoredRuin ? [...CRAFT_ORDER, 'field_oxygen_capsule'] : CRAFT_ORDER).map(catalogRow));
     else {
       const unowned = order.filter(key => !carried.includes(key));
       nav.replaceChildren(node('h3', 'Carried stock'), ...carried.map(catalogRow),

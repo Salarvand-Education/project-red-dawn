@@ -105,6 +105,8 @@ export class BuildSystem {
     if (locked) return { valid: false, reason: locked };
     if (this.world.isSubmerged?.(x, z)) return { valid: false, reason: 'Choose dry ground' };
     if (r > WORLD_LIMIT) return { valid: false, reason: 'Outside the survey zone' };
+    const reserved = this.world.authoredSiteReserves?.(x, z, def.radius);
+    if (reserved) return { valid: false, reason: reserved };
     if (r < POD_CLEAR_RADIUS + def.radius) return { valid: false, reason: 'Too close to the landing pod' };
     if (this.terrain.getSlopeAt(x, z) > MAX_SLOPE) return { valid: false, reason: 'Ground too steep' };
 

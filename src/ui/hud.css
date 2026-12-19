@@ -1073,3 +1073,7 @@
   #landing:has(#new-confirm:not([hidden])) .landing-copy>.setting {display:none}
   #landing:has(#continue-recovery:not([hidden])):not(:has(#new-confirm:not([hidden]))) .landing-footer {display:none}
 }
+
+.ruin-map.item { max-width: 520px; width: 100%; }
+.ruin-map svg { display: block; width: 100%; max-width: 420px; height: auto; margin-block: .4rem; }
+.ruin-map.item p { line-height: 1.35; }
