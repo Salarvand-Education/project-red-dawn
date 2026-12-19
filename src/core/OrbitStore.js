@@ -1,10 +1,9 @@
 import { BALANCE } from '../gameplay/TerraformBalance.js';
 import { RESOURCE_IDS, CONSUMABLE_IDS } from '../player/Inventory.js';
+import { DESTINATIONS, PRIME_WORLD, WORLDS } from '../world/OrbitDestinations.js';
+export { PRIME_WORLD, RELAY_WORLD, VESPER_WORLD, WORLDS } from '../world/OrbitDestinations.js';
 
 export const ORBIT_SAVE_KEY = 'project-red-dawn:campaign:orbit:v1';
-export const PRIME_WORLD = 'red-dawn';
-export const RELAY_WORLD = 'relay-01';
-export const WORLDS = Object.freeze([PRIME_WORLD, RELAY_WORLD]);
 export const BAGGAGE = Object.freeze({
   items: Object.freeze([...RESOURCE_IDS, ...CONSUMABLE_IDS]), stackKinds: 6, totalUnits: 24,
 });
@@ -34,11 +33,11 @@ function validatedCargo(items) {
   return Object.fromEntries(entries);
 }
 
-// The relay is only a storage/landing fixture. It gets no free cargo on arrival.
-function newRelay() {
+// Fresh worlds never receive physical goods on arrival.
+function newWorld(id) {
   return {
     snapshot: {
-      player: { jetpackUnlocked: false },
+      player: { jetpackUnlocked: false, ...(DESTINATIONS[id].arrivalYaw === undefined ? {} : { yaw: DESTINATIONS[id].arrivalYaw }) },
       stats: { oxygen: 100, hydration: 100, health: 100 },
       environment: { dayTime: BALANCE.day.startsAt, dayCount: 1 },
       inventory: { items: {} }, buildings: [], resources: [],
@@ -148,7 +147,7 @@ export class OrbitStore {
       requireState(validPolicy(blueprintPolicy), 'blueprints', 'Choose keep or reset for imported blueprints.');
       const source = this.#capture(document, from, nextSnapshot, learned);
       const items = validatedCargo(packed);
-      credit(copy(document.worlds[to] ?? newRelay()), items); // Capacity preflight before debit.
+      credit(copy(document.worlds[to] ?? newWorld(to)), items); // Capacity preflight before debit.
       for (const [id, count] of Object.entries(items)) {
         const own = source.snapshot.inventory.items;
         requireState(Object.hasOwn(own, id) && own[id] >= count, 'baggage', `There is not enough ${id} to pack.`);
@@ -167,7 +166,7 @@ export class OrbitStore {
       requireState(action === 'land' || action === 'abort', 'invalid-action', 'Choose land or abort.');
       const source = document.worlds[trip.from];
       const destination = action === 'land' ? trip.to : trip.from;
-      const world = document.worlds[destination] ?? newRelay();
+      const world = document.worlds[destination] ?? newWorld(destination);
       credit(world, trip.cargo);
       if (action === 'land') {
         world.importedBlueprints = trip.blueprintPolicy === 'keep'

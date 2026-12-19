@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { seatOnTerrain } from '../world/seatOnTerrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeOreModel } from '../world/OreModels.js';
+import { reserveOrbitOre } from '../world/OrbitOreLayout.js';
 
 import { BALANCE, PHASE_RESOURCES } from './TerraformBalance.js';
 
@@ -129,7 +130,7 @@ function buildNodeGeometry(type) {
  * raycast targeting within reach, per-node yields and respawn.
  */
 export class Resources {
-  constructor(scene, bus, terrain) {
+  constructor(scene, bus, terrain, { oreProfile = null } = {}) {
     this.scene = scene;
     this.bus = bus;
     this.terrain = terrain;
@@ -144,7 +145,8 @@ export class Resources {
     this._respawnPending = false;
     this.stage = 0;
 
-    const random = mulberry32(mining.seed);
+    const random = mulberry32(oreProfile?.seed ?? mining.seed);
+    const layout = oreProfile ? reserveOrbitOre(oreProfile, mining, RESOURCE_TYPES, terrain) : null;
     const sites = [];
     // Keep the original ore hulls for mining, camera collision and seating;
     // only the geometry that draws on screen is changing.
@@ -165,7 +167,7 @@ export class Resources {
 
       const typeNodes = [];
       for (let i = 0; i < def.count; i++) {
-        let site = null;
+        let site = layout?.anchor(type, i) ?? null;
         for (let attempt = 0; attempt < mining.placementsPerNode && !site; attempt++) {
           const near = i < mining.firstNearNodes;
           const angle = random() * Math.PI * 2;
@@ -174,7 +176,7 @@ export class Resources {
           const radius = min + random() * (max - min);
           const x = Math.cos(angle) * radius;
           const z = Math.sin(angle) * radius;
-          if (Math.hypot(x, z) < mining.podClearance) continue;
+          if (Math.hypot(x, z) < mining.podClearance || (layout && !layout.permits(x, z))) continue;
           if (this.terrain.getSlopeAt(x, z, true) > def.edge) continue;
           // Newly exposed survey deposits stay on higher, walkable ground.
           if (def.stage !== undefined && this.terrain.getHeightAt(x, z, true) < mining.phaseMinHeight) continue;
@@ -198,7 +200,7 @@ export class Resources {
         const y = this.terrain.getHeightAt(site.x, site.z) - 0.06;
         sites.push(site);
         typeNodes.push({
-          id: `${type}_${i}`,
+          id: `${oreProfile?.idPrefix ?? ''}${type}_${i}`,
           type,
           x: site.x,
           y,

@@ -41,12 +41,12 @@ export class OrbitSession {
     });
   }
 
-  launch({ snapshot, cargo, blueprintPolicy }) {
+  launch({ snapshot, cargo, blueprintPolicy, to }) {
     const from = this.#state?.activeWorld;
     return this.#run(state => {
       if (!from || state?.activeWorld !== from) throw new OrbitError('not-active', 'The selected origin is no longer active.');
-      const to = from === PRIME_WORLD ? RELAY_WORLD : PRIME_WORLD;
-      return this.store.launch({ revision: state.revision, from, to, snapshot, cargo, blueprintPolicy });
+      const destination = to ?? (from === PRIME_WORLD ? RELAY_WORLD : PRIME_WORLD);
+      return this.store.launch({ revision: state.revision, from, to: destination, snapshot, cargo, blueprintPolicy });
     });
   }
 

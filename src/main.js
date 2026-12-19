@@ -28,7 +28,10 @@ import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
 import { BALANCE, EXPEDITION_SITES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
 import { Hud } from './ui/Hud.js';
-import { createOrbitPreview } from './ui/OrbitPreview.js';
+import { createOrbitPreview, readOrbitSceneContext } from './ui/OrbitPreview.js';
+import { PRIME_WORLD, VESPER_WORLD } from './world/OrbitDestinations.js';
+import { VesperTerrain, VESPER_ORE } from './world/VesperTerrain.js';
+import { VesperEnvironment } from './world/VesperEnvironment.js';
 import { SoloAutomation, isAutomationStructure } from './gameplay/SoloAutomation.js';
 import { automationRows } from './gameplay/AutomationPanel.js';
 
@@ -111,8 +114,12 @@ function attachTouch(input, canvas) {
   }
 }
 
-function createGame(hud, bus, engine) {
+function createGame(hud, bus, engine, orbitScene) {
   const { scene, camera, canvas } = engine;
+  const worldId = orbitScene?.world ?? PRIME_WORLD;
+  const vesper = worldId === VESPER_WORLD;
+  if (orbitScene) canvas.dataset.orbitWorld = worldId;
+  if (vesper) element('hud-brand').querySelector('b').textContent = 'VESPER BASIN';
   const input = new InputManager(canvas, bus);
   const audio = new AudioManager(bus);
   const saves = new SaveManager();
@@ -123,10 +130,10 @@ function createGame(hud, bus, engine) {
     touch: typeof savedSettings.touch === 'boolean' ? savedSettings.touch : null,
     shadows: savedSettings.shadows !== false,
   };
-  const terrain = new Terrain();
+  const terrain = vesper ? new VesperTerrain() : new Terrain();
   const pod = new LandingPod();
   const props = new Props(terrain);
-  const environment = new Environment(scene, bus);
+  const environment = vesper ? new VesperEnvironment(scene, bus) : new Environment(scene, bus);
   const water = new Water(scene, terrain);
   environment.bindTerrain(terrain);
   scene.add(terrain.mesh, pod.group, props.group);
@@ -149,7 +156,7 @@ function createGame(hud, bus, engine) {
   const inventory = new Inventory(bus, stats);
   const particles = new ParticlePool(scene);
   const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
-  const resources = new Resources(scene, bus, terrain);
+  const resources = new Resources(scene, bus, terrain, vesper ? { oreProfile: VESPER_ORE } : undefined);
   const automation = new SoloAutomation({ resources, buildings: () => build.buildings, inventory, corePower: () => build.power,
     stage: world.getStage, submerged: world.isSubmerged, names: ITEMS });
   Object.assign(world, {
@@ -583,7 +590,7 @@ function createGame(hud, bus, engine) {
       resume();
       hud.toast(`Landed on ${worldName}.`);
     },
-  });
+  }, orbitScene);
   if (orbit) void orbit.boot();
   else refreshTitle();
   window.addEventListener('storage', event => { if ([null, PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
@@ -596,9 +603,13 @@ function createGame(hud, bus, engine) {
 
 const bus = new EventBus();
 const hud = new Hud(bus);
-try {
-  createGame(hud, bus, new Engine(element('world'), bus));
-} catch (error) {
-  console.error(error);
-  hud.setTitleError('Could not start the 3D world. Try a current browser with WebGL 2 and hardware acceleration enabled.');
+async function boot() {
+  try {
+    const orbitScene = await readOrbitSceneContext();
+    createGame(hud, bus, new Engine(element('world'), bus), orbitScene);
+  } catch (error) {
+    console.error(error);
+    hud.setTitleError('Could not start the 3D world. Try a current browser with WebGL 2 and hardware acceleration enabled.');
+  }
 }
+void boot();

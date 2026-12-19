@@ -1,9 +1,12 @@
 import './orbit-preview.css';
-import { BAGGAGE, OrbitStore, PRIME_WORLD, RELAY_WORLD } from '../core/OrbitStore.js';
+import { BAGGAGE, OrbitStore, PRIME_WORLD, RELAY_WORLD, VESPER_WORLD } from '../core/OrbitStore.js';
+import { DESTINATIONS, routesFrom } from '../world/OrbitDestinations.js';
 import { OrbitSession } from '../core/OrbitSession.js';
 import { ITEMS } from '../player/Inventory.js';
 
-const name = id => id === PRIME_WORLD ? 'Red Dawn' : 'Relay 01';
+const ARRIVAL_KEY = 'project-red-dawn:orbit-scene-arrival:v1';
+const name = id => DESTINATIONS[id]?.name ?? 'Unknown world';
+const isReview = () => new URL(location.href).searchParams.get('orbit') === 'review';
 const el = (tag, text, attrs = {}) => {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -24,8 +27,9 @@ const actions = (...buttons) => {
 
 /** Separate review route. Regular solo save and start actions do not use this controller. */
 export class OrbitPreview {
-  constructor(host, store) {
+  constructor(host, store, sceneContext = null) {
     this.host = host;
+    this.sceneContext = sceneContext;
     this.session = store ? new OrbitSession(store) : null;
     this.dialog = el('dialog', null, { class: 'orbit-dialog', 'aria-labelledby': 'orbit-dialog-title', 'data-testid': 'orbit-dialog' });
     this.dialog.addEventListener('cancel', event => {
@@ -40,7 +44,9 @@ export class OrbitPreview {
     this.pause.prepend(this.label, button('Open orbit console', 'open-orbit-console', () => void this.openDock()));
     this.deploy.textContent = 'Start orbit campaign';
     this.continue.textContent = 'Continue orbit campaign';
-    const explanation = el('div', 'Orbit preview uses a separate save. Relay 01 reuses the Red Dawn map as a placeholder.', { class: 'orbit-preview-label' });
+    const explanation = el('div', sceneContext
+      ? 'Orbit preview uses a separate save. Survey the cold impact hollow at Vesper Basin.'
+      : 'Orbit preview uses a separate save. Relay 01 reuses the Red Dawn map as a placeholder.', { class: 'orbit-preview-label' });
     const regular = new URL(location.href);
     regular.searchParams.delete('orbit');
     explanation.append(' ', el('a', 'Return to regular solo', { href: regular.href }));
@@ -61,6 +67,11 @@ export class OrbitPreview {
       this.deploy.hidden = Boolean(state);
       this.deploy.disabled = this.continue.disabled = false;
       if (state?.transfer) this.renderTransfer();
+      else if (state?.activeWorld === VESPER_WORLD && !this.sceneContext) {
+        this.host.failure('Vesper Basin needs the authored terrain adapter. The campaign has not been changed.');
+      } else if (state && this.sceneContext?.arrival?.revision === state.revision && this.sceneContext.arrival.world === state.activeWorld) {
+        this.showCommitted();
+      }
     } catch (error) {
       this.host.failure(this.errorMessage(error));
     }
@@ -68,7 +79,8 @@ export class OrbitPreview {
 
   updateBadge() {
     const world = this.session.state?.activeWorld;
-    this.label.textContent = world === RELAY_WORLD ? 'RELAY 01 · PLACEHOLDER WORLD' : 'RED DAWN · ORBIT CAMPAIGN';
+    this.label.textContent = world === RELAY_WORLD ? 'RELAY 01 · ORIGINAL REVIEW SITE' : world === VESPER_WORLD
+      ? 'VESPER BASIN · LANDING BENCH / FROST BASIN / GALE RIM' : 'RED DAWN · ORBIT CAMPAIGN';
     this.label.dataset.world = world ?? '';
   }
 
@@ -113,6 +125,12 @@ export class OrbitPreview {
       return;
     }
     if (state.transfer) { this.renderTransfer(); return; }
+    if (state.activeWorld === VESPER_WORLD && !this.sceneContext) throw new Error('Authored terrain adapter not available');
+    if (this.sceneContext && state.activeWorld !== this.sceneContext.world) {
+      this.host.park();
+      switchOrbitScene(state);
+      return;
+    }
     if (this.dialog.open) this.dialog.close();
     this.dock = false;
     this.updateBadge();
@@ -143,7 +161,14 @@ export class OrbitPreview {
     await this.session.idle();
     if (!this.session.canPlay || this.busy || !this.host.atPause()) return;
     const from = this.session.state.activeWorld;
-    const to = from === PRIME_WORLD ? RELAY_WORLD : PRIME_WORLD;
+    const destinations = this.sceneContext ? routesFrom(this.session.state) : [from === PRIME_WORLD ? RELAY_WORLD : PRIME_WORLD];
+    let to = destinations[0];
+    const destination = el('select', null, { 'data-testid': 'orbit-destination' });
+    destination.append(...destinations.map(id => el('option', name(id), { value: id })));
+    const where = el('label', 'Destination', { class: 'orbit-policy' });
+    where.append(destination);
+    const route = el('div', `${name(from)} → ${name(to)}`, { class: 'orbit-route' });
+    const destinationNote = el('p', DESTINATIONS[to].description);
     const snapshot = this.host.capture();
     const cargoInputs = [];
     const list = el('div', null, { class: 'orbit-cargo-list' });
@@ -183,7 +208,7 @@ export class OrbitPreview {
       if (launch.disabled || this.busy) return;
       this.busy = launch.disabled = back.disabled = true;
       try {
-        await this.session.launch({ snapshot, cargo: collect(), blueprintPolicy: select.value });
+        await this.session.launch({ snapshot, cargo: collect(), blueprintPolicy: select.value, to });
         this.renderTransfer();
       } catch (failure) {
         if (this.session.requiresRead) this.showRecovery(failure);
@@ -192,10 +217,16 @@ export class OrbitPreview {
         this.busy = false;
       }
     }, true);
+    destination.addEventListener('change', () => {
+      to = destination.value;
+      route.textContent = `${name(from)} → ${name(to)}`;
+      launch.textContent = `Launch for ${name(to)}`;
+      destinationNote.textContent = DESTINATIONS[to].description;
+    });
     for (const [, field] of cargoInputs) field.addEventListener('input', review);
     review();
     this.#mount('Plan orbital transfer', [
-      el('div', `${name(from)} → ${name(to)}`, { class: 'orbit-route' }),
+      route, ...(destinations.length > 1 ? [where] : []), destinationNote,
       el('p', 'Unpacked items, installed upgrades, terrain and world progress stay behind.'), baggage, policy,
       el('p', 'Blueprint reset clears imported plans only. World progression and locally learned plans are unchanged.'),
       error, actions(back, launch),
@@ -206,7 +237,11 @@ export class OrbitPreview {
     const trip = this.session.state.transfer;
     const land = button(`Land on ${name(trip.to)}`, 'orbit-land', () => void settle('land'), true);
     const abort = button(`Abort to ${name(trip.from)}`, 'orbit-abort', () => void settle('abort'));
-    const error = el('p', null, { class: 'orbit-error', role: 'alert' });
+    const cannotLand = trip.to === VESPER_WORLD && !this.sceneContext;
+    const cannotAbort = trip.from === VESPER_WORLD && !this.sceneContext;
+    const needsAdapter = cannotLand || cannotAbort;
+    land.disabled = cannotLand; abort.disabled = cannotAbort;
+    const error = el('p', needsAdapter ? 'Vesper Basin requires the authored terrain adapter.' : null, { class: 'orbit-error', role: 'alert' });
     const settle = async action => {
       if (this.busy) return;
       this.busy = land.disabled = abort.disabled = true;
@@ -215,7 +250,7 @@ export class OrbitPreview {
         this.showCommitted();
       } catch (failure) {
         if (this.session.requiresRead) this.showRecovery(failure);
-        else { error.textContent = this.errorMessage(failure); land.disabled = abort.disabled = false; }
+        else { error.textContent = this.errorMessage(failure); land.disabled = cannotLand; abort.disabled = cannotAbort; }
       } finally { this.busy = false; }
     };
     const list = el('ul', null, { 'data-testid': 'orbit-manifest', 'aria-label': 'Baggage in transit' });
@@ -249,9 +284,30 @@ export class OrbitPreview {
   }
 }
 
-export function createOrbitPreview(host) {
-  if (new URL(location.href).searchParams.get('orbit') !== 'review') return null;
-  let store;
-  try { store = new OrbitStore(); } catch { /* The preview reports storage as unavailable. */ }
-  return new OrbitPreview(host, store);
+export async function readOrbitSceneContext() {
+  if (!isReview()) return null;
+  let store = null, state = null, arrival = null;
+  try { store = new OrbitStore(); state = await store.read(); } catch { /* The preview will report an unreadable campaign. */ }
+  try {
+    arrival = JSON.parse(sessionStorage.getItem(ARRIVAL_KEY));
+    sessionStorage.removeItem(ARRIVAL_KEY);
+  } catch { /* Without sessionStorage the player can continue from the title. */ }
+  return { store, arrival, world: state?.activeWorld ?? state?.transfer?.from ?? PRIME_WORLD };
+}
+
+function switchOrbitScene(state) {
+  // A committed state selects the next scene. The one-use hint can only bypass
+  // the title if the same campaign revision and destination still exist.
+  try { sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ revision: state.revision, world: state.activeWorld })); }
+  catch { /* Reopen at the title if the optional resume hint can't be written. */ }
+  location.reload();
+}
+
+export function createOrbitPreview(host, sceneContext = null) {
+  if (!isReview()) return null;
+  let store = sceneContext?.store;
+  if (!sceneContext) {
+    try { store = new OrbitStore(); } catch { /* The preview reports storage as unavailable. */ }
+  }
+  return new OrbitPreview(host, store, sceneContext);
 }

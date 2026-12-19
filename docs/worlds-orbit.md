@@ -128,3 +128,46 @@ To remove the playable preview while retaining the independent models and tests,
 revert just the adapter commit. The separate local campaign key stays intact;
 that allows a subsequent local re-enable to resume, and does not change regular
 solo saves. No feature is enabled on the default gameplay route.
+
+## First authored destination: Vesper Basin
+
+The next stack requires the playable review patch through
+`2fadd3f94dd9958c0b89ae4f476e8e8e0d83d9c1`. With its optional scene adapter applied,
+`?orbit=review` now defaults to Vesper Basin instead of first-time access to
+Relay 01. Landing Bench has a level spawn and nearby starter ore. A saddle leads
+into a distinct impact basin with five fixed ice sites and a floor below -6 m.
+Gale Rim is a separate raised landform. The model generates an indexed terrain
+mesh from the same heightfield used by collision, placement and rays. A cold
+surface and atmosphere palette makes the new environment visibly different.
+The pod, generic props, field missions and base simulation are still shared art
+and rules; the cold palette does not imply a new hazard or planet physics.
+
+Vesper has its own immutable world ID (`vesper-basin`) and ore ID namespace.
+Legacy `relay-01` visits keep the original terrain, coordinates, saves, and
+resource IDs, and the destination picker still offers Relay to those campaigns.
+Vesper does not import Relay buildings or depletion. Successful landings that
+change worlds reopen the local page and build a new scene from the **committed**
+world ID before restoring snapshots. A one-use session marker only resumes play
+if the committed revision and world still match; otherwise continue from the
+regular review title. This avoids sharing one scene's collision system or ore
+objects across worlds. Core keeps cargo atomic through the reload.
+
+The new content stack adds the destination registry, terrain and sky classes,
+reserved ore metadata and tests. The separate adapter modifies only
+`src/main.js` and the optional `Resources` constructor profile, with no edits to
+shared weather, terrain, Props, Hud, balance, or progression files. Removing
+that adapter leaves default solo and the prior review route usable; a Vesper
+save cannot be played until its adapter is restored, and is not silently loaded
+against the Prime map. Reverting the content too does not erase browser storage;
+the earlier strict schema reader will instead reject the unfamiliar Vesper ID.
+
+Checks: `npm test` includes terrain cross-sections, spawn/saddle grade, fixed
+site validity and Relay-slot compatibility. With the adapter, run
+`node --test qa-red-dawn/vesper-runtime.mjs`; it assembles collision and ore,
+finds a walkable approach to an actual mineable ice ray, and verifies a mined
+Vesper node restores only in Vesper. The opt-in browser smoke additionally
+checks the correct scene after close/reopen, Vesper-only ore persistence, the
+return to Prime, abort, stale save behavior, and the older Relay review save.
+There is no proof here of a full Terraforming campaign playthrough on Vesper,
+new story beats, different environmental hazards, co-op, native builds, or a
+released second world.
