@@ -391,9 +391,9 @@ function createGame(hud, bus, engine) {
   bus.on('ui:craftingrequest', () => menu('craft'));
   bus.on('input:touchmode', ({ touchUI }) => hud.setSettings({ ...settings, touch: touchUI }));
   bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });
-  bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Drag in the world to look.'));
+  bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Click to retry or hold left mouse and drag.'));
   bus.on('input:canvasclick', () => {
-    if (mode === 'play' && settings.pointerLock && !input.lockFailed) input.requestPointerLock();
+    if (mode === 'play' && settings.pointerLock) input.requestPointerLock();
   });
   bus.on('input:action', action => {
     if (mode !== 'play') return;

@@ -538,7 +538,7 @@
 #crosshair {width:16px;height:16px;border-radius:2px;background:none;clip-path:polygon(0 0,33% 0,33% 15%,67% 15%,67% 0,100% 0,100% 33%,85% 33%,85% 67%,100% 67%,100% 100%,67% 100%,67% 85%,33% 85%,33% 100%,0 100%,0 67%,15% 67%,15% 33%,0 33%)}
 #crosshair i {inset:6px}
 
-/* Shared industrial menu shell; only Build gets the catalog split pane. */
+/* Shared industrial menu shell and catalog split panes. */
 #game-menu {--menu-ink:#f7f1e7;--menu-muted:#bed0cb;--menu-edge:#465856;--menu-surface:#171e1d;--menu-warm:#ffb571;color:var(--menu-ink);background:var(--menu-surface);border:1px solid #7d9592;border-top:3px solid var(--menu-warm);border-radius:0;padding:0}
 #game-menu::backdrop {background:#140e0ba3;backdrop-filter:blur(4px)}
 #game-menu .menu-header {padding:14px 18px 16px;background:linear-gradient(115deg,#252d2b,#171d1c);align-items:center}
@@ -554,22 +554,22 @@
 #game-menu > :is(#menu-note,#menu-list,#pause-actions,#guide-content) {margin-inline:16px}
 #game-menu > :is(#menu-list,#pause-actions,#guide-content) {margin-bottom:16px}
 #game-menu .item,#game-menu .guide-card {background:#222b29;border-color:var(--menu-edge)}
-#game-menu[data-menu=build][open] {display:grid;grid-template-rows:auto auto minmax(0,1fr);width:min(950px,calc(100vw - 40px));height:min(566px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);overflow:hidden}
+#game-menu:is([data-menu=build],[data-menu=inventory],[data-menu=craft])[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr);width:min(950px,calc(100vw - 40px));height:min(566px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);overflow:hidden}
 #game-menu[data-menu=build] #menu-note {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#build-layout {min-height:0;display:grid;grid-template-columns:minmax(150px,26.7%) minmax(0,1fr)}
-#build-list {min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#77887f #232c2a;background:#1d2625;border-right:1px solid var(--menu-edge);padding:12px;overscroll-behavior:contain}
-#build-list h3 {margin:4px 0 5px;color:#b9d9d4;font:700 .65rem var(--mono);text-transform:uppercase;letter-spacing:.11em}
-#build-list h3:not(:first-child) {margin-top:9px}
-#build-list .catalog-row {display:flex;align-items:center;justify-content:space-between;text-align:left;gap:6px;width:100%;min-height:40px;padding:7px 10px;margin:0 0 4px;background:#252f2e;color:var(--menu-ink);border:1px solid var(--menu-edge);border-radius:0;font-size:.76rem}
-#build-list .catalog-row:hover {background:#354240}
-#build-list .catalog-label {display:grid;gap:2px;flex:1}
+:is(#build-layout,#item-layout) {min-height:0;display:grid;grid-template-columns:minmax(150px,26.7%) minmax(0,1fr)}
+:is(#build-list,#item-catalog) {min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#77887f #232c2a;background:#1d2625;border-right:1px solid var(--menu-edge);padding:12px;overscroll-behavior:contain}
+:is(#build-list,#item-catalog) h3 {margin:4px 0 5px;color:#b9d9d4;font:700 .65rem var(--mono);text-transform:uppercase;letter-spacing:.11em}
+:is(#build-list,#item-catalog) h3:not(:first-child) {margin-top:9px}
+:is(#build-list,#item-catalog) .catalog-row {display:flex;align-items:center;justify-content:space-between;text-align:left;gap:6px;width:100%;min-height:40px;padding:7px 10px;margin:0 0 4px;background:#252f2e;color:var(--menu-ink);border:1px solid var(--menu-edge);border-radius:0;font-size:.76rem}
+:is(#build-list,#item-catalog) .catalog-row:hover {background:#354240}
+:is(#build-list,#item-catalog) .catalog-label {display:grid;gap:2px;flex:1}
 .catalog-icon {width:19px;height:19px;flex:none;object-fit:contain}
-#build-list .catalog-label small {font:650 .57rem var(--mono);text-transform:uppercase;letter-spacing:.06em}
-#build-list .catalog-power {color:var(--menu-muted);white-space:nowrap;font:.65rem var(--mono)}
-#build-list .catalog-row[data-locked=true] {background:#1b2222;color:#abbbb7}
-#build-list .catalog-row[aria-pressed=true] {background:#46382b;border-color:#9e7653;box-shadow:inset 2px 0 var(--menu-warm)}
-#build-list .catalog-row[aria-pressed=true] :is(.catalog-power,small) {color:var(--menu-warm)}
-#build-detail {display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:14px 18px;min-height:0;overflow:auto;padding:18px;background:#161c1c;scrollbar-width:thin}
+:is(#build-list,#item-catalog) .catalog-label small {font:650 .57rem var(--mono);text-transform:uppercase;letter-spacing:.06em}
+:is(#build-list,#item-catalog) .catalog-power {color:var(--menu-muted);white-space:nowrap;font:.65rem var(--mono)}
+:is(#build-list,#item-catalog) .catalog-row[data-locked=true] {background:#1b2222;color:#abbbb7}
+:is(#build-list,#item-catalog) .catalog-row[aria-pressed=true] {background:#46382b;border-color:#9e7653;box-shadow:inset 2px 0 var(--menu-warm)}
+:is(#build-list,#item-catalog) .catalog-row[aria-pressed=true] :is(.catalog-power,small) {color:var(--menu-warm)}
+:is(#build-detail,#item-detail) {display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:14px 18px;min-height:0;overflow:auto;padding:18px;background:#161c1c;scrollbar-width:thin}
 .build-schematic {min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:3px;justify-items:stretch;background-color:#203234;background-image:linear-gradient(#aac7c112 1px,transparent 1px),linear-gradient(90deg,#aac7c112 1px,transparent 1px);background-size:15px 15px;border:1px solid #537477;padding:8px 10px;color:#c7d9d8;font:.62rem var(--mono);letter-spacing:.045em}
 .build-schematic > .catalog-schematic {display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .build-schematic small {justify-self:end;font:inherit}
@@ -640,11 +640,11 @@
   #game-menu .menu-header {padding:5px 12px 6px}
   #game-menu .menu-header .panel-kicker {font-size:.56rem}
   #game-menu .menu-tabs button {font-size:.67rem;padding:6px 12px}
-  #game-menu[data-menu=build][open] {width:min(950px,calc(100vw - 52px));padding:0}
-  #build-list {padding:7px 8px}
-  #build-list .catalog-row {min-height:33px;padding:4px 6px;font-size:.69rem}
-  #build-list .catalog-power {font-size:.6rem}
-  #build-detail {grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:8px 13px;padding:10px 12px}
+  #game-menu:is([data-menu=build],[data-menu=inventory],[data-menu=craft])[open] {width:min(950px,calc(100vw - 52px));padding:0}
+  :is(#build-list,#item-catalog) {padding:7px 8px}
+  :is(#build-list,#item-catalog) .catalog-row {min-height:33px;padding:4px 6px;font-size:.69rem}
+  :is(#build-list,#item-catalog) .catalog-power {font-size:.6rem}
+  :is(#build-detail,#item-detail) {grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:8px 13px;padding:10px 12px}
   .build-spec .build-kicker {margin:2px 0 3px;font-size:.59rem}
   .build-spec .build-description {margin:4px 0 0;font-size:.71rem}
   .build-grid {margin:8px 0 4px;padding:5px 7px;font-size:.6rem}
@@ -667,16 +667,16 @@
   html.phone-landscape #game-ui #telemetry {width:min(171px,29dvh)}
   html.phone-landscape #game-ui #compass {width:min(155px,30dvh)}
   html.phone-landscape .show-touch #game-ui #touch-controls {bottom:16px;left:max(16px,var(--safe-l));right:max(16px,var(--safe-r))}
-  html.phone-landscape #game-menu[data-menu=build][open] {width:min(950px,calc(100dvh - 26px));height:calc(100dvw - 22px);max-height:calc(100dvw - 22px)}
+  html.phone-landscape #game-menu:is([data-menu=build],[data-menu=inventory],[data-menu=craft])[open] {width:min(950px,calc(100dvh - 26px));height:calc(100dvw - 22px);max-height:calc(100dvw - 22px)}
 }
 @media (orientation:portrait) and (max-width:560px) and (max-height:740px) {
   html.phone-landscape .show-touch #game-ui #quickbar {bottom:70px}
   html.phone-landscape .show-touch #game-ui #toast {bottom:125px}
 }
 @media (orientation:portrait) and (max-width:560px) {
-  html:not(.phone-landscape) #build-layout {grid-template-columns:minmax(102px,29%) minmax(0,1fr)}
-  html:not(.phone-landscape) #build-detail {grid-template-columns:1fr;grid-template-rows:110px auto auto;align-content:start;padding:8px}
-  html:not(.phone-landscape) #build-detail .build-footer {align-items:start;flex-wrap:wrap}
+  html:not(.phone-landscape) :is(#build-layout,#item-layout) {grid-template-columns:minmax(102px,29%) minmax(0,1fr)}
+  html:not(.phone-landscape) :is(#build-detail,#item-detail) {grid-template-columns:1fr;grid-template-rows:110px auto auto;align-content:start;padding:8px}
+  html:not(.phone-landscape) :is(#build-detail,#item-detail) .build-footer {align-items:start;flex-wrap:wrap}
 }
 
 .build-grid strong {text-transform:none}
@@ -873,4 +873,186 @@
     min-width:0;gap:3px;padding-inline:6px;font-size:.63rem;
   }
   html.phone-landscape .show-touch #quickbar #shortcuts .hud-icon {width:12px;height:12px;flex:none}
+}
+
+/* Title layout uses the real title-camera view, with three states from one screen. */
+#landing {
+  --title-gutter:clamp(22px,5vw,64px);
+  padding:0;
+  display:block;
+  background:linear-gradient(90deg,#161513f8 0%,#211a17ee 25%,#291e169e 43%,#20151122 72%),linear-gradient(0deg,#1c1515da,transparent 24%);
+  overflow:auto;
+}
+#landing .landing-frame {position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(min-content,1fr) auto;justify-content:stretch;min-height:100%;padding:clamp(22px,5.25vh,38px) var(--title-gutter) clamp(16px,4.6vh,33px);border:0;gap:12px}
+#landing .landing-brand,#landing .landing-footer {color:#f2ddc5;font:700 .69rem var(--mono);letter-spacing:.13em;margin:0}
+#landing .brand-mark {width:14px;height:10px;background:repeating-linear-gradient(114deg,#ffb571 0 3px,transparent 3px 5px);clip-path:none}
+#landing .landing-brand {gap:8px}
+#landing .landing-copy {align-self:center;width:min(540px,55vw);padding:0}
+#landing .landing-kicker {color:#ffb571;font-size:.69rem;letter-spacing:.12em}
+#landing h1 {font:750 clamp(63px,13vh,122px)/.89 system-ui,sans-serif;letter-spacing:-.073em;margin:13px 0 16px;text-shadow:none}
+#landing h1 em {color:#ffb571;margin:0}
+#landing h1 br {display:initial}
+#landing #landing-caption {margin:0;color:#f0ded0;max-width:32ch;font-size:1.06rem;line-height:1.42}
+#landing :is(.landing-actions,.title-actions) {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}
+#landing :is(.landing-actions,.title-actions) button {display:inline-flex;align-items:center;justify-content:center;gap:14px;min-height:44px;padding:8px 12px;border-radius:0;background:#ffb571;color:#24170e;border:1px solid #ffd2ac;font-size:.78rem;box-shadow:inset 0 -3px #b373413b}
+#landing :is(.landing-actions,.title-actions) button:hover:not(:disabled) {background:#ffd09f}
+#landing[data-has-save=true] #deploy,#landing #cancel-new {background:#211f1c;color:#e8e6d8;border-color:#77776d;box-shadow:none}
+#landing[data-has-save=true] #deploy .hud-icon {display:none}
+#landing[data-has-save=true] #deploy:hover:not(:disabled),#landing #cancel-new:hover:not(:disabled) {background:#37342d}
+#landing .title-switch {margin-top:4px;min-height:36px;color:#e4ece6;gap:8px}
+#landing .title-switch input {appearance:none;position:relative;margin:0;width:29px;height:16px;border:1px solid #80928a;border-radius:10px;background:#232c2a;flex:none}
+#landing .title-switch input::after {content:'';position:absolute;width:8px;height:8px;top:3px;left:3px;background:#c6d0c9;border-radius:50%}
+#landing .title-switch input:checked {background:#385c55;border-color:#a0c5b9}
+#landing .title-switch input:checked::after {left:16px;background:#dbefe3}
+#landing #new-confirm {padding:0;background:none;border:0}
+#landing .title-note {max-width:340px;margin-top:9px;padding:8px 10px;background:#382b25;border:1px solid #b28761;color:#f7e4cf;font-size:.86rem}
+#landing .title-note p {margin:3px 0 0;color:inherit;font-size:inherit;line-height:1.35}
+#landing:has(#new-confirm:not([hidden])) :is(.landing-actions,#landing-caption) {display:none}
+@media (max-width:960px),(max-height:560px) {
+  #landing {--title-gutter:clamp(16px,3.6vw,30px)}
+  #landing .landing-frame {padding-block:20px 17px;gap:7px}
+  #landing .landing-brand,#landing .landing-footer {font-size:.62rem;display:flex}
+  #landing .landing-copy {width:min(440px,61vw)}
+  #landing h1 {font-size:clamp(42px,13.7vh,64px);margin:7px 0 9px}
+  #landing #landing-caption {font-size:.82rem}
+  #landing :is(.landing-actions,.title-actions) {margin-top:9px}
+  #landing .title-note {font-size:.72rem;margin-top:5px}
+  #landing .title-switch {min-height:29px;font-size:.68rem}
+}
+@media (orientation:portrait) and (max-width:560px) {
+  #landing .landing-copy {width:min(355px,100%)}
+  #landing .landing-footer {font-size:.54rem}
+}
+
+/* Inventory and station catalogs share the Build terminal. Other menus use field cards. */
+#game-menu[data-menu=inventory] #menu-note {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#game-menu[data-menu=craft][open] {grid-template-rows:auto auto auto minmax(0,1fr)}
+#game-menu[data-menu=craft] #menu-note {margin:0;padding:6px 16px;background:#253633;color:var(--menu-muted);font-size:.72rem;border-bottom:1px solid var(--menu-edge)}
+#game-menu[data-menu=craft] .menu-tabs {overflow-x:auto}
+.item-empty {grid-column:1/-1;align-self:center;padding:16px}
+.catalog-empty {color:var(--menu-muted);font-size:.76rem}
+.item-fact {display:flex;align-items:center;justify-content:space-between;padding:9px 12px;margin:13px 0;background:#253633;border:1px solid var(--menu-edge);color:var(--menu-muted);font-size:.75rem}
+.item-fact strong {font:700 .9rem var(--mono);color:var(--menu-ink)}
+#game-menu:is([data-menu=expedition],[data-menu=guide],[data-menu=pause])[open] {width:min(950px,calc(100vw - 40px));max-height:calc(100dvh - 24px);scrollbar-width:thin}
+#game-menu[data-menu=pause] #menu-note:empty {display:none}
+#game-menu #menu-note {color:var(--menu-muted)}
+#game-menu .panel-code {display:flex;align-items:center;gap:6px;margin-bottom:7px;color:var(--menu-warm);font:700 .67rem var(--mono);letter-spacing:.09em;text-transform:uppercase}
+#game-menu .field-card,#game-menu .guide-card {padding:13px 15px;background:#222b29;border:1px solid var(--menu-edge);border-radius:0;min-width:0}
+#game-menu :is(.field-card,.guide-card) h3 {margin:0 0 6px;color:var(--menu-ink);font-size:1.13rem;line-height:1.18}
+#game-menu :is(.field-card,.guide-card) p {margin:5px 0;color:#d9e4df;font-size:.82rem;line-height:1.42}
+#game-menu :is(.field-card,.guide-card) p strong {color:var(--menu-ink)}
+#game-menu .field-card button {border-radius:0;color:var(--menu-ink);background:#263430;border:1px solid #758b84;min-height:42px;font-size:.77rem}
+#game-menu .field-card button:hover:not(:disabled) {background:#394940}
+#game-menu .field-card .menu-primary {color:#22170d;background:var(--menu-warm);border-color:#ffd4ae;box-shadow:inset 0 -3px #a85c263b}
+#game-menu .field-card .menu-primary:hover:not(:disabled) {background:#ffcd9f}
+#game-menu :is(.expedition-routes,.expedition-active,#pause-actions,#guide-content) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#game-menu .expedition-qualification {padding:9px 12px;margin:0;font-size:.76rem;background:#253633;color:var(--menu-muted);border:1px solid var(--menu-edge)}
+#game-menu .expedition-qualification[data-qualified=true] {color:#d3efe3}
+#game-menu .route-card {display:flex;flex-direction:column;align-items:flex-start}
+#game-menu .route-card button {margin-top:auto}
+#game-menu .route-card p:last-of-type {margin-bottom:12px}
+#game-menu .expedition-choices {margin-top:10px;display:grid;grid-template-columns:1fr;gap:6px}
+#game-menu .expedition-choices button {text-align:left;padding:7px 10px}
+#game-menu .expedition-choices small {display:block;margin-top:3px;font-size:.72rem;font-weight:400}
+#game-menu .expedition-plan,#game-menu .expedition-checks {font-size:.78rem;line-height:1.45;color:var(--menu-muted)}
+#game-menu .expedition-plan [aria-current=step] {color:var(--menu-warm)}
+#game-menu .expedition-meter {display:block;width:100%;height:8px;border:0;background:#1a211e;accent-color:var(--menu-warm)}
+#game-menu #pause-actions,#game-menu #guide-content {margin-top:9px}
+#game-menu #pause-actions .controls-help {grid-column:1/-1;margin:0;font-size:.73rem;color:var(--menu-muted)}
+#game-menu #pause-actions .game-settings {display:grid;margin:0;gap:0}
+#game-menu #pause-actions .setting {display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--menu-edge);min-height:37px;margin:0;padding:4px 0;color:var(--menu-ink);font-size:.78rem}
+#game-menu #pause-actions .setting input {appearance:none;position:relative;margin:0;width:30px;height:17px;border:1px solid #8ca19a;border-radius:12px;background:#1b2422;flex:none}
+#game-menu #pause-actions .setting input::after {content:'';position:absolute;width:8px;height:8px;top:3px;left:3px;background:#d0d9d3;border-radius:50%}
+#game-menu #pause-actions .setting input:checked {background:#3a6158}
+#game-menu #pause-actions .setting input:checked::after {left:16px}
+#game-menu .pause-save .save-actions {margin:10px 0 0;flex-wrap:wrap}
+#game-menu .pause-save:has(#load-confirm:not([hidden])) > .save-actions {display:none}
+#game-menu .pause-save #load-confirm,#game-menu .pause-save .save-status {margin-top:8px;padding:8px 9px;border:1px solid #a68160;background:#3b3026}
+#game-menu .pause-save .save-status[data-result=saved] {border-color:#699589;background:#243b34;color:#d6f3e4}
+#game-menu .pause-save #load-confirm p {margin:0}
+#game-menu :focus-visible {outline:2px solid #ffd3a6;outline-offset:2px}
+@media (max-width:960px),(max-height:560px) {
+  #game-menu:is([data-menu=expedition],[data-menu=guide],[data-menu=pause])[open] {width:min(950px,calc(100vw - 52px));max-height:calc(100dvh - 22px)}
+  #game-menu .field-card,#game-menu .guide-card {padding:9px 10px}
+  #game-menu :is(.field-card,.guide-card) h3 {font-size:.91rem}
+  #game-menu :is(.field-card,.guide-card) p {font-size:.74rem}
+  #game-menu .panel-code {font-size:.6rem;margin-bottom:4px}
+  #game-menu #pause-actions .setting {min-height:34px}
+  #game-menu .guide-card .hud-icon {width:15px;height:15px}
+}
+@media (orientation:portrait) and (max-width:560px) {
+  html.phone-landscape #game-menu:is([data-menu=expedition],[data-menu=guide],[data-menu=pause])[open] {width:min(950px,calc(100dvh - 26px));max-height:calc(100dvw - 22px)}
+  html:not(.phone-landscape) #game-menu :is(.expedition-routes,.expedition-active,#pause-actions,#guide-content) {grid-template-columns:minmax(0,1fr)}
+  html:not(.phone-landscape) #game-menu .menu-tabs {overflow-x:auto;flex-wrap:nowrap}
+}
+#game-menu:is([data-menu=expedition],[data-menu=guide],[data-menu=pause])[open] {padding:0}
+#game-menu[data-menu=pause] #menu-note {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+#game-menu #pause-actions .game-settings {grid-template-columns:minmax(0,1fr)}
+#game-menu .expedition-check-label {margin-top:9px}
+@media (max-width:960px),(max-height:560px) {
+  #game-menu[data-menu=craft] .build-materials :is(th,td) {padding-block:3px}
+  #game-menu[data-menu=craft] .build-materials {margin-top:3px}
+  #game-menu .guide-card p {font-size:.69rem;line-height:1.36;margin-top:4px}
+  #game-menu .expedition-choices button {min-height:38px}
+}
+@media (orientation:landscape) and (max-height:450px) {
+  #game-menu[data-menu=expedition] .expedition-active .field-card {padding-block:7px}
+  #game-menu[data-menu=expedition] .expedition-choices {margin-top:6px;gap:4px}
+  #game-menu[data-menu=expedition] .expedition-choices button {min-height:36px}
+}
+
+
+/* The optional online entry stays hidden until a separately approved playable route is verified. */
+#root-online-entry {pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;color:#eaded1;background:#263430;border:1px solid #8da59c;font-size:.78rem;font-weight:650;text-decoration:none;white-space:nowrap}
+#root-online-entry:hover {background:#394940}
+#root-online-entry:focus-visible {outline:2px solid #ffd3a6;outline-offset:2px}
+
+/* Tiny landscape: short live status at the edges, an on-demand readable stage card in the middle. */
+@media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
+  html.phone-landscape .show-touch #game-ui {--rd-tiny-card-top:var(--touch-top);--rd-tiny-card-max:calc(var(--touch-height) - var(--rd-tiny-card-top) - var(--touch-bottom) - var(--touch-pad-height) - 10px)}
+  html.phone-landscape .show-touch #game-ui #hud-brand {display:none}
+  html.phone-landscape .show-touch #game-ui #compass {width:min(126px,22vw)}
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #compass {visibility:hidden}
+  html.phone-landscape .show-touch #game-ui #telemetry {top:var(--touch-top);width:min(154px,28vw);max-height:none;border-radius:11px;overflow:visible}
+  html.phone-landscape .show-touch #game-ui #telemetry > .panel {padding:5px 7px 6px}
+  html.phone-landscape .show-touch #game-ui #telemetry .panel-kicker {display:none}
+  html.phone-landscape .show-touch #telemetry .vital {font-size:.66rem;line-height:1.2;margin-top:2px;gap:2px 4px}
+  html.phone-landscape .show-touch #telemetry .vital span {gap:2px;white-space:nowrap}
+  html.phone-landscape .show-touch #telemetry .vital strong {font-size:.65rem;white-space:nowrap}
+  html.phone-landscape .show-touch #telemetry .vital .hud-icon {display:none}
+  html.phone-landscape .show-touch #telemetry #oxygen-note {margin:1px 0;color:#ffe1c8;line-height:1.2;text-wrap:pretty}
+  html.phone-landscape .show-touch #telemetry .grid {row-gap:2px;margin-top:4px;padding-top:3px}
+  html.phone-landscape .show-touch #telemetry #power-note {font-size:.60rem;line-height:1.18;text-wrap:pretty}
+  html.phone-landscape .show-touch #game-ui #mission:not(:has(#mission-details[open])) {
+    inset:var(--touch-panel-top) var(--touch-right) auto auto;width:min(176px,34vw);max-height:none;
+    padding:6px 8px 0;border-radius:11px;overflow:visible
+  }
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) > .panel-kicker,
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) :is(#next-objective,#pod-tip) {display:none!important}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #urgent-guide {margin:2px 0;font-size:.63rem;line-height:1.16}
+  html.phone-landscape .show-touch #game-ui #mission:not(:has(#mission-details[open])) #mission-overview {padding-bottom:2px;overflow:visible}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #stage-name {font-size:.67rem;line-height:1.2;margin:0 0 2px}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #objective-title {font-size:.91rem;line-height:1.14;margin:0}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #objective-build {font-size:.66rem}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #mission-overview:has(#expedition-panel:not([hidden])[data-idle=false]) #mission-objective {display:contents}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #mission-overview:has(#expedition-panel:not([hidden])[data-idle=false]) #mission-objective > :not(#urgent-guide) {display:none!important}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-panel[data-idle=false] {padding:0;border:0}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-panel :is(.panel-kicker,#expedition-waypoint,#expedition-step,#expedition-progress) {display:none!important}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-current {font-size:.82rem;line-height:1.12;margin:3px 0 0}
+  html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-live-action {min-height:30px;margin:3px 0 0;padding:4px 5px;font-size:.64rem}
+  html.phone-landscape .show-touch #mission-details summary {min-height:38px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 0;white-space:normal;font-size:.72rem}
+  html.phone-landscape .show-touch #mission-details summary::before {content:'▸';color:var(--hud-amber);flex:none}
+  html.phone-landscape .show-touch #mission-details[open] summary::before {content:'▾'}
+  html.phone-landscape .show-touch #mission-details summary #next-stage {margin-inline-start:auto;max-width:100%;white-space:normal;line-height:1.15}
+  html.phone-landscape .show-touch #game-ui #mission:has(#mission-details[open]) {
+    z-index:8;inset:var(--rd-tiny-card-top) auto auto calc(var(--touch-left) + min(154px,28vw) + 8px);transform:none;
+    width:min(214px,calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - min(154px,28vw) - 8px));max-height:var(--rd-tiny-card-max);border-radius:12px;padding:5px 10px 0;background:#261d19f2
+  }
+  html.phone-landscape .show-touch #mission:has(#mission-details[open]) > .panel-kicker {padding-bottom:0}
+  html.phone-landscape .show-touch #mission-details[open] summary {min-height:28px;padding-block:4px}
+  html.phone-landscape .show-touch #mission-details[open] #stage-readings {max-height:calc(var(--rd-tiny-card-max) - 48px);padding:8px 0 10px;scroll-padding:8px;mask-image:linear-gradient(to bottom,transparent,#000 6px,#000 calc(100% - 7px),transparent)}
+  html.phone-landscape .show-touch #mission-details[open] #stage-readings :is(.detail,.checklist) {font-size:.70rem;line-height:1.32}
+  html.phone-landscape .show-touch #game-ui #quickbar {border:0;border-radius:0;background:none;box-shadow:none;padding:0;gap:3px}
+  html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar:not(:empty)) {background:#231a16ed;border:1px solid #8d7362;border-radius:13px;padding:2px;gap:3px}
+  html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar) button {min-height:40px;border-radius:10px}
 }

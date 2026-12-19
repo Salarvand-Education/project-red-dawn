@@ -25,6 +25,10 @@ export class InputManager {
     this.dragLook = false;
 
     this.hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches;
+    this.primaryMouse = window.matchMedia('(pointer: fine) and (hover: hover)');
+    this.primaryMouse.addEventListener?.('change', () => {
+      if (this.touchMode === 'auto') this._applyTouchMode(false);
+    });
     this.touchMode = 'auto';
     this.touchUI = false;
 
@@ -134,6 +138,7 @@ export class InputManager {
     };
 
     this._onLockError = () => {
+      if (this.lockFailed) return;
       this.lockFailed = true;
       this.bus.emit('input:pointerlockerror');
     };
@@ -269,7 +274,7 @@ export class InputManager {
   }
 
   _applyTouchMode(silent) {
-    const touchUI = this.touchMode === 'on' || (this.touchMode === 'auto' && this.hasTouch);
+    const touchUI = this.touchMode === 'on' || (this.touchMode === 'auto' && this.hasTouch && !this.primaryMouse.matches);
     this.touchUI = touchUI;
     document.body.classList.toggle('show-touch', touchUI);
     if (touchUI) this.exitPointerLock();
@@ -281,21 +286,17 @@ export class InputManager {
   requestPointerLock() {
     if (this.touchUI) return false;
     if (typeof this.canvas.requestPointerLock !== 'function') {
-      this.lockFailed = true;
+      this._onLockError();
       return false;
     }
     try {
       const result = this.canvas.requestPointerLock();
       if (result && typeof result.catch === 'function') {
-        result.catch(() => {
-          this.lockFailed = true;
-          this.bus.emit('input:pointerlockerror');
-        });
+        result.catch(this._onLockError);
       }
       return true;
     } catch {
-      this.lockFailed = true;
-      this.bus.emit('input:pointerlockerror');
+      this._onLockError();
       return false;
     }
   }
