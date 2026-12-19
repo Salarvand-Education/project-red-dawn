@@ -14,8 +14,8 @@ try {
   if ($install.ExitCode -ne 0 -or !(Test-Path $exe -PathType Leaf) -or !(Test-Path $asar -PathType Leaf)) { throw 'Silent installation failed or packaged app files were not found.' }
   $version=(Get-Item $exe).VersionInfo.ProductVersion
   if ($version -notmatch '^0\.1\.1(?:\.0)?$') { throw 'Unexpected version after installation.' }
-  $args=@('--remote-debugging-address=127.0.0.1','--remote-debugging-port=18731',('--user-data-dir="{0}"' -f $profile),'--use-angle=swiftshader','--enable-unsafe-swiftshader')
-  $app=Start-Process -FilePath $exe -WorkingDirectory $target -ArgumentList $args -PassThru
+  $launchArgs=@('--remote-debugging-address=127.0.0.1','--remote-debugging-port=18731',('--user-data-dir="{0}"' -f $profile),'--use-angle=swiftshader','--enable-unsafe-swiftshader')
+  $app=Start-Process -FilePath $exe -WorkingDirectory $target -ArgumentList $launchArgs -PassThru
   & node ./qa-red-dawn/windows-smoke/gameplay.mjs $evidence 2>$null
   if ($LASTEXITCODE -ne 0) { throw 'Packaged game did not pass its desktop gameplay smoke.' }
   Add-Type -AssemblyName System.Drawing
