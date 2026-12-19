@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EDGE, HABITAT, HabitatLayout, ROOF, ROOM_WALLS } from './HabitatLayout.js';
+import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, HABITAT, HabitatLayout, ROOM_WALLS } from './HabitatLayout.js';
 
 const MATERIAL = {
   deck:new THREE.MeshStandardMaterial({color:'#3b4b58', roughness:.75}),
@@ -25,12 +25,20 @@ function partMesh(kind, material) {
   } else if (kind==='shell') {
     for (const w of ROOM_WALLS) {
       add(g,m.shell,w.x,1.425,w.z,w.w,2.85,w.d);
-      add(g,m.base,w.x,.22,w.z,w.w,.42,w.d+.02);
+      add(g,m.base,w.x,.22,w.z,w.w+.016,.42,w.d+.016);
     }
     add(g,m.shell,0,2.54,2.32,1.76,.62,.16);
     add(g,m.base,0,2.94,0,4.8,.18,4.8);
     add(g,m.trim,0,2.73,2.42,4.78,.1,.09);
     add(g,m.trim,0,2.7,-2.42,4.78,.1,.09);
+  } else if (kind==='connector') {
+    add(g,m.deck,0,-.078,0,CORRIDOR_WIDTH,.15,CORRIDOR_LENGTH);
+    add(g,m.base,0,2.34,0,CORRIDOR_WIDTH,.14,CORRIDOR_LENGTH);
+    for (const w of CORRIDOR_WALLS) {
+      add(g,m.shell,w.x,1.15,w.z,w.w,2.3,w.d);
+      add(g,m.trim,w.x,2.03,w.z,w.w+.045,.085,w.d-.045);
+      add(g,m.field,w.x*.91,1.83,w.z,.028,.045,.68);
+    }
   } else {
     // The pressure field is drawn along the frame. Nothing visible spans the walk-through opening.
     for (const x of [-.86,.86]) {
@@ -79,6 +87,13 @@ export class HabitatSite {
         this.parts.push(part);
         this.scene.add(group);
       }
+    }
+    for (const r of this.layout.connectors) {
+      const kind='connector', group=partMesh(kind);
+      place(group,r);
+      group.userData.habitat={room:r,kind};
+      this.parts.push({group,room:r,kind,x:r.x,z:r.z,radius:Math.hypot(CORRIDOR_WIDTH,CORRIDOR_LENGTH)/2});
+      this.scene.add(group);
     }
   }
 

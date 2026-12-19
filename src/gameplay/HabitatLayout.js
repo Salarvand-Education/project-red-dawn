@@ -2,9 +2,15 @@ export const HABITAT = Object.freeze({
   foundation: {label:'Habitat Foundation', cost:{iron:3,titanium:1}},
   shell: {label:'Habitat Room', cost:{iron:4,titanium:2}},
   seal: {label:'Pressure Door', cost:{silicon:2,cobalt:1}},
+  connector: {label:'Pressure Connector', cost:{iron:2,titanium:1,silicon:1}},
 });
 export const EDGE = 2.4;
 export const ROOF = 2.85;
+export const CORRIDOR_LENGTH = 1.24;
+export const CORRIDOR_WIDTH = 1.92;
+const ROOM_SPACING = 6;
+const HALL_SNAP_RADIUS = 3.1;
+const HALL_MAX_STEP = .3;
 const PLAYER_RADIUS = 0.23;
 const MAX_ROOMS = 100;
 const QUARTER = Math.PI / 2;
@@ -19,17 +25,57 @@ export const ROOM_WALLS = Object.freeze([
   {x:-1.64,z:2.32,w:1.52,d:.16}, {x:1.64,z:2.32,w:1.52,d:.16},
 ]);
 
+export const CORRIDOR_WALLS = Object.freeze([-1,1].map(direction => ({x:direction*.89,z:0,w:.14,d:CORRIDOR_LENGTH})));
+
 export function roomLocal(anchor,x,z) {
   const a = -anchor.turn * QUARTER, dx=x-anchor.x, dz=z-anchor.z;
   return {x:dx*Math.cos(a)+dz*Math.sin(a), z:-dx*Math.sin(a)+dz*Math.cos(a)};
 }
 
+function connectorBetween(a,b) {
+  if (!a?.seal || !b?.seal || mod4(a.turn+2)!==b.turn || Math.abs(a.y-b.y)>HALL_MAX_STEP) return null;
+  const relative=roomLocal(a,b.x,b.z);
+  if (Math.abs(relative.x)>1e-5 || Math.abs(relative.z-ROOM_SPACING)>1e-5) return null;
+  return { x:(a.x+b.x)/2, z:(a.z+b.z)/2, y:Math.max(a.y,b.y), turn:a.turn,
+    a:a.id, b:b.id, seal:true, connector:true };
+}
+
 export class HabitatLayout {
   constructor(world) { this.world = world; this.reset(); }
-  reset() { this.rooms = []; this.nextId = 1; }
+  reset() { this.rooms = []; this.connectors=[]; this.nextId = 1; }
+
+  connected(roomId) { return this.connectors.some(c=>c.a===roomId || c.b===roomId); }
+
+  connectorCandidate(x,z,player) {
+    let nearest=null;
+    let distance=HALL_SNAP_RADIUS;
+    const positions=new Map(this.rooms.filter(room=>room.seal).map(room=>[`${room.x}:${room.z}`,room]));
+    for (const room of this.rooms) {
+      if (!room.seal) continue;
+      const yaw=room.turn*QUARTER;
+      const x2=room.x+Math.round(ROOM_SPACING*Math.sin(yaw));
+      const z2=room.z+Math.round(ROOM_SPACING*Math.cos(yaw));
+      const other=positions.get(`${x2}:${z2}`);
+      if (!other || other.id<=room.id) continue;
+      const c=connectorBetween(room,other);
+      if (!c) continue;
+      const delta=Math.hypot(c.x-x,c.z-z);
+      if (delta<distance) { nearest=c; distance=delta; }
+    }
+    if (!nearest) return {ok:false,reason:'Aim between two facing Pressure Doors, six metres apart on level ground.'};
+    if (this.connected(nearest.a) || this.connected(nearest.b)) return {ok:false,reason:'A doorway already has a connector.',anchor:nearest};
+    const ends=this.rooms.filter(r=>r.id===nearest.a || r.id===nearest.b);
+    if (this.world.submerged(nearest.x,nearest.z) || [nearest,...ends].some(r=>this.world.flooded?.(r.x,r.y,r.z)))
+      return {ok:false,reason:'Choose two dry rooms and a dry gap.',anchor:nearest};
+    if (this.world.height(nearest.x,nearest.z)>nearest.y+.06) return {ok:false,reason:'The ground rises through the corridor.',anchor:nearest};
+    if (this.world.blocked(nearest.x,nearest.z,CORRIDOR_WIDTH/2)) return {ok:false,reason:'Clear existing objects from the gap.',anchor:nearest};
+    if (player && this.insideFootprint(nearest,player.x,player.z,.25)) return {ok:false,reason:'Step out of the gap before fitting the connector.',anchor:nearest};
+    return {ok:true,anchor:nearest};
+  }
 
   candidate(kind,{x,z,turn=0,player}) {
     if (!Object.hasOwn(HABITAT,kind) || !Number.isFinite(x) || !Number.isFinite(z)) return {ok:false,reason:'Invalid habitat placement.'};
+    if (kind==='connector') return this.connectorCandidate(x,z,player);
     if (kind === 'foundation') {
       if (this.rooms.length >= MAX_ROOMS) return {ok:false,reason:'Habitat limit reached.'};
       x=cell(x); z=cell(z);
@@ -62,59 +108,74 @@ export class HabitatLayout {
     if (kind==='foundation') {
       room={...room,id:this.nextId++,shell:false,seal:false};
       this.rooms.push(room);
-    } else room[kind]=true;
+    } else if (kind==='connector') this.connectors.push(room);
+    else room[kind]=true;
     return {ok:true,room};
   }
 
   remove(room,kind,player,inventory) {
-    if (!Object.hasOwn(HABITAT,kind) || !this.rooms.includes(room) || (kind!=='foundation' && !room[kind])) return {ok:false,reason:'Part no longer exists.'};
+    const isConnector=kind==='connector';
+    if (!Object.hasOwn(HABITAT,kind) || (isConnector ? !this.connectors.includes(room)
+      : !this.rooms.includes(room) || (kind!=='foundation' && !room[kind]))) return {ok:false,reason:'Part no longer exists.'};
+    if (kind==='seal' && this.connected(room.id)) return {ok:false,reason:'Dismantle the attached connector first.'};
     if ((kind==='foundation' && room.shell) || (kind==='shell' && room.seal)) return {ok:false,reason:'Dismantle attached parts first.'};
     if (player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before dismantling.'};
     if (!inventory.exchange({credit:HABITAT[kind].cost}).ok) return {ok:false,reason:'Make room for the refunded habitat materials.'};
     if (kind==='foundation') this.rooms = this.rooms.filter(r => r !== room);
+    else if (isConnector) this.connectors=this.connectors.filter(c=>c!==room);
     else room[kind]=false;
     return {ok:true};
   }
 
   insideFootprint(room,x,z,padding=0) {
     const local = roomLocal(room,x,z);
-    return Math.abs(local.x)<EDGE+padding && Math.abs(local.z)<EDGE+padding;
+    return Math.abs(local.x)<(room.connector ? CORRIDOR_WIDTH/2 : EDGE)+padding && Math.abs(local.z)<(room.connector ? CORRIDOR_LENGTH/2 : EDGE)+padding;
   }
 
   floorAt(x,z,terrainY) {
-    const room=this.rooms.find(r => this.insideFootprint(r,x,z));
+    const room=this.rooms.find(r => this.insideFootprint(r,x,z)) ?? this.connectors.find(c=>this.insideFootprint(c,x,z));
     return room ? Math.max(room.y,terrainY) : terrainY;
   }
 
   insideSafe({x,y,z}) {
     return this.rooms.some(room => room.seal && room.shell && y>room.y && y<room.y+ROOF &&
-      this.insideFootprint(room,x,z,-.18) && !this.world.flooded?.(room.x,room.y,room.z));
+      this.insideFootprint(room,x,z,-.18) && !this.world.flooded?.(room.x,room.y,room.z)) || this.connectors.some(c=>{
+      const p=roomLocal(c,x,z);
+      if (y<=c.y || y>=c.y+2.3 || Math.abs(p.x)>=.74 || Math.abs(p.z)>=CORRIDOR_LENGTH/2+.24) return false;
+      const ends=this.rooms.filter(room=>room.id===c.a || room.id===c.b);
+      return ends.length===2 && ends.every(room=>room.seal && !this.world.flooded?.(room.x,room.y,room.z)) && !this.world.flooded?.(c.x,c.y,c.z);
+    });
   }
 
   atWall(x,z) {
-    return this.rooms.some(r => r.shell && this.insideFootprint(r,x,z,.3) && ROOM_WALLS.some(w => wallDepth(roomLocal(r,x,z),w)>0));
+    return this.rooms.some(r => r.shell && this.insideFootprint(r,x,z,.3) && ROOM_WALLS.some(w => wallDepth(roomLocal(r,x,z),w)>0)) ||
+      this.connectors.some(c=>this.insideFootprint(c,x,z,.3) && CORRIDOR_WALLS.some(w=>wallDepth(roomLocal(c,x,z),w)>0));
   }
 
   overlaps(x,z,radius) {
-    return this.rooms.some(room => Math.abs(room.x-x)<EDGE+radius && Math.abs(room.z-z)<EDGE+radius);
+    return this.rooms.some(room => Math.abs(room.x-x)<EDGE+radius && Math.abs(room.z-z)<EDGE+radius) || this.connectors.some(c=>this.insideFootprint(c,x,z,radius));
   }
 
   blocks(fx,fz,x,z) {
     if (fx===x && fz===z) return false;
     const steps=Math.max(1,Math.ceil(Math.hypot(x-fx,z-fz)/.15));
-    for (const r of this.rooms) {
-      if (!r.shell || Math.max(Math.abs(r.x-x),Math.abs(r.z-z))>EDGE+2) continue;
+    for (const group of [this.rooms,this.connectors]) for (const r of group) {
+      if ((!r.connector && !r.shell) || Math.max(Math.abs(r.x-x),Math.abs(r.z-z))>EDGE+2) continue;
+      const walls=r.connector ? CORRIDOR_WALLS : ROOM_WALLS;
       let last=roomLocal(r,fx,fz);
       for (let i=1;i<=steps;i++) {
         const next=roomLocal(r,fx+(x-fx)*i/steps,fz+(z-fz)*i/steps);
-        if (ROOM_WALLS.some(w => wallDepth(next,w)>0 && wallDepth(next,w)>wallDepth(last,w)+1e-7)) return true;
+        if (walls.some(w => wallDepth(next,w)>0 && wallDepth(next,w)>wallDepth(last,w)+1e-7)) return true;
         last=next;
       }
     }
     return false;
   }
 
-  serialize() { return this.rooms.length ? {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room}))} : undefined; }
+  serialize() {
+    return this.rooms.length ? {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room})),
+      ...(this.connectors.length ? {connectors:this.connectors.map(({a,b})=>({a,b}))} : {})} : undefined;
+  }
 
   restore(data) {
     this.reset();
@@ -129,6 +190,12 @@ export class HabitatLayout {
       const shell=r.shell===true;
       this.rooms.push({id:r.id,x:r.x,z:r.z,y:r.y,turn:r.turn,shell,seal:shell && r.seal===true});
       this.nextId=Math.max(this.nextId,r.id+1);
+    }
+    if (Array.isArray(data.connectors)) for (const row of data.connectors.slice(0,MAX_ROOMS/2)) {
+      if (!row || this.connected(row.a) || this.connected(row.b)) continue;
+      const a=this.rooms.find(r=>r.id===row.a), b=this.rooms.find(r=>r.id===row.b);
+      const c=connectorBetween(a,b);
+      if (c && this.world.height(c.x,c.z)<=c.y+.06) this.connectors.push(c);
     }
     if (integer(data.nextId) && data.nextId<=1000000) this.nextId=Math.max(this.nextId,data.nextId);
   }
