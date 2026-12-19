@@ -749,8 +749,20 @@ export class Hud {
       const def = projectMachineDefinition({kind:'drill_t1',retrofit:mode},MACHINES.drill_t1);
       return `${def.powerUse} kW · ${def.outputs.pressure.toFixed(3)} nPa/s raw`;
     };
-    if (!installed) return Object.entries(DRILL_RETROFITS).map(([mode,kit]) => this.itemRow(
-      `drill-retrofit-${mode}`,kit.label,stats(mode),kit.cost,lock,'Fit kit',() => this.actions.retrofitAction(mode)));
+    if (!installed) return Object.entries(DRILL_RETROFITS).map(([mode,kit]) => {
+      const row = node('div',null,'item');
+      row.dataset.testid = `drill-retrofit-${mode}`;
+      row.dataset.locked = String(Boolean(lock));
+      const affordable = this.inventory.canAfford(kit.cost);
+      const button = node('button',lock ? 'Locked' : 'Fit kit');
+      button.type = 'button';
+      button.disabled = Boolean(lock) || !affordable;
+      button.addEventListener('click',() => this.actions.retrofitAction(mode));
+      const materials = entries(kit.cost).map(([id,n]) => `${nameOf(id)} ${this.inventory.count(id)}/${n}`).join(' · ');
+      const condition = lock || (affordable ? '' : 'Missing materials');
+      row.append(node('b',kit.label),button,node('p',stats(mode)),node('p',[condition,materials].filter(Boolean).join(' · '),'requirements'));
+      return row;
+    });
     const kit = DRILL_RETROFITS[installed];
     const row = node('div',null,'item');
     row.dataset.testid = 'drill-retrofit-installed';
