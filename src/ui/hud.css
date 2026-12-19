@@ -20,6 +20,12 @@
 .expedition-status{border-top-color:#90b9b3}.expedition-status .signal{background:#aae5d0}.expedition-status .panel-kicker{color:#a9dacf}.expedition-status h3{font-size:.9rem;line-height:1.22;margin:.4rem 0 .18rem}.expedition-status button{width:100%;font-size:.72rem;margin-top:.45rem;padding:.32rem .4rem}.expedition-status progress{margin-top:.44rem;--fill:#a9dacf}#expedition-step-number{margin-left:auto;white-space:nowrap;color:var(--muted)}.expedition-waypoint{font-size:.73rem;line-height:1.3;color:#a9dacf!important;margin:.2rem 0}.expedition-qualification{background:#282826;border-left:2px solid var(--accent);margin:0;padding:.54rem .62rem;font-size:.78rem;line-height:1.4}.expedition-qualification[data-qualified=true]{border-color:var(--ok);color:var(--ok)}.expedition-detail{border-color:#779a87}.expedition-detail h3,.expedition-checks,.expedition-choices{grid-column:1/-1}.expedition-detail h3{font-size:.92rem;margin:.2rem 0 0}.expedition-checks{display:grid;gap:.32rem;margin:.2rem 0;padding:0;list-style:none;font-size:.77rem;line-height:1.38}.expedition-checks li::before{content:'○';margin-right:.4rem;color:var(--warn)}.expedition-checks li[data-done=true]::before{content:'✓';color:var(--ok)}.expedition-choices{display:flex;flex-wrap:wrap;gap:.4rem}.expedition-ordinal{color:var(--ok);white-space:nowrap}#shortcuts{flex-wrap:wrap}
 @media(max-width:720px){.expedition-status h3{font-size:.75rem}.expedition-status p,.expedition-status button{font-size:.62rem}#shortcuts{gap:.32rem}#shortcuts button{font-size:.69rem;padding:.48rem .55rem}.show-touch #toast{bottom:226px;max-width:80vw}.show-touch #compass{left:50%;top:calc(50% - 40px)}}
 .expedition-plan{grid-column:1/-1;display:grid;gap:.26rem;margin:.15rem 0;padding-left:1.45rem;color:var(--muted);font-size:.73rem;line-height:1.35}.expedition-plan li[data-done=true]{color:var(--ok)}.expedition-plan li[aria-current=step]{color:var(--ink);font-weight:700}.expedition-plan li[aria-current=step]::marker{color:var(--accent)}
-/* On narrow portrait screens the shortcut row wraps. Keep both touch lanes
-   above the stacked shortcuts and consumables rather than covering them. */
-@media (max-width:720px) and (min-height:531px){.show-touch #touch-controls{bottom:140px}.show-touch #toast{bottom:264px}}
+/* Touch buttons use their own lane above the quickbar and respect device safe areas. */
+.show-touch #quickbar{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.show-touch #touch-controls{bottom:calc(106px + env(safe-area-inset-bottom,0px));left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px))}
+.show-touch #shortcuts kbd,.show-touch #hotbar kbd{display:none}
+.show-touch #shortcuts button{min-height:38px}
+.show-touch #hotbar button,.show-touch #touch-actions button{min-height:36px}
+.show-touch #touch-actions{gap:6px}
+.show-touch #toast{bottom:calc(233px + env(safe-area-inset-bottom,0px));max-width:80vw}
+@media(max-height:530px){.show-touch #touch-controls{bottom:calc(94px + env(safe-area-inset-bottom,0px))}.show-touch #toast{bottom:calc(220px + env(safe-area-inset-bottom,0px))}}
