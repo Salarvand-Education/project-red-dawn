@@ -22,6 +22,8 @@ import { fitOxygenTank, tankLock } from './player/OxygenEquipment.js';
 import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
+import { HabitatSite } from './gameplay/HabitatSite.js';
+import { HABITAT } from './gameplay/HabitatLayout.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { computePower } from './gameplay/Machines.js';
@@ -212,7 +214,7 @@ function createGame(hud, bus, engine, orbitScene) {
   };
   const staticBoxes = [...(ruinView?.bounds ?? [])];
   const authoredBoxes = staticBoxes.length;
-  world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => world.buildings, staticBoxes);
+
   // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
   if (resources.group.parent !== scene) scene.add(resources.group);
   const expeditions = new ExpeditionManager(bus, {
@@ -226,7 +228,25 @@ function createGame(hud, bus, engine, orbitScene) {
   const expeditionSites = new ExpeditionSites(scene, terrain, EXPEDITION_SITES);
   const terrainBlocks = world.blocksMove;
   const landmarksBlock = expeditionFootprints(expeditionSites.sites);
-  world.blocksMove = (fx, fz, x, z) => terrainBlocks(fx, fz, x, z) || landmarksBlock(fx, fz, x, z) || (authoredRuinEnabled && ruinBlocksMove(fx, fz, x, z)) || (wreckPlan && wreckBlocksMove(wreckPlan,wreck,fx,fz,x,z));
+  const routeBlocked = (fx, fz, x, z) => terrainBlocks(fx, fz, x, z) || landmarksBlock(fx, fz, x, z) ||
+    (authoredRuinEnabled && ruinBlocksMove(fx, fz, x, z)) || (wreckPlan && wreckBlocksMove(wreckPlan,wreck,fx,fz,x,z));
+  const habitat = new HabitatSite(scene, {
+    height: (x,z) => terrain.getHeightAt(x,z), submerged: world.isSubmerged,
+    flooded: (x,y,z) => (water.mesh.visible && water.getLevel() > y) ||
+      (ecologyEnabled && ecologyAt(x,z).depth > 0 && ecologyAt(x,z).surfaceY > y),
+    blocked: (x,z,edge) => Boolean(world.authoredSiteReserves?.(x,z,edge)) ||
+      build.buildings.some(b => Math.abs(b.x-x)<edge+b.radius && Math.abs(b.z-z)<edge+b.radius) ||
+      [0,-edge,edge].some(dx => [0,-edge,edge].some(dz => {
+        const px=x+dx, pz=z+dz;
+        return routeBlocked(px+3,pz,px,pz);
+      })),
+  }, inventory);
+  const terrainFloor = world.getGroundHeightAt;
+  world.getGroundHeightAt = (x,z) => habitat.layout.floorAt(x,z,terrainFloor(x,z));
+  world.isHabitatSafe = position => habitat.layout.insideSafe(position);
+  world.habitatBlocksPlacement = (x,z,radius) => habitat.layout.overlaps(x,z,radius);
+  world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => [...world.buildings,...habitat.cameraPieces], staticBoxes);
+  world.blocksMove = (fx,fz,x,z) => routeBlocked(fx,fz,x,z) || habitat.layout.blocks(fx,fz,x,z);
   bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
     getPlayerPosition: () => player.position,
@@ -308,6 +328,7 @@ function createGame(hud, bus, engine, orbitScene) {
     fabrication: fabricator.serialize(),
     condenserWater: condenserWater.serialize(build.buildings),
     growTray: growTray.serialize(),
+    habitats: habitat.layout.serialize(),
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
     ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
@@ -395,6 +416,7 @@ function createGame(hud, bus, engine, orbitScene) {
     build.clearAll();
     condenserWater.reset();
     growTray.reset();
+    habitat.reset();
     automation.reset();
     fabricator.reset();
     automationTarget = null;
@@ -420,11 +442,12 @@ function createGame(hud, bus, engine, orbitScene) {
   function restore(data) {
     if (!validSave(data)) return false;
     resetWorld(data.surveyWreck);
+    habitat.restore(data.habitats);
     const snapshot = data.player ?? {};
     const limit = BALANCE.build.worldLimit;
     const x = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
     const z = finite(snapshot.z) ? snapshot.z : POD.spawn.z;
-    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z) && (!authoredRuinEnabled || !ruinContainsSolid(x,z)) && (!wreckPlan || !wreckPointSolid(wreckPlan,wreck,x,z));
+    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z) && !habitat.layout.atWall(x,z) && (!authoredRuinEnabled || !ruinContainsSolid(x,z)) && (!wreckPlan || !wreckPointSolid(wreckPlan,wreck,x,z));
     player.setPose({ x: safePose ? x : POD.spawn.x, z: safePose ? z : POD.spawn.z,
       yaw: finite(snapshot.yaw) ? Math.atan2(Math.sin(snapshot.yaw), Math.cos(snapshot.yaw)) : 0,
       pitch: clampCameraPitch(snapshot.pitch) });
@@ -667,6 +690,12 @@ function createGame(hud, bus, engine, orbitScene) {
     return true;
   }
 
+  function cancelHabitatPlacement() {
+    habitat.cancel();
+    hud.setPlacement(false);
+    hud.setPrompt(null);
+  }
+
   hud.connect({ inventory, build, settings, actions: {
     start: requestNew, confirmNew, cancelNew: () => { pendingNew = null; hud.closeNewConfirmation(); },
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
@@ -699,11 +728,20 @@ function createGame(hud, bus, engine, orbitScene) {
       resume();
       hud.toast(recoverySession ? 'Recovery copy loaded.' : 'Expedition loaded.');
     },
+    habitatChoices: () => HABITAT,
+    habitatBuilding: () => habitat.isPlacing,
+    habitatPlace: kind => {
+      build.cancelPlacement();
+      if (habitat.start(kind)) resume();
+      else hud.menuMessage('Not enough habitat materials.');
+    },
     build: kind => {
+      if (habitat.isPlacing) cancelHabitatPlacement();
       if (build.startPlacement(kind)) resume();
       else hud.menuMessage(build.lockReason(kind) || 'Not enough materials.');
     },
-    interact: () => input.trigger('interact'), rotate: () => input.trigger('rotate'), cancel: () => build.cancelPlacement(),
+    interact: () => input.trigger('interact'), rotate: () => input.trigger('rotate'),
+    cancel: () => habitat.isPlacing ? cancelHabitatPlacement() : build.cancelPlacement(),
   } });
 
   bus.on('terraform:stage', ({ name, stage }) => { resources.setStage(stage); hud.toast(`Stage reached: ${name}`); });
@@ -724,10 +762,18 @@ function createGame(hud, bus, engine, orbitScene) {
   });
   bus.on('input:action', action => {
     if (mode !== 'play') return;
-    if (action === 'build') { if (build.isPlacing) build.cancelPlacement(); else menu('build'); }
+    if (action === 'build') {
+      if (habitat.isPlacing) cancelHabitatPlacement();
+      else if (build.isPlacing) build.cancelPlacement();
+      else menu('build');
+    }
     else if (action === 'inventory') menu('inventory');
-    else if (action === 'rotate' && !build.isPlacing) { input.consume('rotate'); player.resetView(); }
-    else if (action === 'escape') { if (build.isPlacing && !input.pointerLocked) build.cancelPlacement(); else menu('pause'); }
+    else if (action === 'rotate' && !build.isPlacing && !habitat.isPlacing) { input.consume('rotate'); player.resetView(); }
+    else if (action === 'escape') {
+      if (habitat.isPlacing && !input.pointerLocked) cancelHabitatPlacement();
+      else if (build.isPlacing && !input.pointerLocked) build.cancelPlacement();
+      else menu('pause');
+    }
     else if (/^slot[1-5]$/.test(action)) use(Number(action.at(-1)) - 1);
   });
   window.addEventListener('keydown', event => {
@@ -777,6 +823,47 @@ function createGame(hud, bus, engine, orbitScene) {
   engine.addSystem({ priority:build.priority + 0.2, update(dt) {
     condenserWater.update(dt, build.buildings, condenserConditions());
     if (growTray.planted) growTray.update(dt,growConditions());
+  } });
+
+  engine.addSystem({ priority:interaction.priority - 0.1, update() {
+    interaction.enabled = true;
+    if (build.isPlacing || (!habitat.isPlacing && !habitat.cameraPieces.length)) return;
+    if (habitat.isPlacing) {
+      interaction.enabled = false;
+      interaction._stopMining();
+      if (input.consume('rotate')) habitat.rotate();
+      const preview = habitat.preview(camera);
+      hud.setPlacement(true,preview.ok);
+      hud.setTargetState('build');
+      hud.setPrompt(`<span class="prompt-title">${preview.label}</span> <span class="${preview.ok ? 'prompt-ok' : 'prompt-bad'}">${preview.ok ? 'Ready to place' : preview.reason}</span>${preview.rotate ? ' · Rotate for the doorway' : ''}`);
+      if (input.consume('interact')) {
+        const result = habitat.confirm(camera);
+        if (result.ok) {
+          cancelHabitatPlacement();
+          bus.emit('audio:build');
+          hud.toast(`Built ${preview.label}.`);
+        } else hud.toast(result.reason);
+      }
+      return;
+    }
+    const hit = habitat.pick(camera, BALANCE.mining.buildReach);
+    if (!hit) return;
+    const ahead = build.pick(camera.position,habitat.dir,BALANCE.mining.buildReach,habitat.ray);
+    const ore = resources.pick(camera.position,habitat.dir);
+    if ((ahead && ahead.distance < hit.distance) || (ore && ore.distance < hit.distance)) return;
+    interaction.enabled = false;
+    interaction._stopMining();
+    hud.setTargetState('building');
+    const status = hit.room.seal ? 'Sealed' : 'Not sealed';
+    const remove = habitat.layout.insideFootprint(hit.room,camera.position.x,camera.position.z,.25) ? 'Step outside to dismantle'
+      : input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
+    hud.setPrompt(`<span class="prompt-title">${HABITAT[hit.kind].label}</span> <span class="prompt-sub">${status} · ${remove}</span>`);
+    input.consume('interact');
+    if (input.consume('deconstruct')) {
+      const result = habitat.remove(hit,camera.position);
+      if (result.ok) bus.emit('audio:deconstruct');
+      hud.toast(result.ok ? 'Habitat part dismantled. Materials returned.' : result.reason);
+    }
   } });
 
   mountFlashlight(engine, scene, camera, () => mode === 'play');

@@ -1,0 +1,142 @@
+import * as THREE from 'three';
+import { EDGE, HABITAT, HabitatLayout, ROOF, ROOM_WALLS } from './HabitatLayout.js';
+
+const MATERIAL = {
+  deck:new THREE.MeshStandardMaterial({color:'#3b4b58', roughness:.75}),
+  shell:new THREE.MeshStandardMaterial({color:'#d8d6bf', roughness:.78}),
+  base:new THREE.MeshStandardMaterial({color:'#344248', roughness:.85}),
+  trim:new THREE.MeshStandardMaterial({color:'#ce4b25', roughness:.7}),
+  field:new THREE.MeshStandardMaterial({color:'#5cd6e5', emissive:'#257784', emissiveIntensity:.9}),
+};
+const add = (group,mat, x,y,z,w,h,d) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z);
+  group.add(m);
+};
+
+function partMesh(kind, material) {
+  const g = new THREE.Group();
+  const m = material ? Object.fromEntries(Object.keys(MATERIAL).map(k=>[k,material])) : MATERIAL;
+  if (kind==='foundation') {
+    add(g,m.base,0,-.23,0,4.8,.29,4.8);
+    add(g,m.deck,0,-.07,0,4.8,.14,4.8);
+    for (const x of [-2,2]) for (const z of [-2,2]) add(g,m.base,x,-.43,z,.4,.55,.4);
+    for (const x of [-2.28,2.28]) add(g,m.trim,x,.026,0,.09,.05,4.52);
+  } else if (kind==='shell') {
+    for (const w of ROOM_WALLS) {
+      add(g,m.shell,w.x,1.425,w.z,w.w,2.85,w.d);
+      add(g,m.base,w.x,.22,w.z,w.w,.42,w.d+.02);
+    }
+    add(g,m.shell,0,2.54,2.32,1.76,.62,.16);
+    add(g,m.base,0,2.94,0,4.8,.18,4.8);
+    add(g,m.trim,0,2.73,2.42,4.78,.1,.09);
+    add(g,m.trim,0,2.7,-2.42,4.78,.1,.09);
+  } else {
+    // The pressure field is drawn along the frame. Nothing visible spans the walk-through opening.
+    for (const x of [-.86,.86]) {
+      add(g,m.base,x,1.11,2.39,.13,2.22,.23);
+      add(g,m.field,x,1.11,2.52,.05,2.15,.055);
+    }
+    add(g,m.field,0,2.23,2.48,1.74,.075,.09);
+  }
+  return g;
+}
+
+function place(group, room) {
+  group.position.set(room.x,room.y,room.z);
+  group.rotation.y=room.turn*Math.PI/2;
+  group.updateMatrixWorld(true);
+}
+
+function dispose(group,scene) {
+  scene.remove(group);
+  group.traverse(obj => { if (obj.isMesh) obj.geometry.dispose(); });
+}
+
+export class HabitatSite {
+  constructor(scene, world, inventory) {
+    this.scene=scene;
+    this.layout=new HabitatLayout(world);
+    this.inventory=inventory;
+    this.ray=new THREE.Raycaster();
+    this.dir=new THREE.Vector3();
+    this.parts=[];
+    this.ghost=null;
+  }
+  get isPlacing() { return Boolean(this.ghost); }
+  get cameraPieces() { return this.parts; }
+
+  sync() {
+    for (const part of this.parts) dispose(part.group,this.scene);
+    this.parts=[];
+    for (const r of this.layout.rooms) {
+      for (const kind of ['foundation','shell','seal']) {
+        if (kind!=='foundation' && !r[kind]) continue;
+        const group=partMesh(kind);
+        place(group,r);
+        group.userData.habitat={room:r,kind};
+        const part={group,room:r,kind,x:r.x,z:r.z,radius:EDGE*Math.SQRT2};
+        this.parts.push(part);
+        this.scene.add(group);
+      }
+    }
+  }
+
+  start(kind) {
+    if (!Object.hasOwn(HABITAT,kind) || !this.inventory.canAfford(HABITAT[kind].cost)) return false;
+    this.cancel();
+    const mat=new THREE.MeshBasicMaterial({color:0x65d19c,transparent:true,opacity:.32,depthWrite:false});
+    const group=partMesh(kind,mat);
+    this.ghost={kind,mat,group,turn:0,pose:null};
+    this.scene.add(group);
+    return true;
+  }
+  cancel() {
+    if (!this.ghost) return;
+    dispose(this.ghost.group,this.scene);
+    this.ghost.mat.dispose();
+    this.ghost=null;
+  }
+  rotate() { if (this.ghost?.kind==='foundation') this.ghost.turn=(this.ghost.turn+1)%4; }
+
+  preview(camera) {
+    if (!this.ghost) return null;
+    camera.getWorldDirection(this.dir);
+    const length=Math.hypot(this.dir.x,this.dir.z) || 1;
+    const {x,z}=camera.position;
+    const pose={x:x+5.1*this.dir.x/length,z:z+5.1*this.dir.z/length,turn:this.ghost.turn,player:camera.position};
+    this.ghost.pose=pose;
+    const result=this.layout.candidate(this.ghost.kind,pose);
+    const funded=this.inventory.canAfford(HABITAT[this.ghost.kind].cost);
+    const after={ok:result.ok && funded,reason:funded ? result.reason : 'Not enough materials.'};
+    const r=result.anchor ?? {...pose, y:this.layout.world.height(pose.x,pose.z)+.1};
+    place(this.ghost.group,r);
+    this.ghost.mat.color.setHex(after.ok ? 0x65d19c : 0xe16156);
+    return {...after,label:HABITAT[this.ghost.kind].label,rotate:this.ghost.kind==='foundation'};
+  }
+  confirm(camera) {
+    if (!this.ghost) return {ok:false,reason:'No habitat part selected.'};
+    this.preview(camera);
+    const result=this.layout.install(this.ghost.kind,this.ghost.pose,this.inventory);
+    if (result.ok) { this.cancel(); this.sync(); }
+    return result;
+  }
+  pick(camera,reach) {
+    camera.getWorldDirection(this.dir);
+    this.ray.set(camera.position,this.dir);
+    this.ray.far=reach;
+    const hits=this.ray.intersectObjects(this.parts.map(p=>p.group),true);
+    const hit=hits[0];
+    if (!hit) return null;
+    let object=hit.object;
+    while (object && !object.userData.habitat) object=object.parent;
+    return object ? {...object.userData.habitat,distance:hit.distance} : null;
+  }
+  remove({room,kind},player) {
+    const result=this.layout.remove(room,kind,player,this.inventory);
+    if (result.ok) this.sync();
+    return result;
+  }
+  reset() { this.cancel(); this.layout.reset(); this.sync(); }
+  restore(data) { this.cancel(); this.layout.restore(data); this.sync(); }
+}

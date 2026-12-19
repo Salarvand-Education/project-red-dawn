@@ -38,7 +38,7 @@ export class Stats {
     const x = camera.position.x;
     const z = camera.position.z;
     const inPod = Math.hypot(x, z) <= SAFE_RADIUS;
-    this.inSafeZone = inPod || (this.world.isOxygenOutpostNear?.(x, z) ?? false);
+    this.inSafeZone = inPod || (this.world.isOxygenOutpostNear?.(x, z) ?? false) || (this.world.isHabitatSafe?.(camera.position) ?? false);
     const stage = this.world.getStage?.() ?? 0;
     const perks = this.world.getExpeditionPerks?.();
     const oxygenUse = (S.phaseOxygenUse[stage] ?? 1) * (1 - clamp01(perks?.oxygen ?? 0));

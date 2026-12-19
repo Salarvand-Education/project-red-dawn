@@ -110,6 +110,7 @@ export class BuildSystem {
     if (r < POD_CLEAR_RADIUS + def.radius) return { valid: false, reason: 'Too close to the landing pod' };
     if (this.terrain.getSlopeAt(x, z) > MAX_SLOPE) return { valid: false, reason: 'Ground too steep' };
 
+    if (this.world.habitatBlocksPlacement?.(x, z, def.radius + separation)) return { valid: false, reason: 'Blocked by a habitat' };
     // Not on top of the player.
     const pdx = x - camera.position.x;
     const pdz = z - camera.position.z;

@@ -214,7 +214,7 @@ export class Hud {
     for (const id of ['mission', 'telemetry']) el(id).hidden = !active;
     for (const id of ['crosshair', 'compass', 'quickbar', 'touch-controls', 'hud-brand', 'clock', 'open-pause']) el(id).hidden = !active;
     el('prompt').hidden = !active || !this.prompt;
-    el('placement-controls').hidden = !active || !this.build?.isPlacing;
+    el('placement-controls').hidden = !active || !(this.build?.isPlacing || this.actions?.habitatBuilding?.());
     const dialog = el('game-menu');
     if (mode !== 'menu' && dialog.open) dialog.close();
     document.body.dataset.mode = mode;
@@ -811,9 +811,23 @@ export class Hud {
       button.addEventListener('click', () => { this.selectedBuild = kind; this.renderBuild(); });
       return button;
     };
+    const habitatChoices = this.actions.habitatChoices?.();
+    const habitatRows = habitatChoices ? [node('h3', 'Habitat'), ...Object.entries(habitatChoices).map(([kind, part]) => {
+      const button = node('button', null, 'catalog-row');
+      button.type = 'button';
+      button.dataset.testid = `build-habitat-${kind}`;
+      button.disabled = !this.inventory.canAfford(part.cost);
+      const label = node('span', null, 'catalog-label');
+      const cost = entries(part.cost).map(([id, amount]) => `${nameOf(id)} ${amount}`).join(' · ');
+      label.append(node('b', part.label), node('small', cost));
+      button.append(hudIcon(button.disabled ? 'lock' : 'build'), label);
+      button.addEventListener('click', () => this.actions.habitatPlace(kind));
+      return button;
+    })] : [];
     list.replaceChildren(...[false, true].flatMap(lockedGroup => {
       const rows = STRUCTURE_ORDER.filter(kind => Boolean(locks.get(kind)) === lockedGroup);
-      return rows.length ? [node('h3', lockedGroup ? 'Locked' : 'Buildable'), ...rows.map(makeRow)] : [];
+      const group = rows.length ? [node('h3', lockedGroup ? 'Locked' : 'Buildable'), ...rows.map(makeRow)] : [];
+      return lockedGroup ? [...habitatRows, ...group] : group;
     }));
 
     const schematic = node('div', null, 'build-schematic');
