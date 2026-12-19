@@ -107,6 +107,13 @@ export class Stats {
     this.bus.emit('stats:change', this.getSnapshot());
   }
 
+  addHealth(amount) {
+    if (!Number.isFinite(amount) || amount <= 0 || this.health <= 0 || this.health >= S.vitalsMax) return false;
+    this.health = Math.min(S.vitalsMax, this.health + amount);
+    this.bus.emit('stats:change', this.getSnapshot());
+    return true;
+  }
+
   revive() {
     this.oxygen = S.revive.oxygen;
     this.hydration = Math.max(this.hydration, S.revive.hydrationFloor);

@@ -27,13 +27,15 @@ export const ITEMS = {
     amount: BALANCE.survival.flaskEffect,
     desc: `Restores ${BALANCE.survival.flaskEffect}% hydration.`,
   },
+  sprout_seed: { name: 'Sprout Seed', kind: 'crop_seed', color: '#adcc8b', desc: 'Plant it in the station grow tray. One seed keeps producing.' },
+  field_ration: { name: 'Field Ration', kind: 'consumable', color: '#e0af72', effect: 'health', amount: 22, desc: 'Restores up to 22 health. Does not replace water or oxygen.' },
   jetpack: { name: 'Jetpack Upgrade', kind: 'upgrade', color: '#ffb066' },
 };
 
 for (const [id, { name, color }] of Object.entries(PHASE_RESOURCES)) ITEMS[id] = { name, color, kind: 'resource' };
 export const RESOURCE_IDS = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'resource');
-export const CONSUMABLE_IDS = ['oxygen_capsule', 'water_bottle'];
-export const HOTBAR_SLOTS = ['oxygen_capsule', 'water_bottle', null, null, null];
+export const CONSUMABLE_IDS = ['oxygen_capsule', 'water_bottle', 'field_ration'];
+export const HOTBAR_SLOTS = ['oxygen_capsule', 'water_bottle', 'field_ration', null, null];
 
 const MAX_STACK = 999;
 
@@ -139,6 +141,7 @@ export class Inventory {
       if (this.count(id) <= 0) return false;
       if (item.effect === 'oxygen') this.stats.addOxygen(item.amount);
       else if (item.effect === 'hydration') this.stats.addHydration(item.amount);
+      else if (item.effect === 'health' && !this.stats.addHealth?.(item.amount)) return false;
       this.items[id] -= 1;
       if (this.items[id] <= 0) delete this.items[id];
       this._emit();
@@ -149,14 +152,14 @@ export class Inventory {
 
   useSlot(index) {
     const id = this.slots[index];
-    if (!id) return { ok: false, empty: true, id: null };
+    if (!id || (id === 'field_ration' && !this.count(id))) return { ok: false, empty: true, id: null };
     const ok = this.use(id);
     return { ok, empty: false, id };
   }
 
   getHotbar() {
     return this.slots.map((id) => ({
-      id,
+      id: id === 'field_ration' && !this.count(id) ? null : id,
       count: id ? this.count(id) : 0,
       name: id ? ITEMS[id].name : '',
     }));

@@ -23,6 +23,7 @@ import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
+import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { computePower } from './gameplay/Machines.js';
 import { CRAFT_RECIPES, craftSupplies } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
@@ -233,6 +234,9 @@ function createGame(hud, bus, engine, orbitScene) {
     expeditions,
   });
   const condenserWater = new CondenserWater();
+  const growTray = new FieldGrowTray();
+  const growConditions = () => ({factor:build.power.factor,
+    stationPresent:build.buildings.some(b => (b.kind === 'crafting_station' || b.kind === 'restoration_hub') && machineUnlocked(b.kind, terraform.stage))});
   const condenserConditions = () => ({ factor:build.power.factor, stage:terraform.stage });
   world.structureRemovalGuard = building => condenserWater.inspect(building,condenserConditions())?.bottles
     ? {ok:false,text:'Draw stored water before dismantling.'} : null;
@@ -303,6 +307,7 @@ function createGame(hud, bus, engine, orbitScene) {
     automation: automation.serialize(),
     fabrication: fabricator.serialize(),
     condenserWater: condenserWater.serialize(build.buildings),
+    growTray: growTray.serialize(),
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
     ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
@@ -389,6 +394,7 @@ function createGame(hud, bus, engine, orbitScene) {
     build.cancelPlacement();
     build.clearAll();
     condenserWater.reset();
+    growTray.reset();
     automation.reset();
     fabricator.reset();
     automationTarget = null;
@@ -431,6 +437,7 @@ function createGame(hud, bus, engine, orbitScene) {
     terraform.restore(data.terraform ?? data.terraforming);
     build.restore(data.buildings ?? data.structures);
     condenserWater.restore(data.condenserWater,build.buildings);
+    growTray.restore(data.growTray);
     resources.setStage(terraform.stage);
     resources.restore(data.resources);
     automation.restore(data.automation);
@@ -570,7 +577,23 @@ function createGame(hud, bus, engine, orbitScene) {
     const result = inventory.useSlot(index);
     if (!result.empty) {
       bus.emit(result.ok ? 'audio:use' : 'audio:denied');
-      hud.toast(result.ok ? `Used ${ITEMS[result.id].name}` : `No ${ITEMS[result.id].name} left`);
+      const message = result.ok ? `Used ${ITEMS[result.id].name}` : result.id === 'field_ration'
+        ? 'No healing needed right now.' : `No ${ITEMS[result.id].name} left`;
+      hud.toast(message);
+    }
+  }
+
+  function growTrayAction(action) {
+    if (mode !== 'menu' || hud.menu !== 'craft' || !growConditions().stationPresent) return;
+    const complete = { claim:'Received one ration and one seed.', plant:'Seed planted. Resume play for it to grow.', harvest:'Harvested one Field Ration.' };
+    if (!Object.hasOwn(complete, action)) return;
+    const result = growTray[action](inventory);
+    if (result.ok) {
+      bus.emit('audio:craft');
+      hud.menuMessage(complete[action]);
+    } else {
+      hud.renderMenu();
+      hud.menuMessage(result.reason === 'output_full' ? `Make room for ${ITEMS[result.item].name} first.` : 'This action is not available yet.');
     }
   }
 
@@ -649,6 +672,7 @@ function createGame(hud, bus, engine, orbitScene) {
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
+    growTrayStatus: () => growTray.snapshot(growConditions()), growTrayAction,
     automationTitle: () => automationTarget?.api.def.name ?? 'Field storage',
     automationRows: () => {
       const selected = automationTarget;
@@ -752,6 +776,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   engine.addSystem({ priority:build.priority + 0.2, update(dt) {
     condenserWater.update(dt, build.buildings, condenserConditions());
+    if (growTray.planted) growTray.update(dt,growConditions());
   } });
 
   mountFlashlight(engine, scene, camera, () => mode === 'play');

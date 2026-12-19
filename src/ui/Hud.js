@@ -1,4 +1,4 @@
-import { ITEMS } from '../player/Inventory.js';
+import { ITEMS, CONSUMABLE_IDS } from '../player/Inventory.js';
 import { authoredRuinRow } from './AuthoredRuinMap.js';
 import { surveyWreckRow } from './SurveyWreckMap.js';
 import { STRUCTURES, describeStructure } from '../gameplay/Machines.js';
@@ -62,6 +62,8 @@ const INVENTORY_ICON_PATHS = {
   crystal: 'M2 12 6 5l4 4 3-7 5 11-5 5H7Z M6 5v11M13 2v16',
   oxygen_capsule: 'M8 2h4v3l2 2v10l-2 1H8l-2-1V7l2-2Z M6 10h8M8 6h4',
   water_bottle: 'M8 2h4v3l3 3v9l-2 1H7l-2-1V8l3-3Z M5 13l3-2 4 2 3-2',
+  field_ration: 'M5 3h10l2 4v8l-2 2H5l-2-2V7Z M8 10h4m-2-2v4',
+  sprout_seed: 'M4 14C2 8 8 4 16 4c1 7-5 10-12 10Zm0 3 7-8',
   jetpack: 'M4 5h4v10H4ZM12 5h4v10h-4ZM8 7h4M6 15v3M14 15v3',
 };
 
@@ -581,7 +583,7 @@ export class Hud {
       button.disabled = count <= 0;
       button.dataset.testid = `slot-${index + 1}`;
       button.setAttribute('aria-label', `Use ${name}. ${count} available.`);
-      const short = { oxygen_capsule: 'O₂', water_bottle: 'Water' }[id];
+      const short = { oxygen_capsule: 'O₂', water_bottle: 'Water', field_ration: 'Ration' }[id];
       button.append(inventoryIcon(id, ITEMS[id]), node('span', name, short ? 'supply-full' : ''),
         ...(short ? [node('span', short, 'supply-short')] : []), node('strong', `×${count}`), node('kbd', index + 1));
       button.addEventListener('click', () => this.actions.use(index));
@@ -648,7 +650,7 @@ export class Hud {
     const nav = el('item-catalog');
     const detail = el('item-detail');
     const craft = kind === 'craft';
-    const order = ['oxygen_capsule', 'water_bottle', ...Object.keys(ITEMS).filter(id => ITEMS[id].kind !== 'consumable')];
+    const order = [...CONSUMABLE_IDS, ...Object.keys(ITEMS).filter(id => ITEMS[id].kind !== 'consumable')];
     const carried = order.filter(id => this.inventory.count(id) > 0);
     const id = craft ? this.selectedRecipe : this.selectedInventory ?? carried[0];
     const scroll = nav.scrollTop;
@@ -677,7 +679,18 @@ export class Hud {
       });
       return button;
     };
-    if (craft) nav.replaceChildren(node('h3', 'Station recipes'), ...(this.actions.authoredRuin ? [...CRAFT_ORDER, 'field_oxygen_capsule'] : CRAFT_ORDER).map(catalogRow));
+    if (craft) {
+      const tray = this.actions.growTrayStatus?.();
+      const trayButton = node('button', null, 'catalog-row');
+      trayButton.type = 'button';
+      trayButton.dataset.testid = 'craft-field-grow-tray';
+      trayButton.setAttribute('aria-pressed', String(id === 'field-grow-tray'));
+      const trayLabel = node('span', null, 'catalog-label');
+      trayLabel.append(node('b','Field Grow Tray'));
+      trayButton.append(artImage('grow_tray','icon'),trayLabel,node('span',tray?.kitClaimed ? `${tray.rations}/${tray.capacity}` : 'Optional','catalog-power'));
+      trayButton.addEventListener('click', () => {this.selectedRecipe='field-grow-tray';this.renderItemCatalog('craft');});
+      nav.replaceChildren(node('h3', 'Station recipes'), ...(tray ? [trayButton] : []), ...(this.actions.authoredRuin ? [...CRAFT_ORDER, 'field_oxygen_capsule'] : CRAFT_ORDER).map(catalogRow));
+    }
     else {
       const unowned = order.filter(key => !carried.includes(key));
       nav.replaceChildren(node('h3', 'Carried stock'), ...carried.map(catalogRow),
@@ -686,6 +699,7 @@ export class Hud {
     }
     nav.scrollTop = scroll;
     if (focused) [...nav.querySelectorAll('button')].find(button => button.dataset.testid === focused)?.focus({ preventScroll: true });
+    if (craft && id === 'field-grow-tray') { this.renderGrowTray(detail); return; }
     if (!id) {
       const empty = node('div', null, 'item-empty build-spec');
       empty.append(node('p', 'Inventory / Empty', 'build-kicker'), node('h3', 'No items carried'),
@@ -728,6 +742,26 @@ export class Hud {
         !count ? 'Not carried in your suit.' : 'Available from your suit inventory.'));
       detail.replaceChildren(art, info, footer);
     }
+  }
+
+  renderGrowTray(detail) {
+    const tray = this.actions.growTrayStatus?.();
+    if (!tray) { detail.replaceChildren(); return; }
+    const status = `${tray.rations}/${tray.capacity} rations · Grid ${tray.power}%`;
+    const [action,label,copy] = !tray.kitClaimed ? ['claim','Claim kit','Claim one ration and one seed per expedition.'] :
+      !tray.planted ? ['plant','Plant seed','Plant one seed to grow recurring rations with station power.'] :
+      tray.rations ? ['harvest','Harvest ration',`${status} · Stored rations can be collected without power.`] :
+      ['harvest','Harvest ration',`${status} · ${tray.power ? `Next ration ${tray.percent}% · Close this menu to grow.` : 'No grid power. Add generation and resume play.'}`];
+    const art=node('div',null,'build-schematic');
+    art.append(node('span','SUPPLY / DATA'),artImage('grow_tray','schematic','Field Grow Tray schematic'),node('small','SCHEMATIC'));
+    const card=node('div',null,'build-spec');card.dataset.testid='field-grow-tray';
+    card.append(node('p','Station equipment / Optional','build-kicker'),node('h3','Field Grow Tray'),node('p',copy,'build-description'));
+    if (action==='plant') card.append(this.materialTable({sprout_seed:1}));
+    const button=node('button',label,'build-select');button.type='button';button.dataset.testid=`grow-action-${action}`;
+    button.disabled=(action==='harvest'&&!tray.rations)||(action==='plant'&&!this.inventory.count('sprout_seed'));
+    button.addEventListener('click',()=>this.actions.growTrayAction(action));
+    const footer=node('div',null,'build-footer');footer.append(button);
+    card.append(footer);detail.replaceChildren(art,card);
   }
 
   materialTable(cost) {
