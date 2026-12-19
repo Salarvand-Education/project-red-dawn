@@ -667,15 +667,15 @@ export class Hud {
 
   renderMenu(initial = false) {
     const kind = this.menu;
-    const titles = { automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
-    const notes = { automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: '', guide: 'A quick field guide for your first expedition.' };
+    const titles = { automation: this.actions.automationTitle?.() ?? 'Field storage', build: 'Build catalog', locker: 'Habitat Locker', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
+    const notes = { automation: 'World simulation is paused while you inspect this structure.', build: 'Choose a structure, then aim at dry, level ground.', locker: 'Move one item at a time between the suit and this locker.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: '', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
     el('game-menu').dataset.menu = kind;
     el('build-layout').hidden = kind !== 'build';
-    list.hidden = kind !== 'expedition' && kind !== 'automation';
+    list.hidden = !['expedition','automation','locker'].includes(kind);
     el('item-layout').hidden = kind !== 'inventory' && kind !== 'craft';
     el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
@@ -696,8 +696,45 @@ export class Hud {
     } else if (kind === 'automation') {
       list.replaceChildren(...(this.actions.automationRows?.() ?? []));
       if (!initial && focused) [...list.querySelectorAll('button:not(:disabled)')].find(button => button.dataset.testid === focused)?.focus({ preventScroll: true });
+    } else if (kind === 'locker') {
+      const locker = this.actions.lockerStatus?.();
+      list.replaceChildren(...(locker ? this.lockerRows(locker) : [node('p','Step inside the room to use its locker.','detail')]));
+      if (!initial && focused) {
+        const controls = [...list.querySelectorAll('button:not(:disabled)')];
+        const rowId = focus.closest('.item')?.dataset.testid;
+        (controls.find(button => button.dataset.testid === focused) ??
+          controls.find(button => button.closest('.item')?.dataset.testid === rowId) ?? el('close-menu')).focus({ preventScroll: true });
+      }
     } else list.replaceChildren();
     el('game-menu').scrollTop = initial ? 0 : scroll;
+  }
+
+  lockerRows({items,used,capacity}) {
+    const summary = node('div', null, 'item');
+    summary.dataset.testid = 'locker-capacity';
+    summary.append(node('b', 'Storage used'), node('strong', `${used} / ${capacity}`, 'amount'));
+    const rows = Object.entries(ITEMS).flatMap(([id,item]) => {
+      const suit = this.inventory.count(id), stored = items[id] ?? 0;
+      if (!suit && !stored) return [];
+      const row = node('div', null, 'item');
+      row.dataset.testid = `locker-${id}`;
+      const name = node('b', null, 'inventory-name');
+      name.append(inventoryIcon(id,item), document.createTextNode(item.name));
+      const controls = node('div');
+      for (const [action,label,enabled] of [['deposit','Store',suit && used<capacity], ['withdraw','Take',stored]]) {
+        const button = node('button',label);
+        button.type = 'button';
+        button.disabled = !enabled;
+        button.dataset.testid = `locker-${action}-${id}`;
+        button.setAttribute('aria-label', `${label} one ${item.name}`);
+        button.addEventListener('click', () => this.actions.lockerTransfer(action,id));
+        if (controls.children.length) controls.append(document.createTextNode(' '));
+        controls.append(button);
+      }
+      row.append(name, controls, node('p', `Suit: ${suit} · Locker: ${stored}`));
+      return [row];
+    });
+    return [summary,...(rows.length ? rows : [node('p','No items carried or stored.','detail')])];
   }
 
   renderItemCatalog(kind) {

@@ -281,6 +281,7 @@ function createGame(hud, bus, engine, orbitScene) {
   let recoveryAutoPaused = false;
   let temporarySession = false;
   let mode = 'title';
+  let openLocker = null;
   const basinContext = () => ({ x:player.position.x, z:player.position.z, ice:inventory.count('ice'),
     waterBottles:inventory.count('water_bottle'), hydration:stats.hydration });
   const basinView = ecologyEnabled ? makeBasinView(scene,terrain,action=>{
@@ -495,6 +496,7 @@ function createGame(hud, bus, engine, orbitScene) {
   function resume() {
     if (orbit && !orbit.canPlay) return;
     automationTarget = null;
+    openLocker = null;
     mode = 'play';
     drawBasin();
     hud.setMode(mode);
@@ -507,6 +509,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function park(modeToShow) {
     mode = modeToShow;
+    if (mode !== 'menu') openLocker = null;
     drawBasin();
     input.setActive(false);
     engine.setPaused(true);
@@ -516,8 +519,10 @@ function createGame(hud, bus, engine, orbitScene) {
     if (mode !== 'menu') hud.setMode(mode);
   }
 
-  function menu(kind) {
+  function menu(kind, room = null) {
     if (mode === 'title' || (orbit && !orbit.canPlay)) return;
+    if (kind === 'locker' && !habitat.lockerStatus(room,camera.position)) return;
+    openLocker = kind === 'locker' ? room : null;
     park('menu');
     hud.setSaved(orbit ? orbit.session.canPlay : !temporarySession && (recoverySession ? recoverySession.hasValid() : Boolean(validSave(saves.load()))));
     hud.openMenu(kind);
@@ -756,6 +761,12 @@ function createGame(hud, bus, engine, orbitScene) {
       resume();
       hud.toast(recoverySession ? 'Recovery copy loaded.' : 'Expedition loaded.');
     },
+    lockerStatus: () => mode === 'menu' && hud.menu === 'locker' ? habitat.lockerStatus(openLocker,camera.position) : null,
+    lockerTransfer: (direction,id) => {
+      if (mode !== 'menu' || hud.menu !== 'locker' || !openLocker) return;
+      const result = habitat.lockerTransfer(openLocker,camera.position,direction,id,1);
+      hud.menuMessage(result.ok ? 'Transferred one item.' : result.reason);
+    },
     habitatChoices: () => HABITAT,
     habitatBuilding: () => habitat.isPlacing,
     habitatPlace: kind => {
@@ -882,11 +893,22 @@ function createGame(hud, bus, engine, orbitScene) {
     interaction.enabled = false;
     interaction._stopMining();
     hud.setTargetState('building');
-    const status = hit.room.seal ? 'Sealed' : 'Not sealed';
-    const remove = habitat.layout.insideFootprint(hit.room,camera.position.x,camera.position.z,.25) ? 'Step outside to dismantle'
-      : input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
-    hud.setPrompt(`<span class="prompt-title">${HABITAT[hit.kind].label}</span> <span class="prompt-sub">${status} · ${remove}</span>`);
-    input.consume('interact');
+    const remove = input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
+    if (hit.kind === 'locker') {
+      const status = habitat.lockerStatus(hit.room,camera.position);
+      const open = input.touchUI ? 'Interact to open' : '<kbd>E</kbd> Open';
+      const hint = status ? `${status.used}/${status.capacity} items · ${open} · ${status.used ? 'Empty before removal' : remove}` : 'Step inside to access';
+      hud.setPrompt(`<span class="prompt-title">Habitat Locker</span> <span class="prompt-sub">${hint}</span>`);
+      if (input.consume('interact') && status) {
+        menu('locker',hit.room);
+        return;
+      }
+    } else {
+      const status = hit.room.seal ? 'Sealed' : 'Not sealed';
+      const hint = habitat.layout.insideFootprint(hit.room,camera.position.x,camera.position.z,.25) ? 'Step outside to dismantle' : remove;
+      hud.setPrompt(`<span class="prompt-title">${HABITAT[hit.kind].label}</span> <span class="prompt-sub">${status} · ${hint}</span>`);
+      input.consume('interact');
+    }
     if (input.consume('deconstruct')) {
       const result = habitat.remove(hit,camera.position);
       if (result.ok) bus.emit('audio:deconstruct');
