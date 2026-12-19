@@ -1,5 +1,6 @@
 import { POD } from '../world/LandingPod.js';
 import { BALANCE, clamp01 } from '../gameplay/TerraformBalance.js';
+import { tankCapacity, tankTier } from './OxygenEquipment.js';
 
 const S = BALANCE.survival;
 const SAFE_RADIUS = POD.padRadius + S.safePadding;
@@ -20,6 +21,7 @@ export class Stats {
     this.world = world;
     this.priority = 15;
 
+    this.oxygenTankTier = 0;
     this.oxygen = S.vitalsMax;
     this.hydration = S.vitalsMax;
     this.health = S.vitalsMax;
@@ -44,7 +46,7 @@ export class Stats {
     const darkness = 1 - clamp01(this.world.getDaylight?.() ?? 1);
 
     // Oxygen
-    if (this.inSafeZone || oxygenUse === 0) this.oxygen = Math.min(S.vitalsMax, this.oxygen + S.oxygenRefill * dt);
+    if (this.inSafeZone || oxygenUse === 0) this.oxygen = Math.min(this.oxygenCapacity, this.oxygen + S.oxygenRefill * dt);
     else this.oxygen = Math.max(0, this.oxygen - (S.oxygenOutside + S.oxygenNightExtra * darkness) * oxygenUse * ecologyFactor * dt);
 
     // Hydration
@@ -81,17 +83,22 @@ export class Stats {
     }
   }
 
+  get oxygenCapacity() { return tankCapacity(S.vitalsMax, this.oxygenTankTier); }
+
   getSnapshot() {
     return {
       oxygen: this.oxygen,
+      oxygenCapacity: this.oxygenCapacity,
+      oxygenTankTier: this.oxygenTankTier,
       hydration: this.hydration,
       health: this.health,
       inSafeZone: this.inSafeZone,
     };
   }
 
-  addOxygen(amount) {
-    this.oxygen = clamp(this.oxygen + amount, 0, S.vitalsMax);
+  // Suit capsules restore a percentage of the tank, matching their item label.
+  addOxygen(percent) {
+    this.oxygen = clamp(this.oxygen + this.oxygenCapacity * percent / 100, 0, this.oxygenCapacity);
     this.bus.emit('stats:change', this.getSnapshot());
   }
 
@@ -109,6 +116,7 @@ export class Stats {
   }
 
   reset() {
+    this.oxygenTankTier = 0;
     this.oxygen = S.vitalsMax;
     this.hydration = S.vitalsMax;
     this.health = S.vitalsMax;
@@ -117,12 +125,14 @@ export class Stats {
   }
 
   serialize() {
-    return { oxygen: this.oxygen, hydration: this.hydration, health: this.health };
+    return { oxygen: this.oxygen, hydration: this.hydration, health: this.health,
+      ...(this.oxygenTankTier ? { oxygenTankTier: this.oxygenTankTier } : {}) };
   }
 
   restore(data) {
     if (!data) return;
-    this.oxygen = clamp(Number(data.oxygen) || 0, 0, S.vitalsMax);
+    this.oxygenTankTier = tankTier(data.oxygenTankTier);
+    this.oxygen = clamp(Number(data.oxygen) || 0, 0, this.oxygenCapacity);
     this.hydration = clamp(Number(data.hydration) || 0, 0, S.vitalsMax);
     this.health = clamp(Number(data.health) || 0, 0.01, S.vitalsMax);
     this._deathEmitted = false;

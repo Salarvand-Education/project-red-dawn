@@ -1,4 +1,5 @@
 import { BALANCE, MACHINES } from './TerraformBalance.js';
+import { OXYGEN_TANKS } from '../player/OxygenEquipment.js';
 
 export const STRUCTURE_ORDER = Object.keys(MACHINES);
 export const STRUCTURE_COSTS = Object.fromEntries(STRUCTURE_ORDER.map((kind) => [kind, MACHINES[kind].cost]));
@@ -48,7 +49,20 @@ export const CRAFT_RECIPES = {
   },
 };
 
-export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'jetpack_upgrade'];
+for (const tank of OXYGEN_TANKS) {
+  const id = `oxygen_tank_mk${tank.tier}`;
+  CRAFT_RECIPES[id] = {
+    id,
+    name: tank.name,
+    cost: tank.cost,
+    station: true,
+    unique: true,
+    oxygenTankTier: tank.tier,
+    desc: `Holds ${BALANCE.survival.vitalsMax + tank.extra} oxygen units. Fit at the station, then refill before leaving.`,
+  };
+}
+
+export const CRAFT_ORDER = ['oxygen_capsule', 'water_bottle', 'desalinate_brine', 'oxygen_tank_mk1', 'oxygen_tank_mk2', 'jetpack_upgrade'];
 
 export function craftSupplies(inventory, id, options) {
   if (!Object.hasOwn(CRAFT_RECIPES, id)) return { ok: false, reason: 'unknown_recipe' };

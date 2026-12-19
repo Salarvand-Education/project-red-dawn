@@ -252,15 +252,23 @@ export class Hud {
 
   updateVitals(data) {
     this.suit = data;
-    for (const id of ['oxygen', 'hydration', 'health']) this.meter(id, data[id]);
+    const capacity = data.oxygenCapacity ?? BALANCE.survival.vitalsMax;
+    this.meter('oxygen', 100 * data.oxygen / capacity);
+    for (const id of ['hydration', 'health']) this.meter(id, data[id]);
     const oxygen = el('oxygen');
+    const quantity = `${Math.round(data.oxygen)} of ${capacity} oxygen units`;
+    if (data.oxygenTankTier) {
+      oxygen.setAttribute('aria-valuetext', quantity);
+      text(el('oxygen-number'), `${Math.round(data.oxygen)}/${capacity}`);
+    } else oxygen.removeAttribute('aria-valuetext');
     const low = data.oxygen < BALANCE.survival.warningBelow.oxygen;
     oxygen.parentElement.dataset.state = data.inSafeZone ? 'refill' : low ? 'low' : 'normal';
     const noDrain = BALANCE.survival.phaseOxygenUse[this.phase?.stage ?? 0] === 0;
     const note = el('oxygen-note');
     note.dataset.tone = low && !data.inSafeZone ? 'warn' : data.inSafeZone || noDrain ? 'good' : '';
-    text(note, data.inSafeZone ? 'Refilling in a safe zone' : noDrain ? 'Atmosphere sustains oxygen' : low
-      ? 'Low oxygen. Use a capsule or return to safety.' : this.daylight === 0 ? 'Night increases oxygen use' : 'Return to the pod to refill');
+    const advice = data.inSafeZone ? 'Refilling in a safe zone' : noDrain ? 'Atmosphere sustains oxygen' : low
+      ? 'Low oxygen. Use a capsule or return to safety.' : this.daylight === 0 ? 'Night increases oxygen use' : 'Return to the pod to refill';
+    text(note, advice);
   }
 
   meter(id, value) {
@@ -659,7 +667,7 @@ export class Hud {
       button.dataset.testid = `${kind}-${key}`;
       button.dataset.locked = String(Boolean(locked));
       button.setAttribute('aria-pressed', String(key === id));
-      const status = recipe ? locked ? (recipe.unique ? 'Installed' : 'Full') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
+      const status = recipe ? locked ? (recipe.oxygenTankTier ? (/already fitted/i.test(locked) ? 'Fitted' : 'Locked') : recipe.unique ? 'Installed' : 'Full') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
         count ? `×${count}` : 'Reference';
       button.append(artImage(itemId, 'icon'), label, node('span', status, 'catalog-power'));
       button.addEventListener('click', () => {
@@ -687,7 +695,8 @@ export class Hud {
     }
     const recipe = craft ? CRAFT_RECIPES[id] : null;
     const itemId = recipe?.output ?? id;
-    const item = ITEMS[itemId];
+    const item = ITEMS[itemId] ?? (recipe?.unique ? {name:recipe.name,kind:'upgrade'} : null);
+    if (!item) return;
     const count = this.inventory.count(itemId);
     const type = { consumable: 'Supply', resource: 'Material', upgrade: 'Upgrade' }[item.kind];
     const title = recipe?.name ?? item.name;
@@ -703,12 +712,12 @@ export class Hud {
       info.append(this.materialTable(recipe.cost));
       const lock = this.actions.craftLock(id);
       const affordable = this.inventory.canAfford(recipe.cost);
-      const button = node('button', `Craft ${title}`, 'build-select');
+      const button = node('button', `${recipe.oxygenTankTier ? 'Fit' : 'Craft'} ${title}`, 'build-select');
       button.id = 'craft-selected';
       button.type = 'button';
       button.disabled = Boolean(lock) || !affordable;
       button.addEventListener('click', () => this.actions.craft(id));
-      footer.append(node('p', lock || (affordable ? `Makes ${recipe.qty} ${nameOf(itemId)}.` : 'Missing materials.')), button);
+      footer.append(node('p', lock || (affordable ? (recipe.oxygenTankTier ? 'Fitting preserves the oxygen currently in your tank.' : `Makes ${recipe.qty} ${nameOf(itemId)}.`) : 'Missing materials.')), button);
       detail.replaceChildren(art, info, footer);
       if (craftFocused && !button.disabled) button.focus({ preventScroll: true });
     } else {

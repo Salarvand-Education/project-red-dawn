@@ -18,6 +18,7 @@ import { mountFlashlight } from './world/SuitFlashlight.js';
 import { ExpeditionSites } from './world/ExpeditionSites.js';
 import { Player } from './player/Player.js';
 import { Stats } from './player/Stats.js';
+import { fitOxygenTank, tankLock } from './player/OxygenEquipment.js';
 import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
@@ -563,6 +564,7 @@ function createGame(hud, bus, engine, orbitScene) {
   function craftLock(id) {
     if (!Object.hasOwn(CRAFT_RECIPES, id)) return 'Unknown recipe';
     const recipe = CRAFT_RECIPES[id];
+    if (recipe.oxygenTankTier) return tankLock(recipe.oxygenTankTier, stats.oxygenTankTier, terraform.stage);
     if (id === RUIN.blueprintId && (!authoredRuinEnabled || !hasRuinBlueprint(exploration))) return 'Recover the Signal Shelter blueprint';
     if (recipe.unique) return player.jetpackUnlocked ? 'Upgrade already installed' : '';
     const preview = craftSupplies(inventory, id, { dryRun: true });
@@ -574,6 +576,15 @@ function createGame(hud, bus, engine, orbitScene) {
     const locked = craftLock(id);
     if (locked) { hud.menuMessage(locked); return; }
     const recipe = CRAFT_RECIPES[id];
+    if (recipe.oxygenTankTier) {
+      const result = fitOxygenTank(inventory, stats, recipe.oxygenTankTier, terraform.stage);
+      if (!result.ok) { hud.menuMessage(result.reason); return; }
+      hud.updateVitals(stats.getSnapshot());
+      hud.renderMenu();
+      bus.emit('audio:craft');
+      hud.menuMessage(`${recipe.name} fitted. Refill before going out.`);
+      return;
+    }
     if (recipe.unique) {
       player.jetpackUnlocked = true;
       if (!inventory.pay(recipe.cost)) {
