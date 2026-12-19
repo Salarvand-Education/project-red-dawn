@@ -647,6 +647,13 @@ export class Hud {
     text(el('heading'), `${degrees(heading)}°`);
   }
 
+  updateHabitatLevel(report) {
+    const level=el('habitat-level');
+    level.hidden=!report;
+    level.dataset.zone=report?.zone ?? '';
+    text(level,report?.label ?? '');
+  }
+
   setGuide(message, { urgent = false } = {}) {
     for (const [id, show] of [['resource-guide', !urgent], ['urgent-guide', urgent]]) {
       const guide = el(id);

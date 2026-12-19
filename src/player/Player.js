@@ -76,7 +76,7 @@ export class Player {
     if (typeof pose.x === 'number' && typeof pose.z === 'number') {
       this.position.x = pose.x;
       this.position.z = pose.z;
-      this.position.y = this.world.getGroundHeightAt(pose.x, pose.z);
+      this.position.y = Number.isFinite(pose.habitatY) ? pose.habitatY : this.world.getGroundHeightAt(pose.x, pose.z);
     }
     if (typeof pose.yaw === 'number') this.yaw = pose.yaw;
     if (typeof pose.pitch === 'number') this.pitch = clampCameraPitch(pose.pitch);
@@ -150,6 +150,14 @@ export class Player {
     }
     this._emitFuel(dt);
 
+    // A built loft creates a real depth column; preserve the old x/z
+    // controller everywhere else, including all ordinary saves and rooms.
+    if (world.usesHabitatHeight && (world.usesHabitatHeight(this.position.x,this.position.z) ||
+        world.usesHabitatHeight(this.position.x+this.velocity.x*dt,this.position.z+this.velocity.z*dt))) {
+      this._moveHabitatColumn(dt);
+      return;
+    }
+
     // Horizontal move, axis by axis, so the player slides along solid objects.
     const blocked = (fx, fz, x, z) => world.blocksMove?.(fx, fz, x, z) ?? world.isWallAt(x, z);
     let nx = this.position.x + this.velocity.x * dt;
@@ -192,6 +200,44 @@ export class Player {
 
     this.position.x = nx;
     this.position.z = nz;
+  }
+
+  _moveHabitatColumn(dt) {
+    const p=this.position,w=this.world,v=this.velocity;
+    if (!this.grounded) v.y-=GRAVITY*dt;
+    const steps=Math.max(1,Math.ceil(Math.max(Math.hypot(v.x,v.z),Math.abs(v.y))*dt/.038));
+    const sub=dt/steps;
+    for (let i=0;i<steps;i++) {
+      const tryAxis=(x,z,axis)=>{
+        if (x===p.x && z===p.z) return;
+        const blocked=Math.hypot(x,z)>WORLD_RADIUS || w.blocksMove?.(p.x,p.z,x,z,p.y);
+        if (blocked) { v[axis]=0; return; }
+        if (this.grounded) {
+          const floor=w.walkHabitat(x,z,p.y);
+          if (!floor) {
+            if (w.usesHabitatHeight(x,z) || !w.habitatAirClear(x,z,p.y)) { v[axis]=0; return; }
+            this.grounded=false;
+          } else if (!w.usesHabitatHeight(x,z) && p.y-floor.y>.31) this.grounded=false;
+          else p.y=floor.y;
+        } else if (!w.habitatAirClear(x,z,p.y)) { v[axis]=0; return; }
+        p.x=x; p.z=z;
+      };
+      tryAxis(p.x+v.x*sub,p.z,'x');
+      tryAxis(p.x,p.z+v.z*sub,'z');
+      if (this.grounded) { v.y=0; continue; }
+      const target=p.y+v.y*sub;
+      if (v.y<=0) {
+        const floor=w.landHabitat(p.x,p.z,p.y,target);
+        if (floor!==null) {
+          const impact=-v.y;
+          p.y=floor; v.y=0; this.grounded=true;
+          if (impact>3) this.bus.emit('audio:land',{impact});
+          continue;
+        }
+      }
+      if (w.habitatAirClear(p.x,p.z,target)) p.y=target;
+      else v.y=0;
+    }
   }
 
   _updateCameraFeel(dt) {

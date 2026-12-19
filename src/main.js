@@ -29,7 +29,8 @@ import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
 import { HabitatSite } from './gameplay/HabitatSite.js';
-import { HABITAT } from './gameplay/HabitatLayout.js';
+import { EDGE, HABITAT } from './gameplay/HabitatLayout.js';
+import { VERTICAL } from './gameplay/HabitatVerticalRuntime.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { GridBattery, powerAfterReserve } from './gameplay/GridBattery.js';
@@ -249,6 +250,9 @@ function createGame(hud, bus, engine, orbitScene) {
     height: (x,z) => terrain.getHeightAt(x,z), submerged: world.isSubmerged,
     flooded: (x,y,z) => (water.mesh.visible && water.getLevel() > y) ||
       (ecologyEnabled && ecologyAt(x,z).depth > 0 && ecologyAt(x,z).surfaceY > y),
+    upperBlocked:lower => world.resolveCamera?.volumeBlocked?.({
+      minX:lower.x-EDGE,maxX:lower.x+EDGE,minZ:lower.z-EDGE,maxZ:lower.z+EDGE,
+      minY:lower.y+VERTICAL.lowerRoof,maxY:lower.y+VERTICAL.rise+VERTICAL.upperRoof+.18},lower) ?? false,
     blocked: (x,z,edge) => Boolean(world.authoredSiteReserves?.(x,z,edge)) ||
       build.buildings.some(b => Math.abs(b.x-x)<edge+b.radius && Math.abs(b.z-z)<edge+b.radius) ||
       [0,-edge,edge].some(dx => [0,-edge,edge].some(dz => {
@@ -258,10 +262,14 @@ function createGame(hud, bus, engine, orbitScene) {
   }, inventory);
   const terrainFloor = world.getGroundHeightAt;
   world.getGroundHeightAt = (x,z) => habitat.layout.floorAt(x,z,terrainFloor(x,z));
-  world.isHabitatSafe = position => habitat.layout.insideSafe(position);
+  world.isHabitatSafe = position => habitat.layout.insideSafe(position,player.position);
+  world.usesHabitatHeight = (x,z) => Boolean(habitat.layout.stackAt(x,z));
+  world.walkHabitat = (x,z,y) => habitat.layout.stackWalk(x,z,y,world.getGroundHeightAt(x,z));
+  world.landHabitat = (x,z,from,to) => habitat.layout.stackLand(x,z,from,to,world.getGroundHeightAt(x,z));
+  world.habitatAirClear = (x,z,y) => habitat.layout.stackAirClear(x,z,y);
   world.habitatBlocksPlacement = (x,z,radius) => habitat.layout.overlaps(x,z,radius);
   world.resolveCamera = createCameraCollision(terrain, pod, props, resources, () => [...world.buildings,...habitat.cameraPieces], staticBoxes);
-  world.blocksMove = (fx,fz,x,z) => routeBlocked(fx,fz,x,z) || habitat.layout.blocks(fx,fz,x,z);
+  world.blocksMove = (fx,fz,x,z,feetY) => routeBlocked(fx,fz,x,z) || habitat.layout.blocks(fx,fz,x,z,feetY);
   bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
     getPlayerPosition: () => player.position,
@@ -378,6 +386,7 @@ function createGame(hud, bus, engine, orbitScene) {
   function guide() {
     const heading = ((-player.yaw * 180 / Math.PI) + 360) % 360;
     hud.updateHeading(heading);
+    hud.updateHabitatLevel(habitat.layout.deckLabel(player.position));
     const needed = hud.phase?.survey?.item ?? (terraform.stage === 0 ? 'iron' : null);
     const { x, z } = player.position;
     hud.updateExpeditionPosition?.({ x, z, yaw: player.yaw });
@@ -391,7 +400,8 @@ function createGame(hud, bus, engine, orbitScene) {
 
   const saveData = (explorationOverride = exploration, wreckOverride = wreck, inventoryOverride = inventory.serialize()) => ({
     player: { x: player.position.x, z: player.position.z, yaw: player.yaw, pitch: player.pitch,
-      jetpackUnlocked: player.jetpackUnlocked, jetpackFuel: player.jetpackFuel },
+      jetpackUnlocked: player.jetpackUnlocked, jetpackFuel: player.jetpackFuel,
+      elevation:habitat.layout.saveElevation(player.position,player.grounded) },
     environment: environment.getTime(), stats: stats.serialize(), inventory: inventoryOverride,
     buildings: build.serialize(), resources: resources.serialize(), terraform: terraform.serialize(),
     expeditions: expeditions.serialize(),
@@ -530,10 +540,14 @@ function createGame(hud, bus, engine, orbitScene) {
     gridPriority.restore(data.gridPriority);
     const snapshot = data.player ?? {};
     const limit = BALANCE.build.worldLimit;
-    const x = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
-    const z = finite(snapshot.z) ? snapshot.z : POD.spawn.z;
-    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z) && !habitat.layout.atWall(x,z) && (!authoredRuinEnabled || !ruinContainsSolid(x,z)) && (!wreckPlan || !wreckPointSolid(wreckPlan,wreck,x,z));
+    const priorX = finite(snapshot.x) ? snapshot.x : POD.spawn.x;
+    const priorZ = finite(snapshot.z) ? snapshot.z : POD.spawn.z;
+    const elevation=habitat.layout.restoreElevation(priorX,priorZ,snapshot.elevation);
+    const x=elevation?.x ?? priorX, z=elevation?.z ?? priorZ;
+    const elevated=finite(elevation?.y);
+    const safePose = Math.hypot(x, z) <= limit && !pod.isWallAt(x, z) && (elevated || !habitat.layout.atWall(x,z)) && (!authoredRuinEnabled || !ruinContainsSolid(x,z)) && (!wreckPlan || !wreckPointSolid(wreckPlan,wreck,x,z));
     player.setPose({ x: safePose ? x : POD.spawn.x, z: safePose ? z : POD.spawn.z,
+      habitatY:safePose && elevated ? elevation.y : undefined,
       yaw: finite(snapshot.yaw) ? Math.atan2(Math.sin(snapshot.yaw), Math.cos(snapshot.yaw)) : 0,
       pitch: clampCameraPitch(snapshot.pitch) });
     player.jetpackUnlocked = snapshot.jetpackUnlocked === true;
@@ -1061,7 +1075,7 @@ function createGame(hud, bus, engine, orbitScene) {
         return;
       }
     } else {
-      const status = hit.room.seal ? 'Sealed' : 'Not sealed';
+      const status = hit.kind==='upper' ? 'Sealed upper deck' : hit.kind==='stair' ? 'Switchback · Follow the marked treads' : hit.room.seal ? 'Sealed' : 'Not sealed';
       const hint = habitat.layout.insideFootprint(hit.room,camera.position.x,camera.position.z,.25) ? 'Step outside to dismantle' : remove;
       hud.setPrompt(`<span class="prompt-title">${HABITAT[hit.kind].label}</span> <span class="prompt-sub">${status} · ${hint}</span>`);
       input.consume('interact');

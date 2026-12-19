@@ -72,7 +72,7 @@ export function createCameraCollision(terrain, pod, props, resources, buildings,
   function contains(box, x, y, z, r) {
     return y > box.min.y - r && y < box.max.y + r && coversXZ(box, x, z, r);
   }
-  return (out, x, y, z, r, previous) => {
+  const resolve = (out, x, y, z, r, previous) => {
     y = Math.max(y, terrainFloor(x, z, r));
     active.length = 0;
     for (const box of staticBoxes) if (coversXZ(box, x, z, 1)) active.push(box);
@@ -122,4 +122,31 @@ export function createCameraCollision(terrain, pod, props, resources, buildings,
     for (const box of active) if (coversXZ(box, x, z, r)) y = Math.max(y, box.max.y + r);
     return out.set(x, y, z);
   };
+  // Construction can ask about only the volume it will occupy. Reuse the
+  // rendered/static collider bounds, not the ground controller's x/z column.
+  resolve.volumeBlocked=(area,ignoreRoom=null)=>{
+    const overlap=b=>b.min.x<area.maxX-1e-5 && b.max.x>area.minX+1e-5 && b.min.y<area.maxY-1e-5 &&
+      b.max.y>area.minY+1e-5 && b.min.z<area.maxZ-1e-5 && b.max.z>area.minZ+1e-5;
+    if(staticBoxes.some(overlap)) return true;
+    for(let ix=cell(area.minX);ix<=cell(area.maxX);ix++) for(let iz=cell(area.minZ);iz<=cell(area.maxZ);iz++) {
+      if(cells.get(key(ix,iz))?.some(p=>resourceVisible(p)&&overlap(p.bounds))) return true;
+    }
+    const bounds=new THREE.Box3();
+    for(const b of buildings()) {
+      if((ignoreRoom && b.room===ignoreRoom) || b.x+b.radius<area.minX || b.x-b.radius>area.maxX ||
+          b.z+b.radius<area.minZ || b.z-b.radius>area.maxZ) continue;
+      let busy=false;
+      b.group.updateWorldMatrix(true,true);
+      b.group.traverse(mesh=>{
+        if(busy || !mesh.isMesh || !mesh.visible) return;
+        if(!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        busy=overlap(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
+      });
+      if(busy) return true;
+    }
+    for(let x=area.minX;x<=area.maxX+.01;x+=.4) for(let z=area.minZ;z<=area.maxZ+.01;z+=.4)
+      if(cameraTerrainHeight(terrain,x,z)>area.minY+1e-5) return true;
+    return false;
+  };
+  return resolve;
 }

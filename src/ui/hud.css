@@ -515,6 +515,8 @@
 #compass-tape {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:baseline;height:29px;border-bottom:1px solid #f6e0c3a8;background:repeating-linear-gradient(90deg,transparent 0 14px,#f6e0c3a8 14px 15px) bottom/100% 5px no-repeat;font:500 .68rem var(--mono)}
 #compass-tape span:nth-child(3) {font-weight:bold;font-size:1rem}
 #heading {display:block;position:relative;margin-top:5px;font:700 .68rem var(--mono)}
+#habitat-level {display:block;margin:.33rem auto 0;width:max-content;max-width:100%;padding:.2rem .4rem;background:#1a1514e8;border-radius:3px;color:#bdece1;font:700 .62rem/1.25 var(--mono);text-wrap:balance}
+#habitat-level[hidden] {display:none}
 #heading::before {content:'';position:absolute;left:50%;top:-6px;transform:translateX(-50%);border:4px solid transparent;border-top-color:#fff4e4}
 #game-ui #quickbar {inset:auto auto max(27px,env(safe-area-inset-bottom,0px)) 50%;transform:translateX(-50%);display:flex;align-items:center;gap:0;width:max-content;max-width:calc(100% - 26px);padding:5px 8px;border-radius:999px;pointer-events:auto}
 #quickbar #shortcuts,#quickbar #hotbar {width:auto;flex-wrap:nowrap;align-items:center;gap:0}

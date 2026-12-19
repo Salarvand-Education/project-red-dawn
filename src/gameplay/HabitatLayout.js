@@ -1,4 +1,5 @@
 import { restoreLocker } from './HabitatLocker.js';
+import { VERTICAL, landVertical, verticalClear, verticalSupports, walkVertical } from './HabitatVerticalRuntime.js';
 
 const FOUNDATION_COST = {iron:3,titanium:1};
 const CONNECTOR_COST = {iron:2,titanium:1,silicon:1};
@@ -13,6 +14,8 @@ export const HABITAT = Object.freeze({
   window: {label:'Sealed Window', cost:{silicon:3,titanium:1}},
   locker: {label:'Habitat Locker', cost:{iron:2,titanium:1}},
   lamp: {label:'Battery Ceiling Light', cost:{silicon:2,cobalt:1}},
+  upper: {label:'Upper Habitat Room', cost:{iron:6,titanium:3,silicon:2}},
+  stair: {label:'Sealed Habitat Stairs', cost:{iron:3,titanium:2,cobalt:1}},
 });
 export const EDGE = 2.4;
 export const EXTENSION_REACH = 6.5;
@@ -69,7 +72,7 @@ function sideConnectorBetween(a,b) {
 
 export class HabitatLayout {
   constructor(world) { this.world = world; this.reset(); }
-  reset() { this.rooms = []; this.connectors=[]; this.nextId = 1; }
+  reset() { this.rooms = []; this.connectors=[]; this.stacks=new Map(); this.nextId = 1; }
 
   connected(roomId,port='front') {
     return this.connectors.some(c=>c.branch ? (port==='left' ? c.a===roomId : c.b===roomId)
@@ -130,10 +133,33 @@ export class HabitatLayout {
     return placement;
   }
 
+  stackCandidate(kind,sourceId,player) {
+    const lower=this.rooms.find(r=>r.id===sourceId && r.shell);
+    if (!lower) return {ok:false,reason:'Aim at a supported Habitat Room.'};
+    const stack=this.stacks.get(lower.id), anchor=kind==='upper' ? {...lower,y:lower.y+VERTICAL.rise} : lower;
+    const denied=reason=>({ok:false,reason,anchor});
+    if (player && (this.insideFootprint(lower,player.x,player.z,.27) ||
+        Math.hypot(player.x-lower.x,player.z-lower.z)>EXTENSION_REACH+EDGE)) return denied('Step outside near the support room.');
+    if (this.world.submerged(lower.x,lower.z) || this.world.flooded?.(lower.x,lower.y,lower.z))
+      return denied('Choose a dry support room.');
+    if (kind==='upper') {
+      if (stack) return denied('This upper slot is occupied.');
+      if (this.world.upperBlocked?.(lower,anchor) ?? this.world.blocked(lower.x,lower.z,EDGE))
+        return denied('Clear objects from the space over the support.');
+    } else {
+      if (!stack) return denied('Fit an Upper Habitat Room first.');
+      if (!lower.seal) return denied('Fit the lower Pressure Door before opening the shaft.');
+      if (stack.stair) return denied('This shaft already has stairs.');
+      if (lower.lamp) return denied('Move the ceiling light out of the shaft first.');
+    }
+    return {ok:true,anchor,support:lower};
+  }
+
   candidate(kind,{x,z,turn=0,player,sourceId,sourcePort}) {
     if (!Object.hasOwn(HABITAT,kind) || !Number.isFinite(x) || !Number.isFinite(z)) return {ok:false,reason:'Invalid habitat placement.'};
     if (kind==='connector' || kind==='branchConnector') return this.connectorCandidate(x,z,player,kind==='branchConnector');
     if (kind==='extension') return this.extensionCandidate(sourceId,player,sourcePort);
+    if (kind==='upper' || kind==='stair') return this.stackCandidate(kind,sourceId,player);
     if (kind === 'foundation') {
       if (this.rooms.length >= MAX_ROOMS) return {ok:false,reason:'Habitat limit reached.'};
       x=cell(x); z=cell(z);
@@ -153,6 +179,7 @@ export class HabitatLayout {
     if ((kind === 'seal' || kind === 'leftDoor' || kind === 'window' || kind === 'locker' || kind === 'lamp') && !room.shell) return {ok:false,reason:'Fit a Habitat Room first.',anchor:room};
     if (kind==='leftDoor' && !room.seal) return {ok:false,reason:'Fit the front Pressure Door first.',anchor:room};
     if (room[kind]) return {ok:false,reason:'This socket is occupied.',anchor:room};
+    if (kind==='lamp' && this.stacks.get(room.id)?.stair) return {ok:false,reason:'The stairs occupy the ceiling mount.',anchor:room};
     if (kind==='lamp' && this.rooms.filter(r=>r.lamp).length>=HABITAT_LAMP.limit) return {ok:false,reason:'Ceiling light limit reached.',anchor:room};
     if (player && this.insideFootprint(room,player.x,player.z,.25)) return {ok:false,reason:'Step outside before fitting this part.',anchor:room};
     if (this.world.submerged(room.x,room.z)) return {ok:false,reason:'Choose a dry foundation.',anchor:room};
@@ -168,15 +195,31 @@ export class HabitatLayout {
     if (kind==='foundation' || kind==='extension') {
       room={...room,id:this.nextId++,shell:false,seal:false};
       this.rooms.push(room);
+    } else if (kind==='upper' || kind==='stair') {
+      room=placement.support;
+      this.stacks.set(room.id,{lower:room,stair:kind==='stair'});
     } else if (kind==='connector' || kind==='branchConnector') this.connectors.push(room);
     else room[kind]=kind==='locker' ? {} : true;
     return {ok:true,room};
   }
 
   remove(room,kind,player,inventory) {
+    if (kind==='upper' || kind==='stair') {
+      const stack=this.stacks.get(room?.id);
+      if (!stack || stack.lower!==room || (kind==='stair' && !stack.stair)) return {ok:false,reason:'Part no longer exists.'};
+      if (kind==='upper' && stack.stair) return {ok:false,reason:'Remove the stairs before dismantling the upper room.'};
+      if (player && this.insideFootprint(room,player.x,player.z,.35)) return {ok:false,reason:'Step outside and clear both decks before dismantling.'};
+      if (!inventory.exchange({credit:HABITAT[kind].cost}).ok) return {ok:false,reason:'Make room for the refunded habitat materials.'};
+      if (kind==='stair') stack.stair=false;
+      else this.stacks.delete(room.id);
+      return {ok:true};
+    }
     const isConnector=kind==='connector' || kind==='branchConnector';
     if (!Object.hasOwn(HABITAT,kind) || (isConnector ? !this.connectors.includes(room) || Boolean(room.branch)!==(kind==='branchConnector')
       : !this.rooms.includes(room) || (kind!=='foundation' && !room[kind]))) return {ok:false,reason:'Part no longer exists.'};
+    const stack=this.stacks.get(room.id);
+    if (stack && (kind==='foundation' || kind==='shell')) return {ok:false,reason:'Dismantle the upper room first.'};
+    if (stack?.stair && kind==='seal') return {ok:false,reason:'Remove the sealed stairs before this Pressure Door.'};
     if (kind==='leftDoor' && this.connected(room.id,'left')) return {ok:false,reason:'Dismantle the attached side connector first.'};
     if (kind==='seal' && room.leftDoor) return {ok:false,reason:'Dismantle the left Pressure Door first.'};
     if (kind==='seal' && this.connected(room.id)) return {ok:false,reason:'Dismantle the attached connector first.'};
@@ -201,7 +244,87 @@ export class HabitatLayout {
     return room ? Math.max(room.y,terrainY) : terrainY;
   }
 
-  insideSafe({x,y,z}) {
+  stackAt(x,z,pad=.48) {
+    for (const stack of this.stacks.values()) if (this.insideFootprint(stack.lower,x,z,pad)) return stack;
+    return null;
+  }
+
+  stackWalk(x,z,fromY,groundY) {
+    const stack=this.stackAt(x,z);
+    if (!stack) return {y:groundY};
+    const r=stack.lower, q=roomLocal(r,x,z);
+    const y=walkVertical(stack.stair,{...q,fromY:fromY-r.y,groundY:groundY-r.y});
+    if (y!==null) return {y:r.y+y};
+    const bottom=fromY-r.y < .03;
+    if (bottom && Math.abs(groundY-fromY)<=.7 && verticalClear(stack.stair,q.x,q.z,groundY-r.y)) return {y:groundY};
+    return null;
+  }
+
+  stackAirClear(x,z,feetY) {
+    const stack=this.stackAt(x,z);
+    if (!stack) return true;
+    const q=roomLocal(stack.lower,x,z);
+    return verticalClear(stack.stair,q.x,q.z,feetY-stack.lower.y);
+  }
+
+  stackLand(x,z,fromY,toY,groundY) {
+    const stack=this.stackAt(x,z);
+    if (!stack) return fromY>=groundY && toY<=groundY ? groundY : null;
+    const q=roomLocal(stack.lower,x,z), base=stack.lower.y;
+    const y=landVertical(stack.stair,{...q,fromY:fromY-base,toY:toY-base,groundY:groundY-base});
+    return y===null ? null : base+y;
+  }
+
+  deckLabel({x,y,z}) {
+    const stack=this.stackAt(x,z,0);
+    if (!stack) return null;
+    const r=stack.lower, q=roomLocal(r,x,z), rise=y-r.y;
+    const slab=verticalSupports(stack.stair,q.x,q.z).find(p=>Math.abs(p.top-rise)<.028);
+    if (slab?.kind==='roof' || rise>=VERTICAL.rise+ROOF) return {zone:'roof',label:'Habitat roof'};
+    if (rise>=VERTICAL.rise-.03) return {zone:'upper',label:'Upper deck'};
+    if (slab?.kind==='landing') return {zone:'landing',label:'Landing · Cross between flights'};
+    if (slab?.kind==='upperFlight') return {zone:'upperFlight',label:'Upper flight · Teal treads'};
+    if (slab?.kind==='lowerFlight') return {zone:'lowerFlight',label:'Lower flight · Amber treads'};
+    return {zone:'lower',label:'Lower deck'};
+  }
+
+  saveElevation({x,y,z},grounded) {
+    if (!grounded) return undefined;
+    const stack=this.stackAt(x,z,0);
+    if (!stack) return undefined;
+    const r=stack.lower, q=roomLocal(r,x,z);
+    const support=verticalSupports(stack.stair,q.x,q.z).find(p=>p.kind!=='roof' && Math.abs(p.top-(y-r.y))<.02);
+    if (!support || !verticalClear(stack.stair,q.x,q.z,support.top)) return undefined;
+    return {supportId:r.id,level:support.kind==='deck'?'upper':'stair',rise:support.top};
+  }
+
+  restoreElevation(x,z,elevation) {
+    const stack=this.stackAt(x,z,0);
+    if (!stack) return null;
+    const r=stack.lower, q=roomLocal(r,x,z);
+    if (elevation?.supportId===r.id && Number.isFinite(elevation.rise)) {
+      const support=verticalSupports(stack.stair,q.x,q.z).find(p=>p.kind!=='roof' &&
+        (p.kind==='deck'?'upper':'stair')===elevation.level && Math.abs(p.top-elevation.rise)<.015);
+      if (support && verticalClear(stack.stair,q.x,q.z,support.top)) return {x,z,y:r.y+support.top};
+    }
+    if (verticalClear(stack.stair,q.x,q.z,0)) return null;
+    const turn=r.turn*QUARTER;
+    // A legacy/invalid/airborne pose under low treads gets a clear lower entrance,
+    // never a guessed top deck or a point inside the shaft.
+    return {x:r.x+Math.sin(turn)*2.62,z:r.z+Math.cos(turn)*2.62};
+  }
+
+  insideSafe({x,y,z},feet) {
+    const occupied=feet && this.stackAt(feet.x,feet.z,0);
+    if (occupied) { x=feet.x; z=feet.z; y=feet.y+1.7; }
+    const stack=occupied ?? this.stackAt(x,z,0);
+    if (stack && this.insideFootprint(stack.lower,x,z,-.18)) {
+      const r=stack.lower, relative=(feet?.y ?? y-1.7)-r.y;
+      if (relative>=VERTICAL.rise-.03 && y>r.y+VERTICAL.rise && y<r.y+VERTICAL.rise+ROOF)
+        return !this.world.flooded?.(r.x,r.y+VERTICAL.rise,r.z);
+      if (stack.stair && r.seal && relative>=0 && relative<VERTICAL.rise && y<r.y+VERTICAL.rise+ROOF &&
+          this.insideFootprint(r,x,z,-.18)) return !this.world.flooded?.(r.x,r.y,r.z);
+    }
     return this.rooms.some(room => room.seal && room.shell && y>room.y && y<room.y+ROOF &&
       this.insideFootprint(room,x,z,-.18) && !this.world.flooded?.(room.x,room.y,room.z)) || this.connectors.some(c=>{
       const p=roomLocal(c,x,z);
@@ -221,11 +344,12 @@ export class HabitatLayout {
     return this.rooms.some(room => Math.abs(room.x-x)<EDGE+radius && Math.abs(room.z-z)<EDGE+radius) || this.connectors.some(c=>this.insideFootprint(c,x,z,radius));
   }
 
-  blocks(fx,fz,x,z) {
+  blocks(fx,fz,x,z,feetY) {
     if (fx===x && fz===z) return false;
     const steps=Math.max(1,Math.ceil(Math.hypot(x-fx,z-fz)/.15));
     for (const group of [this.rooms,this.connectors]) for (const r of group) {
-      if ((!r.connector && !r.shell) || Math.max(Math.abs(r.x-x),Math.abs(r.z-z))>EDGE+2) continue;
+      if ((!r.connector && !r.shell) || Math.max(Math.abs(r.x-x),Math.abs(r.z-z))>EDGE+2 ||
+          (this.stacks.has(r.id) && Number.isFinite(feetY) && feetY>=r.y+VERTICAL.rise-.05)) continue;
       const walls=r.connector ? CORRIDOR_WALLS : roomWallsFor(r);
       let last=roomLocal(r,fx,fz);
       for (let i=1;i<=steps;i++) {
@@ -243,7 +367,8 @@ export class HabitatLayout {
     const connectors=[], branchLinks=[];
     for (const {a,b,branch} of this.connectors) (branch ? branchLinks : connectors).push({a,b});
     return {schema:1,nextId:this.nextId,rooms:this.rooms.map(room => ({...room,...(room.locker ? {locker:{...room.locker}} : {})})),
-      ...(connectors.length ? {connectors} : {}), ...(branchLinks.length ? {branchLinks} : {})};
+      ...(connectors.length ? {connectors} : {}), ...(branchLinks.length ? {branchLinks} : {}),
+      ...(this.stacks.size ? {vertical:[...this.stacks.values()].map(({lower,stair})=>({supportId:lower.id,...(stair ? {stair:true} : {})}))} : {})};
   }
 
   restore(data) {
@@ -277,6 +402,15 @@ export class HabitatLayout {
       const a=this.rooms.find(r=>r.id===row.a), b=this.rooms.find(r=>r.id===row.b);
       const c=sideConnectorBetween(a,b);
       if (c && this.world.height(c.x,c.z)<=c.y+.06) this.connectors.push(c);
+    }
+    if (Array.isArray(data.vertical)) {
+      const records=data.vertical.slice(0,MAX_ROOMS), counts=new Map();
+      for (const row of records) if (integer(row?.supportId)) counts.set(row.supportId,(counts.get(row.supportId)??0)+1);
+      for (const row of records) {
+        const lower=this.rooms.find(r=>r.id===row?.supportId && r.shell);
+        if (!lower || counts.get(lower.id)!==1) continue;
+        this.stacks.set(lower.id,{lower,stair:row.stair===true && lower.seal && !lower.lamp});
+      }
     }
     if (integer(data.nextId) && data.nextId<=1000000) this.nextId=Math.max(this.nextId,data.nextId);
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, EXTENSION_REACH, HABITAT, HABITAT_LAMP, HabitatLayout, LOCKER, ROOF, WINDOW, roomLocal, roomWallsFor } from './HabitatLayout.js';
 import { inspectLocker, transferLocker } from './HabitatLocker.js';
+import { VERTICAL, OPEN_DECK, STAIR_SLABS, UPPER_RAILS, UPPER_ROOF, UPPER_WALLS } from './HabitatVerticalRuntime.js';
 
 const LAMP_LENS = new THREE.MeshStandardMaterial({color:'#ffe9bd',emissive:'#ffcb83',emissiveIntensity:1.8});
 const MATERIAL = {
@@ -25,6 +26,46 @@ function partMesh(kind, material, room) {
     add(g,m.deck,0,-.07,0,4.8,.14,4.8);
     for (const x of [-2,2]) for (const z of [-2,2]) add(g,m.base,x,-.43,z,.4,.55,.4);
     for (const x of [-2.28,2.28]) add(g,m.trim,x,.026,0,.09,.05,4.52);
+  } else if (kind==='upper') {
+    const addSlab=(part,mat)=>add(g,mat,part.x,(part.top+part.bottom)/2-VERTICAL.rise,part.z,part.w,part.top-part.bottom,part.d);
+    if (room?.openStair) for (const part of OPEN_DECK) addSlab(part,m.deck);
+    else add(g,m.deck,0,(VERTICAL.lowerRoof-VERTICAL.rise)/2,0,4.8,VERTICAL.rise-VERTICAL.lowerRoof,4.8);
+    for (const wall of UPPER_WALLS) addSlab(wall,m.shell);
+    addSlab(UPPER_ROOF,m.base);
+    for (const z of [-2.416,2.416]) {
+      add(g,m.trim,0,.24,z,4.78,.105,.05);
+      add(g,m.field,0,1.34,z,1.20,.056,.045);
+    }
+    // Recessed guides make the inside identifiable without adding another
+    // machine, power connection or pressure opening.
+    for (const z of [-2.230,2.230]) {
+      add(g,m.base,0,.33,z,4.40,.085,.018);
+      for (const x of [-1.39,1.39]) {
+        add(g,m.base,x,1.36,z,.34,1.30,.020);
+        add(g,m.field,x,1.78,Math.sign(z)*2.209,.18,.036,.022);
+      }
+    }
+    for (const x of [-2.230,2.230]) {
+      for (const z of [-1.40,1.40]) add(g,m.base,x,1.28,z,.016,1.25,.35);
+      add(g,m.trim,x,.33,0,.024,.085,4.40);
+    }
+  } else if (kind==='stair') {
+    for (const part of STAIR_SLABS) {
+      const {x,z,w,d,bottom,top,kind:k}=part;
+      add(g,m.deck,x,(top+bottom)/2,z,w,top-bottom,d);
+      if (k!=='landing') add(g,k==='lowerFlight'?m.trim:m.field,x,top-.012,z+(k==='lowerFlight'?1:-1)*(d/2-.018),w-.036,.025,.028);
+    }
+    for (const rail of UPPER_RAILS) {
+      add(g,m.base,rail.x,rail.top,rail.z,rail.w,.05,rail.d);
+      const alongX=rail.w>rail.d;
+      for (const t of [-.42,0,.42]) add(g,m.base,rail.x+(alongX?t*rail.w:0),(rail.top+rail.bottom)/2,
+        rail.z+(alongX?0:t*rail.d),.055,rail.top-rail.bottom,.055);
+    }
+    // Low central switchback divider; each flight has its own rail height.
+    for (const part of STAIR_SLABS) if (part.kind!=='landing' && Math.abs(part.z-VERTICAL.landingEnd)>.14) {
+      add(g,m.trim,0,part.top+.50,part.z,.055,.06,part.d);
+      add(g,m.base,0,part.top+.26,part.z,.045,.5,.045);
+    }
   } else if (kind==='shell') {
     for (const w of roomWallsFor(room)) {
       if (room?.window && w.x===0 && w.z===WINDOW.rear) {
@@ -37,7 +78,7 @@ function partMesh(kind, material, room) {
     }
     add(g,m.shell,0,2.54,2.32,1.76,.62,.16);
     if (room?.leftDoor) add(g,m.shell,-2.32,2.54,0,.16,.62,1.76);
-    add(g,m.base,0,2.94,0,4.8,.18,4.8);
+    if (!room?.stacked) add(g,m.base,0,2.94,0,4.8,.18,4.8);
     add(g,m.trim,0,2.73,2.42,4.78,.1,.09);
     add(g,m.trim,0,2.7,-2.42,4.78,.1,.09);
   } else if (kind==='window') {
@@ -117,13 +158,24 @@ export class HabitatSite {
     for (const part of this.parts) dispose(part.group,this.scene);
     this.parts=[];
     for (const r of this.layout.rooms) {
+      const stack=this.layout.stacks.get(r.id);
       for (const kind of ['foundation','shell','seal','leftDoor','window','locker','lamp']) {
         if (kind!=='foundation' && !r[kind]) continue;
-        const group=partMesh(kind,null,r);
+        const group=partMesh(kind,null,kind==='shell' && stack ? {...r,stacked:true} : r);
         place(group,r);
         group.userData.habitat={room:r,kind};
         const part={group,room:r,kind,x:r.x,z:r.z,radius:EDGE*Math.SQRT2};
         this.parts.push(part);
+        this.scene.add(group);
+      }
+    }
+    for (const {lower,stair} of this.layout.stacks.values()) {
+      for (const kind of (stair ? ['upper','stair'] : ['upper'])) {
+        const anchor=kind==='upper' ? {...lower,y:lower.y+VERTICAL.rise,openStair:stair} : lower;
+        const group=partMesh(kind,null,anchor);
+        place(group,anchor);
+        group.userData.habitat={room:lower,kind};
+        this.parts.push({group,room:lower,kind,x:lower.x,z:lower.z,radius:EDGE*Math.SQRT2});
         this.scene.add(group);
       }
     }
@@ -186,6 +238,10 @@ export class HabitatSite {
     const {x,z}=camera.position;
     const pose={x:x+5.1*this.dir.x/length,z:z+5.1*this.dir.z/length,turn:this.ghost.turn,player:camera.position};
     if (this.ghost.kind==='extension') Object.assign(pose,this.aimExtension(camera));
+    if (this.ghost.kind==='upper' || this.ghost.kind==='stair') {
+      const hit=this.pick(camera,EXTENSION_REACH);
+      if (hit && !hit.room.connector && hit.room.shell) pose.sourceId=hit.room.id;
+    }
     this.ghost.pose=pose;
     const result=this.layout.candidate(this.ghost.kind,pose);
     const funded=this.inventory.canAfford(HABITAT[this.ghost.kind].cost);
