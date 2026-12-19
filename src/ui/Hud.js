@@ -86,6 +86,8 @@ export class Hud {
     this.prompt = null;
     this.toastTimer = 0;
     this.selectedBuild = 'wind_turbine';
+    this.selectedInventory = null;
+    this.selectedRecipe = CRAFT_ORDER[0];
     this.heading = null;
     const on = (key, fn) => bus.on(key, fn.bind(this));
     on('terraform:stats', this.updateMission);
@@ -122,7 +124,7 @@ export class Hud {
       },
       'open-inventory': () => actions.menu('inventory'), 'open-expeditions': () => actions.menu('expedition'), 'open-pause': () => actions.menu('pause'),
       'close-menu': actions.resume, resume: actions.resume, save: actions.save,
-      load: () => { el('load-confirm').hidden = false; el('confirm-load').focus(); },
+      load: () => { el('load-confirm').hidden = false; el('cancel-load').focus(); },
       'confirm-load': actions.load, 'cancel-load': () => { el('load-confirm').hidden = true; el('load').focus(); },
       place: actions.interact, rotate: actions.rotate, 'cancel-placement': actions.cancel,
       'submit-survey': actions.survey, 'finish-field-job': actions.fieldJob,
@@ -351,16 +353,20 @@ export class Hud {
       'Complete one operation this phase to qualify for the next stage.', 'expedition-qualification');
     qualification.dataset.testid = 'expedition-qualification';
     qualification.dataset.qualified = String(Boolean(qualifies));
-    rows.push(qualification);
+    if (!current) rows.push(qualification);
+    const routes = node('div', null, 'expedition-routes');
 
     if (current) {
       const { step } = current;
-      const row = node('section', null, 'item expedition-detail');
+      const active = node('div', null, 'expedition-active');
+      const row = node('section', null, 'field-card expedition-detail');
       row.dataset.testid = 'expedition-active-detail';
-      row.append(node('b', current.title));
-      const stepNumber = Number.isFinite(current.stepIndex) ? `${Math.min(current.totalSteps, current.stepIndex + 1)} / ${current.totalSteps}` : '';
-      row.append(node('span', stepNumber, 'amount expedition-ordinal'));
-      if (current.summary) row.append(node('p', current.summary));
+      const stepNumber = Number.isFinite(current.stepIndex) ? `${Math.min(current.totalSteps, current.stepIndex + 1)} of ${current.totalSteps}` : '';
+      row.append(node('div', [step?.kind === 'commission' ? 'Commissioning' : 'Active', stepNumber && `Step ${stepNumber}`].filter(Boolean).join(' / '), 'panel-code'),
+        node('h3', step?.title ?? current.title));
+      if (!step && current.summary) row.append(node('p', current.summary));
+      const overview = node('section', null, 'field-card expedition-overview');
+      overview.append(node('div', 'Operation plan', 'panel-code'), node('h3', current.title));
       if (current.steps?.length) {
         const plan = node('ol', null, 'expedition-plan');
         plan.dataset.testid = 'expedition-plan';
@@ -370,17 +376,22 @@ export class Hud {
           if (index === current.stepIndex) item.setAttribute('aria-current', 'step');
           plan.append(item);
         }
-        row.append(plan);
+        overview.append(plan);
       }
       const reward = entries(current.reward).map(([id, count]) => `${count} ${nameOf(id)}`).join(' · ');
-      if (reward) row.append(node('p', `Operation reward: ${reward}`, 'expedition-waypoint'));
-      if (current.perk) row.append(node('p', `Permanent upgrade: ${current.perk}`, 'expedition-waypoint'));
+      if (reward) overview.append(node('p', `Operation reward: ${reward}`, 'expedition-waypoint'));
+      if (current.perk) overview.append(node('p', `Permanent upgrade: ${current.perk}`, 'expedition-waypoint'));
       if (step) {
-        row.append(node('h3', step.title));
         if (step.detail) row.append(node('p', step.detail));
         const direction = this.expeditionWaypoint(step);
         if (direction) row.append(node('p', direction, 'expedition-waypoint'));
-        if (step.running && step.seconds) row.append(node('p', `Test progress: ${Math.floor(step.elapsed ?? 0)} / ${step.seconds} seconds`));
+        if (step.running && step.seconds) {
+          const progress = node('progress', null, 'expedition-meter');
+          progress.max = step.seconds;
+          progress.value = step.elapsed ?? 0;
+          progress.setAttribute('aria-label', 'Commissioning test progress');
+          row.append(node('p', `Test progress: ${Math.floor(step.elapsed ?? 0)} / ${step.seconds} seconds`, 'expedition-waypoint'), progress);
+        }
         if (step.checks?.length) {
           const checks = node('ul', null, 'expedition-checks');
           checks.dataset.testid = 'expedition-checklist';
@@ -391,7 +402,8 @@ export class Hud {
             if (typeof check !== 'string') item.dataset.done = String(Boolean(check.done ?? check.met ?? check.ok));
             checks.append(item);
           }
-          row.append(checks);
+          checks.setAttribute('aria-label', 'Current step checks');
+          overview.append(node('div', 'Current checks', 'panel-code expedition-check-label'), checks);
         }
         const choices = node('div', null, 'expedition-choices');
         if (step.choices?.length) for (const choice of step.choices) {
@@ -399,12 +411,15 @@ export class Hud {
           button.type = 'button';
           button.dataset.testid = `expedition-choice-${choice.id}`;
           button.disabled = !step.ready || choice.ready === false || choice.enabled === false;
-          if (choice.detail) button.title = choice.detail;
-          button.addEventListener('click', () => this.actions.expeditionAction(choice.id));
+          if (choice.detail) button.append(node('small', choice.detail));
+          button.addEventListener('click', () => {
+            this.menuMessage('');
+            this.actions.expeditionAction(choice.id);
+          });
           choices.append(button);
         }
         else if (step.ready) {
-          const button = node('button', step.actionLabel || 'Log step');
+          const button = node('button', step.actionLabel || 'Log step', 'menu-primary');
           button.type = 'button';
           button.dataset.testid = 'expedition-menu-action';
           button.addEventListener('click', () => this.actions.expeditionAction());
@@ -412,25 +427,29 @@ export class Hud {
         }
         if (choices.childElementCount) row.append(choices);
       } else row.append(node('p', 'Operation complete.'));
-      rows.push(row);
+      active.append(row, overview);
+      rows.push(active, qualification);
     }
 
-    for (const route of available ?? []) {
+    for (const [index, route] of (available ?? []).entries()) {
       const isCurrent = route.id === current?.id;
       const finished = (completed ?? []).includes(route.id);
-      const row = node('section', null, 'item');
+      const row = node('section', null, 'field-card route-card');
       row.dataset.testid = `expedition-route-${route.id}`;
       row.dataset.state = finished ? 'complete' : isCurrent ? 'active' : 'available';
       const button = node('button', finished ? 'Completed' : isCurrent ? 'Active' : 'Select route');
       button.type = 'button';
       button.disabled = finished || isCurrent || route.ready === false;
       button.addEventListener('click', () => this.actions.startExpedition(route.id));
-      row.append(node('b', route.title), button);
+      row.append(node('div', `${row.dataset.state} / Route ${String(index + 1).padStart(2, '0')}`, 'panel-code'), node('h3', route.title));
       if (!finished && !isCurrent && route.stepIndex > 0) row.append(node('p', `Progress saved · ${route.stepIndex} / ${route.totalSteps} steps complete`, 'expedition-waypoint'));
       if (route.summary) row.append(node('p', route.summary));
       if (route.perk) row.append(node('p', `Permanent upgrade: ${route.perk}`, 'expedition-waypoint'));
-      rows.push(row);
+      if (!button.disabled) button.className = 'menu-primary';
+      row.append(button);
+      routes.append(row);
     }
+    if (routes.childElementCount) rows.push(routes);
     if (rows.length === 1) rows.push(node('p', 'No expedition routes are available at this stage.', 'detail'));
     return rows;
   }
@@ -523,62 +542,150 @@ export class Hud {
     el('close-menu').focus();
   }
 
-  menuMessage(message) { text(el('menu-note'), message); }
+  menuMessage(message) {
+    text(el('menu-note'), this.menu === 'pause' ? '' : message);
+    if (this.menu === 'pause') {
+      const status = el('pause-save-status');
+      status.hidden = !message;
+      status.dataset.result = message === 'Saved to this browser.' ? 'saved' : 'error';
+      text(status, message);
+    }
+  }
 
   renderMenu(initial = false) {
     const kind = this.menu;
     const titles = { build: 'Build catalog', inventory: 'Suit inventory', craft: 'Crafting station', expedition: 'Field expeditions', pause: 'Expedition paused', guide: 'How to play' };
-    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: 'World simulation is paused. Saves stay in this browser.', guide: 'A quick field guide for your first expedition.' };
+    const notes = { build: 'Choose a structure, then aim at dry, level ground.', inventory: 'Supplies and materials in your suit.', craft: 'Use collected materials to make supplies and upgrades.', expedition: 'Select a route, then follow its milestones on the surface.', pause: '', guide: 'A quick field guide for your first expedition.' };
     text(el('menu-title'), titles[kind]);
     if (initial) this.menuMessage(notes[kind]);
     const list = el('menu-list');
     el('game-menu').dataset.testid = `${kind}-menu`;
     el('game-menu').dataset.menu = kind;
     el('build-layout').hidden = kind !== 'build';
-    list.hidden = kind === 'pause' || kind === 'guide' || kind === 'build';
+    list.hidden = kind !== 'expedition';
+    el('item-layout').hidden = kind !== 'inventory' && kind !== 'craft';
     el('guide-content').hidden = kind !== 'guide';
     el('pause-actions').hidden = kind !== 'pause';
     for (const tab of el('menu-tabs').children) tab.setAttribute('aria-pressed', String(tab.dataset.open === kind));
-    const focused = document.activeElement?.closest?.('.item')?.dataset.testid;
+    const focus = document.activeElement;
+    const focused = list.contains(focus) ? focus.dataset.testid : null;
+    const focusedRoute = list.contains(focus) ? focus.closest('.route-card')?.dataset.testid : null;
     const scroll = el('game-menu').scrollTop;
-    if (kind === 'build') {
-      list.replaceChildren();
-      this.renderBuild();
-    }
-    else if (kind === 'craft') list.replaceChildren(...CRAFT_ORDER.map(id => this.craftRow(id)));
-    else if (kind === 'expedition') list.replaceChildren(...this.expeditionRows());
-    else if (kind === 'inventory') {
-      const inventory = Object.entries(ITEMS).filter(([id]) => this.inventory.count(id) > 0);
-      list.replaceChildren(...inventory.map(([id, item]) => {
-        const row = node('div', null, 'item');
-        row.dataset.testid = `inventory-${id}`;
-        const name = node('b', null, 'inventory-name');
-        name.append(inventoryIcon(id, item), document.createTextNode(item.name));
-        row.append(name, node('strong', this.inventory.count(id), 'amount'));
-        if (item.desc) row.append(node('p', item.desc));
-        return row;
-      }));
-      if (!inventory.length) list.replaceChildren(node('p', 'No items carried.', 'detail'));
+    if (kind === 'build') this.renderBuild();
+    if (kind === 'inventory' || kind === 'craft') this.renderItemCatalog(kind);
+    if (kind === 'expedition') {
+      list.replaceChildren(...this.expeditionRows());
+      if (!initial) {
+        [...list.querySelectorAll('button:not(:disabled)')].find(button =>
+          focused ? button.dataset.testid === focused : focusedRoute && button.closest('.route-card')?.dataset.testid === focusedRoute
+        )?.focus({ preventScroll: true });
+      }
     } else list.replaceChildren();
-    if (!initial && focused) {
-      [...list.children].find(row => row.dataset.testid === focused)?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
-      el('game-menu').scrollTop = scroll;
-    } else el('game-menu').scrollTop = 0;
+    el('game-menu').scrollTop = initial ? 0 : scroll;
   }
 
-  itemRow(id, label, description, cost, lock, actionLabel, onAction) {
-    const row = node('div', null, 'item');
-    row.dataset.testid = id;
-    row.dataset.locked = String(Boolean(lock));
-    const button = node('button', lock ? 'Locked' : actionLabel);
-    button.type = 'button';
-    const affordable = this.inventory.canAfford(cost);
-    button.disabled = Boolean(lock) || !affordable;
-    button.addEventListener('click', onAction);
-    row.append(node('b', label), button, node('p', description));
-    const materials = entries(cost).map(([item, count]) => `${nameOf(item)} ${this.inventory.count(item)}/${count}`).join(' · ');
-    row.append(node('p', `${lock ? `${lock} · ` : affordable ? '' : 'Missing materials · '}${materials}`, 'requirements'));
-    return row;
+  renderItemCatalog(kind) {
+    const nav = el('item-catalog');
+    const detail = el('item-detail');
+    const craft = kind === 'craft';
+    const order = ['oxygen_capsule', 'water_bottle', ...Object.keys(ITEMS).filter(id => ITEMS[id].kind !== 'consumable')];
+    const carried = order.filter(id => this.inventory.count(id) > 0);
+    const id = craft ? this.selectedRecipe : this.selectedInventory ?? carried[0];
+    const scroll = nav.scrollTop;
+    const focused = nav.contains(document.activeElement) ? document.activeElement.dataset.testid : null;
+    const craftFocused = document.activeElement?.id === 'craft-selected';
+    nav.setAttribute('aria-label', craft ? 'Station recipes' : 'Inventory items');
+    const catalogRow = key => {
+      const recipe = craft ? CRAFT_RECIPES[key] : null;
+      const itemId = recipe?.output ?? key;
+      const locked = recipe && this.actions.craftLock(key);
+      const count = this.inventory.count(itemId);
+      const label = node('span', null, 'catalog-label');
+      label.append(node('b', recipe?.name ?? nameOf(itemId)));
+      const button = node('button', null, 'catalog-row');
+      button.type = 'button';
+      button.dataset.testid = `${kind}-${key}`;
+      button.dataset.locked = String(Boolean(locked));
+      button.setAttribute('aria-pressed', String(key === id));
+      const status = recipe ? locked ? 'Installed' : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
+        count ? `×${count}` : 'Reference';
+      button.append(artImage(itemId, 'icon'), label, node('span', status, 'catalog-power'));
+      button.addEventListener('click', () => {
+        if (craft) this.selectedRecipe = key;
+        else this.selectedInventory = key;
+        this.renderItemCatalog(kind);
+      });
+      return button;
+    };
+    if (craft) nav.replaceChildren(node('h3', 'Station recipes'), ...CRAFT_ORDER.map(catalogRow));
+    else {
+      const unowned = order.filter(key => !carried.includes(key));
+      nav.replaceChildren(node('h3', 'Carried stock'), ...carried.map(catalogRow),
+        ...(!carried.length ? [node('p', 'No items carried.', 'catalog-empty')] : []),
+        ...(unowned.length ? [node('h3', 'Item reference'), ...unowned.map(catalogRow)] : []));
+    }
+    nav.scrollTop = scroll;
+    if (focused) [...nav.querySelectorAll('button')].find(button => button.dataset.testid === focused)?.focus({ preventScroll: true });
+    if (!id) {
+      const empty = node('div', null, 'item-empty build-spec');
+      empty.append(node('p', 'Inventory / Empty', 'build-kicker'), node('h3', 'No items carried'),
+        node('p', 'Mine deposits for materials or visit a Crafting Station to make supplies.', 'build-description'));
+      detail.replaceChildren(empty);
+      return;
+    }
+    const recipe = craft ? CRAFT_RECIPES[id] : null;
+    const itemId = recipe?.output ?? id;
+    const item = ITEMS[itemId];
+    const count = this.inventory.count(itemId);
+    const type = { consumable: 'Supply', resource: 'Material', upgrade: 'Upgrade' }[item.kind];
+    const title = recipe?.name ?? item.name;
+    const art = node('div', null, 'build-schematic');
+    art.append(node('span', `${type.toUpperCase()} / DATA`), artImage(itemId, 'schematic', `${title} schematic`), node('small', 'SCHEMATIC'));
+    const info = node('div', null, 'build-spec');
+    info.append(node('p', recipe ? 'Station recipe' : `Item / ${type}`, 'build-kicker'), node('h3', title));
+    const description = recipe?.desc ?? item.desc ?? (item.kind === 'upgrade'
+      ? CRAFT_RECIPES.jetpack_upgrade.desc : PHASE_RESOURCES[itemId]?.desc ?? 'Collected material.');
+    info.append(node('p', description, 'build-description'));
+    const footer = node('div', null, 'build-footer');
+    if (recipe) {
+      info.append(this.materialTable(recipe.cost));
+      const lock = this.actions.craftLock(id);
+      const affordable = this.inventory.canAfford(recipe.cost);
+      const button = node('button', `Craft ${title}`, 'build-select');
+      button.id = 'craft-selected';
+      button.type = 'button';
+      button.disabled = Boolean(lock) || !affordable;
+      button.addEventListener('click', () => this.actions.craft(id));
+      footer.append(node('p', lock || (affordable ? `Makes ${recipe.qty} ${nameOf(itemId)}.` : 'Missing materials.')), button);
+      detail.replaceChildren(art, info, footer);
+      if (craftFocused && !button.disabled) button.focus({ preventScroll: true });
+    } else {
+      const stock = node('div', null, 'item-fact');
+      stock.append(node('b', count ? 'Carried' : 'Reference only'), node('strong', `×${count}`));
+      info.append(stock);
+      footer.append(node('p', item.kind === 'consumable' && count > 0 ? 'Use supplies from your quickbar while in the field.' :
+        !count ? 'Not carried in your suit.' : 'Available from your suit inventory.'));
+      detail.replaceChildren(art, info, footer);
+    }
+  }
+
+  materialTable(cost) {
+    const table = node('table', null, 'build-materials');
+    const header = table.createTHead().insertRow();
+    for (const column of ['Material', 'Owned', 'Needed']) {
+      const cell = node('th', column);
+      cell.scope = 'col';
+      header.append(cell);
+    }
+    const rows = table.createTBody();
+    for (const [item, needed] of entries(cost)) {
+      const owned = this.inventory.count(item);
+      const row = rows.insertRow();
+      const material = node('th', nameOf(item));
+      material.scope = 'row';
+      row.append(material, node('td', owned, owned >= needed ? 'enough' : 'short'), node('td', needed));
+    }
+    return table;
   }
 
   renderBuild() {
@@ -627,22 +734,7 @@ export class Hud {
     const effects = describeStructure(id).split('  |  ').filter(part => part && !part.includes('kW'));
     if (effects.length) info.append(node('p', effects.join(' · '), 'detail'));
     const cost = STRUCTURE_COSTS[id];
-    const table = node('table', null, 'build-materials');
-    const header = table.createTHead().insertRow();
-    for (const column of ['Material', 'Owned', 'Needed']) {
-      const cell = node('th', column);
-      cell.scope = 'col';
-      header.append(cell);
-    }
-    const rows = table.createTBody();
-    for (const [item, needed] of entries(cost)) {
-      const owned = this.inventory.count(item);
-      const row = rows.insertRow();
-      const material = node('th', nameOf(item));
-      material.scope = 'row';
-      row.append(material, node('td', owned, owned >= needed ? 'enough' : 'short'), node('td', needed));
-    }
-    info.append(table);
+    info.append(this.materialTable(cost));
     const affordable = this.inventory.canAfford(cost);
     const footer = node('div', null, 'build-footer');
     const select = node('button', `Select ${art.name}`, 'build-select');
@@ -657,9 +749,4 @@ export class Hud {
     if (focusedAction && !select.disabled) select.focus({ preventScroll: true });
   }
 
-  craftRow(id) {
-    const recipe = CRAFT_RECIPES[id];
-    const lock = this.actions.craftLock(id);
-    return this.itemRow(`craft-${id}`, recipe.name, recipe.desc, recipe.cost, lock, 'Craft', () => this.actions.craft(id));
-  }
 }
