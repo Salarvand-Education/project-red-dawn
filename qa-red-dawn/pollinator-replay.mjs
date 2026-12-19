@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { EventBus } from '../src/core/EventBus.js';
+import { Inventory } from '../src/player/Inventory.js';
+import { BASIN, decodeBasin, freshBasin, readBasin, planBasinAction, advanceBasin } from '../src/gameplay/ecology/BasinPilot.js';
+import { SHELF, HABITAT_TICK_MS, freshPollination, habitatStatus } from '../src/gameplay/ecology/PollinatorLink.js';
+
+export const settledBasin=()=>decodeBasin({schema:1,zoneId:BASIN.id,stageId:BASIN.stageId,wet:true,seeded:true,
+  harvested:false,growth:4,reserve:2,accumulator:0});
+export const shelfPose={ x:-43, z:-34.8, yaw:Math.PI, pitch:-.28 };
+const rest={ ice:2, hydration:70, waterBottles:2 };
+const stage=BASIN.stageId;
+const at=(zone)=>({x:zone.x,z:zone.z,...rest});
+const attempt=(action,state,zone,extras={})=>planBasinAction(action,state,stage,{...at(zone),...extras});
+const tick=(s,n)=>{for(let i=0;i<n;i++) s=advanceBasin(s,HABITAT_TICK_MS/1000,stage); return s;};
+
+export function runPollinatorReplay(){
+  const before=settledBasin();
+  assert.equal(before.schema,3);
+  assert.deepEqual(before.pollination,freshPollination());
+  assert.equal(readBasin(before,stage,SHELF.x,SHELF.z,()=>0).zoneId,SHELF.id);
+  assert.equal(readBasin(before,stage,SHELF.x,SHELF.z,()=>0).oxygenUseFactor,1);
+  assert.equal(attempt('open-corridor',freshBasin(),BASIN),null);
+  assert.equal(attempt('plant-shelf',before,BASIN),null);
+  assert.equal(attempt('plant-shelf',before,SHELF,{waterBottles:0}),null);
+  assert.equal(attempt('open-corridor',before,SHELF),null);
+  assert.equal(planBasinAction('plant-shelf',before,'flora',at(SHELF)),null);
+  const planted=attempt('plant-shelf',before,SHELF);
+  assert.deepEqual(planted.cost,{water_bottle:1});
+  assert.equal(attempt('plant-shelf',planted.state,SHELF),null);
+  const disconnected=tick(planted.state,13);
+  assert.equal(disconnected.pollination.pollinators,0);
+  assert.equal(disconnected.pollination.flowers,40);
+  assert.equal(habitatStatus(disconnected.pollination),'isolated');
+  assert.equal(attempt('harvest-pods',disconnected,SHELF),null);
+  const opened=attempt('open-corridor',planted.state,BASIN).state;
+  assert.equal(attempt('open-corridor',opened,BASIN),null);
+  const partial=advanceBasin(tick(opened,2),0.125,stage);
+  const wire=JSON.stringify(partial);
+  const replayed=decodeBasin(JSON.parse(wire));
+  assert.deepEqual(partial,replayed);
+  assert.equal(JSON.stringify(decodeBasin(JSON.parse(wire))),wire);
+  const ready=tick(replayed,11);
+  assert.deepEqual(ready,tick(partial,11));
+  assert.equal(habitatStatus(ready.pollination),'pods');
+  assert.ok(ready.pollination.flowers>disconnected.pollination.flowers);
+  assert.ok(ready.pollination.pollinators>45);
+  assert.equal(attempt('harvest-pods',ready,BASIN),null);
+  assert.equal(attempt('harvest-pods',ready,SHELF,{waterBottles:998}),null);
+  let current=before;
+  const inventory=new Inventory(new EventBus(),{});
+  inventory.restore({items:{water_bottle:2}});
+  const execute=(action,zone)=>{
+    const plan=attempt(action,current,zone,{waterBottles:inventory.count('water_bottle')});
+    if(!plan || (plan.cost&&!inventory.pay(plan.cost)))return false;
+    current=plan.state;
+    if(plan.reward)inventory.refund(plan.reward);
+    return true;
+  };
+  assert.equal(execute('plant-shelf',SHELF),true);
+  assert.equal(inventory.count('water_bottle'),1);
+  assert.equal(execute('open-corridor',BASIN),true);
+  current=tick(current,13);
+  const finished=JSON.stringify(current.pollination);
+  assert.equal(JSON.stringify(tick(current,200).pollination),finished);
+  assert.equal(execute('harvest-pods',SHELF),true);
+  assert.equal(inventory.count('water_bottle'),3);
+  current=decodeBasin(JSON.parse(JSON.stringify(current)));
+  assert.equal(execute('harvest-pods',SHELF),false);
+  assert.equal(habitatStatus(current.pollination),'harvested');
+  const fading=attempt('close-corridor',ready,BASIN).state;
+  assert.equal(habitatStatus(fading.pollination),'fading');
+  assert.equal(attempt('harvest-pods',fading,SHELF),null);
+  const afterClose=tick(fading,14);
+  assert.equal(afterClose.pollination.pollinators,0);
+  assert.ok(afterClose.pollination.flowers<ready.pollination.flowers);
+  assert.equal(afterClose.pollination.podTicks,0);
+  const revived=tick(attempt('open-corridor',afterClose,BASIN).state,12);
+  assert.equal(habitatStatus(revived.pollination),'pods');
+  const corrupt={...current,pollination:{...current.pollination,flowers:10000}};
+  assert.deepEqual(decodeBasin(corrupt).pollination,freshPollination());
+  assert.equal(decodeBasin(corrupt).growth,4);
+  assert.equal(advanceBasin(partial,5,'flora'),partial);
+  return { control:disconnected.pollination, connected:ready.pollination, closed:afterClose.pollination,
+    reopened:revived.pollination, prize:inventory.serialize(), restoredAndNewReaderIdentical:true, pausesOutsideTrialStage:true };
+}

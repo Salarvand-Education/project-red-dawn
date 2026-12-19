@@ -1077,3 +1077,12 @@
 .ruin-map.item { max-width: 520px; width: 100%; }
 .ruin-map svg { display: block; width: 100%; max-width: 420px; height: auto; margin-block: .4rem; }
 .ruin-map.item p { line-height: 1.35; }
+
+/* Ecology stays off the default HUD. Only the local basin preview mounts it. */
+#ecology-basin { position:fixed; z-index:28; right:16px; bottom:112px; max-width:min(330px,calc(100vw - 32px));
+  padding:12px; color:#f8f6ef; background:#121a20ed; border:1px solid #6b8991; border-radius:7px;
+  font: 600 13px/1.35 system-ui,sans-serif; }
+#ecology-basin > span { display:block; margin-top:3px; }
+#ecology-basin > span[data-effects] { font-weight:400; }
+#ecology-basin button { min-height:36px; margin:8px 5px 0 0; padding:3px 7px; color:#f8f6ef; background:#314650; border:1px solid #90a5ad; border-radius:4px; }
+#ecology-basin button:disabled { opacity:.55; }

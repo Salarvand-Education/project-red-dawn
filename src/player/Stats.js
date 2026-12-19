@@ -40,11 +40,12 @@ export class Stats {
     const stage = this.world.getStage?.() ?? 0;
     const perks = this.world.getExpeditionPerks?.();
     const oxygenUse = (S.phaseOxygenUse[stage] ?? 1) * (1 - clamp01(perks?.oxygen ?? 0));
+    const ecologyFactor = clamp01(this.world.getEcologyOxygenUseFactor?.(x, z) ?? 1);
     const darkness = 1 - clamp01(this.world.getDaylight?.() ?? 1);
 
     // Oxygen
     if (this.inSafeZone || oxygenUse === 0) this.oxygen = Math.min(S.vitalsMax, this.oxygen + S.oxygenRefill * dt);
-    else this.oxygen = Math.max(0, this.oxygen - (S.oxygenOutside + S.oxygenNightExtra * darkness) * oxygenUse * dt);
+    else this.oxygen = Math.max(0, this.oxygen - (S.oxygenOutside + S.oxygenNightExtra * darkness) * oxygenUse * ecologyFactor * dt);
 
     // Hydration
     // The pod can always get a stranded player back on their feet.

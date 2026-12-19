@@ -26,7 +26,7 @@ import { CRAFT_RECIPES, craftSupplies } from './gameplay/Recipes.js';
 import { Terraforming } from './gameplay/Terraforming.js';
 import { ExpeditionManager } from './gameplay/ExpeditionManager.js';
 import { Interaction } from './gameplay/Interaction.js';
-import { BALANCE, EXPEDITION_SITES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
+import { BALANCE, EXPEDITION_SITES, STAGES, daylightAt, machineUnlocked } from './gameplay/TerraformBalance.js';
 import { Hud } from './ui/Hud.js';
 import { createOrbitPreview, readOrbitSceneContext } from './ui/OrbitPreview.js';
 import { PRIME_WORLD, VESPER_WORLD } from './world/OrbitDestinations.js';
@@ -38,12 +38,18 @@ import { hasRuinBlueprint, newRuinState, performRuinAction, restoreRuin, RUIN, r
 import { createAuthoredRuinView } from './world/AuthoredRuinView.js';
 import { initialWreckState, makeSurveyWreck, planWreckAction, restoreWreck, wreckBlocksMove, wreckPointSolid, wreckReservesBuild, wreckTarget } from './gameplay/SurveyWreck.js';
 import { createSurveyWreckView } from './world/SurveyWreckView.js';
+import { BASIN, advanceBasin, decodeBasin, freshBasin, planBasinAction, readBasin } from './gameplay/ecology/BasinPilot.js';
+import { makeBasinView } from './world/BasinPilotView.js';
 
 const localFlags = new URLSearchParams(location.search);
 const wreckEnabled = import.meta.env.DEV && localFlags.get('survey-wreck') === '1';
 const authoredRuinEnabled = import.meta.env.DEV && (localFlags.get('authored-ruin') === '1' || wreckEnabled);
 const wreckSeed = localFlags.get('wreck-seed');
+const ecologyEnabled = import.meta.env.DEV && localFlags.get('ecology') === 'basin';
+const ecologySlot = ecologyEnabled ? 'project-red-dawn:save:ecology-basin-local:v1' : undefined;
 const explorationSlot = wreckEnabled ? 'project-red-dawn:survey-wreck:dev:v1' : authoredRuinEnabled ? 'project-red-dawn:authored-ruin:dev:v1' : undefined;
+
+const previewSlot = explorationSlot ?? ecologySlot;
 
 const element = id => document.getElementById(id);
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -132,7 +138,7 @@ function createGame(hud, bus, engine, orbitScene) {
   if (vesper) element('hud-brand').querySelector('b').textContent = 'VESPER BASIN';
   const input = new InputManager(canvas, bus);
   const audio = new AudioManager(bus);
-  const saves = new SaveManager({storageKey: explorationSlot});
+  const saves = new SaveManager({storageKey: previewSlot});
   let exploration = newRuinState();
   let wreck = initialWreckState(wreckSeed);
   let wreckPlan = null, wreckView = null;
@@ -152,6 +158,10 @@ function createGame(hud, bus, engine, orbitScene) {
   scene.add(terrain.mesh, pod.group, props.group);
 
   let terraform;
+  let basin = freshBasin();
+  const stageId = () => STAGES[terraform?.stage ?? 0].id;
+  const sampleDrawnTerrain = (x,z) => terrain.getSurfaceHeightAt(x,z);
+  const ecologyAt = (x,z) => readBasin(basin,stageId(),x,z,sampleDrawnTerrain);
   const world = {
     buildings: [],
     getStage: () => terraform?.stage ?? 0,
@@ -159,7 +169,9 @@ function createGame(hud, bus, engine, orbitScene) {
     getDaylight: () => environment.getDaylight(),
     getGroundHeightAt: (x, z) => pod.getFloorHeightAt(x, z, terrain.getHeightAt(x, z)),
     isWallAt: (x, z) => pod.isWallAt(x, z) || world.buildings.some(b => circle(x, z, b.x, b.z, b.blockRadius)),
-    isSubmerged: (x, z) => water.mesh.visible && terrain.getHeightAt(x, z) < water.getLevel(),
+    isSubmerged: (x, z) => (water.mesh.visible && terrain.getHeightAt(x, z) < water.getLevel()) ||
+      (ecologyEnabled && ecologyAt(x,z).depth > BASIN.buildDepth),
+    getEcologyOxygenUseFactor: (x,z) => ecologyEnabled ? ecologyAt(x,z).oxygenUseFactor : 1,
     isOxygenOutpostNear: (x, z) => build.power.factor >= BALANCE.power.outpostMinFactor &&
       world.buildings.some(b => b.kind === 'oxygen_outpost' && machineUnlocked(b.kind, world.getStage()) &&
         circle(x, z, b.x, b.z, BALANCE.survival.outpostRadius + expeditions.perks.outpost)),
@@ -223,6 +235,25 @@ function createGame(hud, bus, engine, orbitScene) {
   let recoveryAutoPaused = false;
   let temporarySession = false;
   let mode = 'title';
+  const basinContext = () => ({ x:player.position.x, z:player.position.z, ice:inventory.count('ice'),
+    waterBottles:inventory.count('water_bottle'), hydration:stats.hydration });
+  const basinView = ecologyEnabled ? makeBasinView(scene,terrain,action=>{
+    if (mode !== 'play' || temporarySession) return;
+    const planned = planBasinAction(action,basin,stageId(),basinContext());
+    if (!planned) return;
+    if (planned.cost || planned.reward) {
+      const exchanged = inventory.exchange({debit:planned.cost,credit:planned.reward});
+      if (!exchanged.ok) { if (exchanged.reason==='output_full') hud.toast('Make room in the suit before collecting the basin reward.'); return; }
+    }
+    basin = planned.state;
+    if (planned.hydration) stats.addHydration(planned.hydration);
+    drawBasin();
+  }) : null;
+  const drawBasin = (dt=0,snap=false) => basinView?.draw(basin,stageId(),player.position,mode,basinContext(),dt,snap);
+  if (ecologyEnabled) engine.addSystem({ priority:44.5, update(dt) {
+    basin = advanceBasin(basin,dt,stageId());
+    drawBasin(dt);
+  } });
   let saveTime = 0;
   let guideTime = 0;
   const direction = (x, z) => {
@@ -253,6 +284,7 @@ function createGame(hud, bus, engine, orbitScene) {
     automation: automation.serialize(),
     ...(authoredRuinEnabled ? { exploration: explorationOverride } : {}),
     ...(wreckEnabled ? { surveyWreck: wreckOverride } : {}),
+    ...(ecologyEnabled ? { ecologyBasin: basin } : {}),
   });
   const validSave = data => Boolean(data && !Array.isArray(data) && (
     [data.player, data.stats, data.inventory, data.terraform, data.terraforming, data.environment, data.time].some(value => value && typeof value === 'object' && !Array.isArray(value)) ||
@@ -329,6 +361,7 @@ function createGame(hud, bus, engine, orbitScene) {
     terraform.publish();
     expeditions.publish();
     guide();
+    drawBasin(0,true);
   }
 
   function resetWorld(wreckSnapshot = null) {
@@ -338,6 +371,7 @@ function createGame(hud, bus, engine, orbitScene) {
     automationTarget = null;
     resources.reset();
     terraform.reset();
+    if (ecologyEnabled) basin = freshBasin();
     expeditions.reset();
     exploration = newRuinState();
     ruinView?.setArchiveState(exploration);
@@ -377,6 +411,7 @@ function createGame(hud, bus, engine, orbitScene) {
     resources.restore(data.resources);
     automation.restore(data.automation);
     expeditions.restore(data.expeditions);
+    if (ecologyEnabled) basin = decodeBasin(data.ecologyBasin);
     if (ruinView) { exploration = restoreRuin(data.exploration); ruinView.setArchiveState(exploration); }
     syncFrame();
     return true;
@@ -395,6 +430,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (orbit && !orbit.canPlay) return;
     automationTarget = null;
     mode = 'play';
+    drawBasin();
     hud.setMode(mode);
     input.setActive(!document.hidden);
     engine.setPaused(document.hidden);
@@ -405,6 +441,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function park(modeToShow) {
     mode = modeToShow;
+    drawBasin();
     input.setActive(false);
     engine.setPaused(true);
     input.exitPointerLock();
@@ -424,7 +461,7 @@ function createGame(hud, bus, engine, orbitScene) {
 
   function refreshTitle() {
     if (mode !== 'title' || orbit) return;
-    if (explorationSlot) {
+    if (previewSlot) {
       hud.setSaved(Boolean(validSave(saves.load())));
       hud.setRecoveryTitle(false, saves.has());
       return;
@@ -451,7 +488,7 @@ function createGame(hud, bus, engine, orbitScene) {
   function requestNew() {
     if (mode !== 'title') return;
     if (orbit) { start(false); return; }
-    if (explorationSlot) {
+    if (previewSlot) {
       const snapshot = saves.load();
       if (!snapshot) { start(false); return; }
       pendingNew = { experimental: JSON.stringify(snapshot) };
@@ -469,7 +506,7 @@ function createGame(hud, bus, engine, orbitScene) {
     if (mode !== 'title' || orbit || !pendingNew) return;
     const pending = pendingNew;
     pendingNew = null;
-    if (explorationSlot) {
+    if (previewSlot) {
       if (pending.experimental !== JSON.stringify(saves.load())) {
         hud.closeNewConfirmation();
         hud.showSaveNotice('The local preview save changed. Check it before starting over.');
@@ -491,7 +528,7 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function startRecovery() {
-    if (mode !== 'title' || orbit || explorationSlot) return;
+    if (mode !== 'title' || orbit || previewSlot) return;
     pendingNew = null;
     const session = recovery.open(validSave);
     if (!session || !restore(session.initial)) { hud.showSaveNotice('No playable recovery copy was found.'); refreshTitle(); return; }
@@ -688,7 +725,7 @@ function createGame(hud, bus, engine, orbitScene) {
   }, orbitScene);
   if (orbit) void orbit.boot();
   else refreshTitle();
-  window.addEventListener('storage', event => { if ([null, explorationSlot ?? PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
+  window.addEventListener('storage', event => { if ([null, previewSlot ?? PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
   // A title-only viewpoint. New or continued play always restores the real player pose.
   camera.position.set(11.6, 5.6, 16.8);
   camera.lookAt(-3.7, 1.2, -0.5);
@@ -700,8 +737,8 @@ const bus = new EventBus();
 const hud = new Hud(bus);
 async function boot() {
   try {
-    if (explorationSlot && localFlags.get('orbit') === 'review') {
-      hud.setTitleError('Open one local preview at a time. Remove either the orbit or the exploration option from the address.');
+    if ((explorationSlot && ecologySlot) || (previewSlot && localFlags.get('orbit') === 'review')) {
+      hud.setTitleError('Open one local preview at a time. Remove the extra orbit, exploration, or ecology option from the address.');
       return;
     }
     const orbitScene = await readOrbitSceneContext();

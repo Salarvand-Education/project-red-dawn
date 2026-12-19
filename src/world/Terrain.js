@@ -106,6 +106,7 @@ function samplePalette(palette, t, rockWeight, variation, out, offset) {
 export class Terrain {
   constructor() {
     this.lushness = 0;
+    this.localEcology = null;
     this.size = TERRAIN_SIZE;
     this.halfSize = TERRAIN_HALF;
 
@@ -237,7 +238,17 @@ export class Terrain {
     const t = clamp01(value);
     if (Math.abs(t - this.lushness) < 0.0015) return;
     this.lushness = t;
+    this._refreshPalette();
+  }
 
+  setLocalEcology(local) {
+    if (this.localEcology?.key === local?.key) return;
+    this.localEcology = local;
+    this._refreshPalette();
+  }
+
+  _refreshPalette() {
+    const t = this.lushness;
     const attribute = this.geometry.attributes.color;
     const array = attribute.array;
     const barren = this.barrenColors;
@@ -246,6 +257,26 @@ export class Terrain {
 
     for (let i = 0; i < array.length; i++) {
       array[i] = barren[i] * inv + lush[i] * t;
+    }
+    const patches = this.localEcology?.patches;
+    if (patches?.length) {
+      const pos = this.geometry.attributes.position;
+      for(let i=0; i<pos.count; i++){
+        let weight=t, shade=0;
+        const x=pos.getX(i), z=pos.getZ(i);
+        for(const local of patches){
+          const distance=Math.hypot(x-local.x,z-local.z);
+          if(distance>=local.radius)continue;
+          const blend=1-smoothstep(local.radius*.35,local.radius,distance);
+          weight=Math.max(weight,local.strength*blend);
+          shade=Math.max(shade,local.damp*blend);
+        }
+        if(weight===t&&!shade)continue;
+        for(let side=0;side<3;side++){
+          const j=i*3+side;
+          array[j]=(barren[j]*(1-weight)+lush[j]*weight)*(1-shade);
+        }
+      }
     }
     attribute.needsUpdate = true;
   }
