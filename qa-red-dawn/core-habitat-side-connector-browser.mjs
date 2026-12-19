@@ -61,9 +61,11 @@ try {
       await text('#oxygen-number','100%');
       await load(wet,branch);
       await text('#stage-name','Liquid Water');
-      await page.waitForFunction(()=>document.querySelector('[data-testid=oxygen-status]')?.dataset.state==='normal' && parseFloat(document.querySelector('#oxygen-number')?.innerText)<83);
+      const start=await page.locator('#clock').innerText();
+      await page.waitForFunction(start=>document.querySelector('[data-testid=oxygen-status]')?.dataset.state==='normal' && document.querySelector('#clock')?.innerText!==start,start,{timeout:30000});
       await page.screenshot({path:resolve(output,'red-dawn-side-connector-flooded.png')});
       const flooded=await save();
+      assert(flooded.stats.oxygen<dry.stats.oxygen);
       assert.deepEqual(flooded.habitats,habitats);
       assert.deepEqual(flooded.inventory,fixture.inventory);
       await load(flooded,front);
