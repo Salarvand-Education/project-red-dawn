@@ -27,30 +27,36 @@
     <div id="clock" hidden></div>
     <section id="mission" class="mission panel" aria-label="Terraforming mission" hidden>
       <div class="panel-kicker"><span class="signal"></span> TERRAFORMING <span id="stage-index" class="stage-index"></span></div>
-      <h2 id="stage-name">Barren Wasteland</h2>
-      <h3 id="objective-title" class="objective-title"></h3>
-      <p id="next-objective" data-testid="next-objective"></p>
-      <button type="button" id="objective-build" hidden>Open Wind Turbine <span aria-hidden="true">→</span></button>
-      <p id="pod-tip" hidden><svg class="hud-icon" aria-hidden="true"><use href="#icon-pod"/></svg>Refill oxygen at the landing pod.</p>
-      <p id="urgent-guide" class="detail" role="status" hidden></p>
-      <div id="expedition-panel" class="expedition-status" data-testid="expedition-status" aria-label="Expedition objective" hidden>
-        <div class="panel-kicker"><span class="signal"></span> EXPEDITION <span id="expedition-step-number"></span></div>
-        <h3 id="expedition-current" data-testid="expedition-current"></h3>
-        <p id="expedition-waypoint" class="expedition-waypoint" data-testid="expedition-waypoint" hidden></p>
-        <p id="expedition-step" class="detail" data-testid="expedition-step"></p>
-        <progress id="expedition-progress" max="1" value="0" aria-label="Expedition step progress" hidden></progress>
-        <button type="button" id="expedition-live-action" data-testid="expedition-action" hidden></button>
+      <div id="mission-overview" class="mission-scroll">
+        <div id="mission-objective">
+          <h2 id="stage-name">Barren Wasteland</h2>
+          <h3 id="objective-title" class="objective-title"></h3>
+          <p id="next-objective" data-testid="next-objective"></p>
+          <button type="button" id="objective-build" hidden>Open Wind Turbine <span aria-hidden="true">→</span></button>
+          <p id="pod-tip" hidden><svg class="hud-icon" aria-hidden="true"><use href="#icon-pod"/></svg>Refill oxygen at the landing pod.</p>
+          <p id="urgent-guide" class="detail" role="status" hidden></p>
+        </div>
+        <div id="expedition-panel" class="expedition-status" data-testid="expedition-status" aria-label="Expedition objective" hidden>
+          <div class="panel-kicker"><span class="signal"></span> EXPEDITION <span id="expedition-step-number"></span></div>
+          <h3 id="expedition-current" data-testid="expedition-current"></h3>
+          <p id="expedition-waypoint" class="expedition-waypoint" data-testid="expedition-waypoint" hidden></p>
+          <p id="expedition-step" class="detail" data-testid="expedition-step"></p>
+          <progress id="expedition-progress" max="1" value="0" aria-label="Expedition step progress" hidden></progress>
+          <button type="button" id="expedition-live-action" data-testid="expedition-action" hidden></button>
+        </div>
       </div>
       <details id="mission-details">
         <summary>Stage details <span id="next-stage" data-testid="next-stage">Blue Sky</span></summary>
-        <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
-        <p id="phase-goal" class="detail"></p>
-        <p id="resource-guide" class="detail" hidden></p>
-        <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
-        <button type="button" id="submit-survey" data-testid="submit-survey" hidden></button>
-        <div id="field-job" hidden><strong id="field-job-title"></strong><p id="field-job-detail" class="detail"></p><p id="field-job-reward" class="detail"></p><button type="button" id="finish-field-job" data-testid="finish-field-job">Claim reward (J)</button></div>
-        <div id="stage-unlocks" class="unlocks" hidden></div>
-        <div id="metrics" class="metrics" aria-label="Planet conditions"></div>
+        <div id="stage-readings" class="mission-scroll">
+          <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
+          <p id="phase-goal" class="detail"></p>
+          <p id="resource-guide" class="detail" hidden></p>
+          <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
+          <button type="button" id="submit-survey" data-testid="submit-survey" hidden></button>
+          <div id="field-job" hidden><strong id="field-job-title"></strong><p id="field-job-detail" class="detail"></p><p id="field-job-reward" class="detail"></p><button type="button" id="finish-field-job" data-testid="finish-field-job">Claim reward (J)</button></div>
+          <div id="stage-unlocks" class="unlocks" hidden></div>
+          <div id="metrics" class="metrics" aria-label="Planet conditions"></div>
+        </div>
       </details>
     </section>
     <section id="telemetry" aria-label="Suit and power grid" hidden>
@@ -63,7 +69,9 @@
         <div class="vital fuel" id="fuel-row" hidden><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>Jetpack</span><strong id="fuel-number">100%</strong><progress id="fuel" max="100" value="100" aria-label="Jetpack fuel"></progress></div>
         <div class="grid" data-testid="power-status">
           <svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>
-          <div><strong>Power grid</strong><p class="detail" id="power-note">Supply / demand</p></div>
+          <div class="power-copy"><strong id="power-label">Power grid</strong>
+            <p class="detail" id="power-note"><span id="power-mode">Supply / demand</span><span class="power-divider" aria-hidden="true" hidden> · </span><span id="power-status-note" hidden></span><span class="power-divider" aria-hidden="true" hidden> · </span><span id="power-solar" hidden>Solar offline at night</span></p>
+          </div>
           <strong class="reading" id="power-number">0 / 0 kW</strong>
         </div>
       </div>
@@ -84,9 +92,10 @@
     <button type="button" id="open-pause" data-testid="open-pause" hidden><span aria-hidden="true">Ⅱ</span>Pause<kbd>Esc</kbd></button>
     <div id="touch-controls" hidden>
       <div id="joystick" aria-label="Move joystick"><i></i></div>
-      <div id="rd-touch-tools"><button type="button" id="touch-reset-view" aria-label="Reset view to the horizon">Reset view</button>
+      <div id="rd-touch-tools">
         <button type="button" id="flashlight-toggle" aria-label="Flashlight" aria-pressed="false" title="Flashlight (L)"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l-2.5 4v7.5a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8zM7.5 8h5M10 11.5h.01"/></svg><span>Light</span></button>
-        <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-interact">Interact / mine</button><button type="button" id="touch-jump">Jump</button></div>
+        <button type="button" id="touch-reset-view" aria-label="Reset view to the horizon">Reset view</button>
+        <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-jump">Jump</button><button type="button" id="touch-interact">Interact / mine</button></div>
       </div>
     </div>
     <section id="landing" class="landing" aria-labelledby="landing-title">
@@ -159,7 +168,7 @@
   <script type="module">
 (() => {
   const portrait = matchMedia('(orientation:portrait)');
-  for (const panel of document.querySelectorAll('#mission,#telemetry')) {
+  for (const panel of document.querySelectorAll('#mission,#telemetry,.mission-scroll')) {
     let drag;
     const rotated = () => portrait.matches && document.documentElement.classList.contains('phone-landscape');
     panel.addEventListener('touchstart', (event) => {

@@ -236,9 +236,14 @@ export class Hud {
     text(el('power-number'), `${number.format(produced)} / ${number.format(consumed)} kW`);
     const note = el('power-note');
     note.dataset.tone = low ? 'warn' : produced > 0 ? 'good' : '';
-    const night = this.daylight <= 0 ? ' · Solar offline at night' : '';
-    text(note, low ? `Shortfall · ${Math.round(factor * 100)}% grid output${night}` : produced > 0
-      ? `Supply / demand · ${signed(produced - consumed)} kW reserve${night}` : `No generation${night}`);
+    const showReserve = !low && produced > 0;
+    const atNight = this.daylight <= 0;
+    const status = el('power-status-note');
+    const solar = el('power-solar');
+    text(el('power-mode'), low ? `Shortfall · ${Math.round(factor * 100)}% grid output` : showReserve ? 'Supply / demand' : 'No generation');
+    text(status, showReserve ? `${signed(produced - consumed)} kW reserve` : '');
+    status.hidden = status.previousElementSibling.hidden = !showReserve;
+    solar.hidden = solar.previousElementSibling.hidden = !atNight;
   }
 
   updateMission(phase) {

@@ -680,3 +680,157 @@
 }
 
 .build-grid strong {text-transform:none}
+
+/* Keep the desktop HUD flow; only touch landscape uses separate control lanes. */
+.mission-scroll,#mission-objective {display:contents}
+@media (orientation:landscape) and (max-height:560px) {
+  html.phone-landscape .show-touch #game-ui {
+    --touch-height:100dvh;
+    --touch-width:100dvw;
+    --touch-safe-left:env(safe-area-inset-left,0px);
+    --touch-safe-right:env(safe-area-inset-right,0px);
+    --touch-safe-top:env(safe-area-inset-top,0px);
+    --touch-safe-bottom:env(safe-area-inset-bottom,0px);
+  }
+}
+@media (orientation:portrait) and (max-width:560px) {
+  html.phone-landscape .show-touch #game-ui {
+    --touch-height:100dvw;
+    --touch-width:100dvh;
+    --touch-safe-left:env(safe-area-inset-top,0px);
+    --touch-safe-right:env(safe-area-inset-bottom,0px);
+    --touch-safe-top:env(safe-area-inset-right,0px);
+    --touch-safe-bottom:env(safe-area-inset-left,0px);
+  }
+}
+/* Apply the same layout to native landscape and the existing rotated fallback. */
+@media (orientation:landscape) and (max-height:560px), (orientation:portrait) and (max-width:560px) {
+  html.phone-landscape .show-touch #game-ui {
+    --touch-left:max(14px,calc(var(--touch-safe-left) + 8px));
+    --touch-right:max(14px,calc(var(--touch-safe-right) + 8px));
+    --touch-top:max(6px,calc(var(--touch-safe-top) + 6px));
+    --touch-bottom:max(16px,calc(var(--touch-safe-bottom) + 8px));
+    --touch-panel-top:calc(var(--touch-top) + 51px);
+    --touch-key:44px;
+    --touch-gap:8px;
+    --touch-pad-width:168px;
+    --touch-pad-height:calc(var(--touch-key) * 2 + var(--touch-gap));
+    --touch-mission-max:calc(var(--touch-height) - var(--touch-panel-top) - var(--touch-bottom) - var(--touch-pad-height) - 8px);
+  }
+  html.phone-landscape .show-touch #game-ui #open-pause {
+    inset:var(--touch-top) var(--touch-right) auto auto;
+    width:58px;height:var(--touch-key);border-radius:12px;
+    display:flex;justify-content:center;align-items:center;gap:5px;font-size:.66rem;
+  }
+  html.phone-landscape .show-touch #game-ui > #clock {
+    top:calc(var(--touch-top) + 15px);right:calc(var(--touch-right) + 67px);white-space:nowrap;
+  }
+  html.phone-landscape .show-touch #game-ui #hud-brand {top:calc(var(--touch-top) + 14px);left:var(--touch-left)}
+  html.phone-landscape .show-touch #game-ui #compass {top:calc(var(--touch-top) + 4px)}
+
+  html.phone-landscape .show-touch #game-ui #mission {
+    inset:var(--touch-panel-top) var(--touch-right) auto auto;
+    width:min(228px, calc(var(--touch-width) * .35));max-height:var(--touch-mission-max);
+    display:flex;flex-direction:column;overflow:hidden;padding:8px 11px 0;
+  }
+  html.phone-landscape .show-touch #mission > .panel-kicker {flex:none;padding-bottom:3px}
+  html.phone-landscape .show-touch #game-ui #mission h2 {margin-top:3px}
+  html.phone-landscape .show-touch #mission .mission-scroll {
+    display:block;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  }
+  html.phone-landscape .show-touch #mission #mission-overview {padding-bottom:4px}
+  html.phone-landscape .show-touch #mission-objective {display:block}
+  html.phone-landscape .show-touch #mission #expedition-panel {margin-top:.4rem;padding-top:.36rem}
+  html.phone-landscape .show-touch #mission:has(#mission-details[open]) #mission-overview {display:none}
+  html.phone-landscape .show-touch #mission-details {
+    display:flex;flex-direction:column;flex:none;min-height:0;margin:0;
+  }
+  html.phone-landscape .show-touch #mission-details summary {
+    flex:none;min-height:36px;margin:0;padding:10px 0 6px;border-top:1px solid var(--hud-edge);
+    line-height:1.2;touch-action:manipulation;
+  }
+  html.phone-landscape .show-touch #mission-details summary:focus-visible {outline:2px solid var(--hud-amber);outline-offset:-2px}
+  html.phone-landscape .show-touch #mission-details #stage-readings {max-height:calc(var(--touch-mission-max) - 62px);padding:3px 0 8px}
+
+  html.phone-landscape .show-touch #game-ui #telemetry {
+    inset:var(--touch-panel-top) auto auto var(--touch-left);
+    max-height:calc(var(--touch-height) - var(--touch-panel-top) - var(--touch-bottom) - var(--touch-telemetry-clearance,66px));
+  }
+  html.phone-landscape .show-touch #telemetry .grid {
+    grid-template-columns:auto minmax(0,1fr) auto;gap:3px 5px;
+  }
+  html.phone-landscape .show-touch #telemetry .power-copy {display:contents}
+  html.phone-landscape .show-touch #telemetry #power-label {grid-area:1 / 2;white-space:nowrap}
+  html.phone-landscape .show-touch #telemetry #power-number {grid-area:1 / 3}
+  html.phone-landscape .show-touch #telemetry #power-note {grid-area:2 / 2 / auto / -1;line-height:1.3;text-wrap:pretty}
+  html.phone-landscape .show-touch #telemetry #power-note > :not(.power-divider) {display:block}
+  html.phone-landscape .show-touch #telemetry .power-divider {display:none}
+
+  html.phone-landscape .show-touch #game-ui #touch-controls {inset:auto var(--touch-right) var(--touch-bottom) var(--touch-left)}
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--touch-gap);width:var(--touch-pad-width);
+  }
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-actions {display:contents}
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools :is(#flashlight-toggle,#touch-reset-view,#touch-actions button) {
+    position:static;inset:auto;min-width:var(--touch-key);width:100%;height:var(--touch-key);min-height:var(--touch-key);
+    border-radius:12px;padding:0 3px;white-space:normal;font-size:.66rem;line-height:1.1;touch-action:none;
+  }
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools :is(#flashlight-toggle,#touch-reset-view) {touch-action:manipulation}
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-deconstruct {grid-area:1 / 3}
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-jump {grid-area:2 / 1}
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-interact {grid-area:2 / 2 / auto / -1}
+  html.phone-landscape .show-touch #game-ui #rd-touch-tools #touch-interact:hover {background:#e8fbf1}
+
+  html.phone-landscape .show-touch #game-ui #quickbar {
+    inset:auto calc(var(--touch-right) + var(--touch-pad-width) + 8px) var(--touch-bottom) calc(var(--touch-left) + 66px);
+    transform:none;margin-inline:auto;width:fit-content;max-width:none;
+    justify-content:center;flex-wrap:wrap;
+  }
+  html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar) {flex-wrap:wrap}
+  html.phone-landscape .show-touch #game-ui #toast {bottom:calc(var(--touch-bottom) + 105px)}
+}
+@media (orientation:portrait) and (max-width:560px) {
+  html.phone-landscape .show-touch .mission-scroll {touch-action:none}
+}
+
+/* On short screens prioritize the active Expedition above the scrollable objective. */
+@media (orientation:landscape) and (max-height:360px), (orientation:portrait) and (max-width:400px) {
+  html.phone-landscape .show-touch #mission-overview:has(#expedition-panel:not([hidden])[data-idle=false]) {
+    display:flex;flex-direction:column;
+  }
+  html.phone-landscape .show-touch #mission-overview > * {flex:none}
+  html.phone-landscape .show-touch #mission #expedition-panel[data-idle=false] {
+    order:-1;margin:0;padding:0 0 5px;border-top:0;border-bottom:1px solid var(--hud-edge);
+  }
+  html.phone-landscape .show-touch #mission #expedition-panel h3 {margin-top:1px}
+  html.phone-landscape .show-touch #mission #expedition-panel p {margin-block:0;line-height:1.2}
+
+  html.phone-landscape .show-touch #game-ui #telemetry {
+    --touch-telemetry-top:calc(var(--touch-top) + 32px);
+    top:var(--touch-telemetry-top);
+    max-height:calc(var(--touch-height) - var(--touch-telemetry-top) - var(--touch-bottom) - var(--touch-telemetry-clearance,66px));
+  }
+  html.phone-landscape .show-touch #game-ui #telemetry > .panel {padding:6px 9px}
+  html.phone-landscape .show-touch #telemetry .vital {margin-top:3px;row-gap:1px;line-height:1.1;font-size:.63rem}
+  html.phone-landscape .show-touch #telemetry .vital .hud-icon {width:12px;height:12px}
+  html.phone-landscape .show-touch #telemetry .grid {margin-top:5px;padding-top:4px}
+  html.phone-landscape .show-touch #telemetry #power-note {line-height:1.18}
+  html.phone-landscape .show-touch #quickbar #hotbar:not(:empty) {margin-left:0;padding-left:4px}
+}
+
+@media (orientation:landscape) and (max-width:800px) and (max-height:560px), (orientation:portrait) and (max-width:560px) and (max-height:800px) {
+  html.phone-landscape .show-touch #game-ui #telemetry {
+    --touch-telemetry-clearance:calc(var(--touch-pad-height) + 8px);
+  }
+}
+
+@media (orientation:landscape) and (max-width:800px) and (max-height:342px), (orientation:portrait) and (max-width:342px) and (max-height:800px) {
+  html.phone-landscape .show-touch #game-ui #telemetry > .panel {padding-block:5px}
+  html.phone-landscape .show-touch #telemetry .vital {
+    grid-template-columns:auto minmax(16px,1fr) auto;column-gap:5px;
+  }
+  html.phone-landscape .show-touch #telemetry .vital strong {grid-area:1 / 3}
+  html.phone-landscape .show-touch #telemetry .vital progress {
+    grid-area:1 / 2;align-self:center;margin:0;width:100%;
+  }
+}
