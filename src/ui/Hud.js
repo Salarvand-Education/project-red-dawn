@@ -263,9 +263,10 @@ export class Hud {
     el('crosshair').dataset.target = kind ?? (this.build?.isPlacing ? 'build' : 'none');
   }
 
-  setPlacement(active, valid = false) {
+  setPlacement(active, valid = false, canRotate = true) {
     el('placement-controls').hidden = this.mode !== 'play' || !active;
     el('place').disabled = !valid;
+    el('rotate').hidden = !canRotate;
   }
 
   toast(message) {

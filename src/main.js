@@ -948,9 +948,11 @@ function createGame(hud, bus, engine, orbitScene) {
       interaction._stopMining();
       if (input.consume('rotate')) habitat.rotate();
       const preview = habitat.preview(camera);
-      hud.setPlacement(true,preview.ok);
+      hud.setPlacement(true,preview.ok,preview.rotate);
       hud.setTargetState('build');
-      hud.setPrompt(`<span class="prompt-title">${preview.label}</span> <span class="${preview.ok ? 'prompt-ok' : 'prompt-bad'}">${preview.ok ? 'Ready to place' : preview.reason}</span>${preview.rotate ? ' · Rotate for the doorway' : ''}`);
+      const needsDoorAim = !preview.ok && preview.label === HABITAT.extension.label && preview.reason.startsWith('Aim through');
+      const guidance = needsDoorAim ? 'Outside: aim through a front or left door.' : preview.reason;
+      hud.setPrompt(`<span class="prompt-title">${preview.label}</span> <span class="${preview.ok ? 'prompt-ok' : 'prompt-bad'}">${preview.ok ? 'Ready to place' : guidance}</span>${preview.rotate ? ' · Rotate for the doorway' : ''}`);
       if (input.consume('interact')) {
         const result = habitat.confirm(camera);
         if (result.ok) {

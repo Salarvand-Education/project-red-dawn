@@ -12,9 +12,14 @@
 - Aim at the gap to fit it. When an endpoint floods, the branch stays installed but stops restoring oxygen until dry. Dismantle the connector from outside before trying to remove either attached door. The materials are refunded in full if the suit has space.
 - Existing v1 front links keep their original `connectors` rows. A side link adds an optional `branchLinks` field; removing the final side link removes that field. **Saving on an older build drops the branch.** Keep the exact newer save bytes before any downgrade and do not press Save on the older build to test a rollback.
 
-## Existing review limits
+## Solo habitat: Placement controls
 
 - Snap Extension Foundation aims through a free front or left Pressure Door from outside, with the existing catalog option and price (**3 Iron and 1 Titanium**). An existing front link does not use the left socket. The ordinary platform snaps six metres away, faces back automatically, and adds no save field. A used socket, unsafe terrain or blocked gap refuses without charging you.
-- Build the shell and pressure door separately, then join the left-side branch with the Side Pressure Connector. Nothing is auto-purchased. The foundation gives an exact refund on removal if the suit has space. The generic Rotate control still has no effect in either snap direction.
+- Build the shell and pressure door separately, then join the left-side branch with the Side Pressure Connector. Nothing is auto-purchased. The foundation gives an exact refund on removal if the suit has space.
+- Rotate is hidden for automatically oriented or fixed Habitat parts, including Snap Extension Foundation, Sealed Window, Left Pressure Door and Side Pressure Connector. A free Habitat Foundation and conventional structures still show Rotate.
+- If the snap preview has no doorway in sight, it says "Outside: aim through a front or left door." Place stays disabled until the spot passes placement checks; specific material, terrain and obstruction errors still show when applicable.
+
+## Existing review limits
+
 - The opt-in `?coop-preview=1` panel is an offline interface only. It cannot create or join rooms and does not change the solo save. The Left Pressure Door and Side Pressure Connector are solo-only in this review.
 - Desktop and emulated touch review does not establish physical-device performance or a full campaign. The 6–8 hour active pacing target is still unmet.
