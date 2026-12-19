@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, EXTENSION_REACH, HABITAT, HABITAT_LAMP, HabitatLayout, LOCKER, ROOM_WALLS, ROOF, WINDOW, roomLocal } from './HabitatLayout.js';
+import { CORRIDOR_LENGTH, CORRIDOR_WALLS, CORRIDOR_WIDTH, EDGE, EXTENSION_REACH, HABITAT, HABITAT_LAMP, HabitatLayout, LOCKER, ROOF, WINDOW, roomLocal, roomWallsFor } from './HabitatLayout.js';
 import { inspectLocker, transferLocker } from './HabitatLocker.js';
 
 const LAMP_LENS = new THREE.MeshStandardMaterial({color:'#ffe9bd',emissive:'#ffcb83',emissiveIntensity:1.8});
@@ -26,7 +26,7 @@ function partMesh(kind, material, room) {
     for (const x of [-2,2]) for (const z of [-2,2]) add(g,m.base,x,-.43,z,.4,.55,.4);
     for (const x of [-2.28,2.28]) add(g,m.trim,x,.026,0,.09,.05,4.52);
   } else if (kind==='shell') {
-    for (const w of ROOM_WALLS) {
+    for (const w of roomWallsFor(room)) {
       if (room?.window && w.x===0 && w.z===WINDOW.rear) {
         const side=(w.w-WINDOW.width)/2;
         for (const direction of [-1,1]) add(g,m.shell,direction*(WINDOW.width+side)/2,ROOF/2,w.z,side,ROOF,w.d);
@@ -36,6 +36,7 @@ function partMesh(kind, material, room) {
       add(g,m.base,w.x,.22,w.z,w.w+.016,.42,w.d+.016);
     }
     add(g,m.shell,0,2.54,2.32,1.76,.62,.16);
+    if (room?.leftDoor) add(g,m.shell,-2.32,2.54,0,.16,.62,1.76);
     add(g,m.base,0,2.94,0,4.8,.18,4.8);
     add(g,m.trim,0,2.73,2.42,4.78,.1,.09);
     add(g,m.trim,0,2.7,-2.42,4.78,.1,.09);
@@ -78,11 +79,12 @@ function partMesh(kind, material, room) {
     }
   } else {
     // The pressure field is drawn along the frame. Nothing visible spans the walk-through opening.
+    const frame=(mat,x,y,z,w,h,d)=>kind==='leftDoor' ? add(g,mat,-z,y,x,d,h,w) : add(g,mat,x,y,z,w,h,d);
     for (const x of [-.86,.86]) {
-      add(g,m.base,x,1.11,2.39,.13,2.22,.23);
-      add(g,m.field,x,1.11,2.52,.05,2.15,.055);
+      frame(m.base,x,1.11,2.39,.13,2.22,.23);
+      frame(m.field,x,1.11,2.52,.05,2.15,.055);
     }
-    add(g,m.field,0,2.23,2.48,1.74,.075,.09);
+    frame(m.field,0,2.23,2.48,1.74,.075,.09);
   }
   return g;
 }
@@ -115,7 +117,7 @@ export class HabitatSite {
     for (const part of this.parts) dispose(part.group,this.scene);
     this.parts=[];
     for (const r of this.layout.rooms) {
-      for (const kind of ['foundation','shell','seal','window','locker','lamp']) {
+      for (const kind of ['foundation','shell','seal','leftDoor','window','locker','lamp']) {
         if (kind!=='foundation' && !r[kind]) continue;
         const group=partMesh(kind,null,r);
         place(group,r);
