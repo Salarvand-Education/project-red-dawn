@@ -1304,6 +1304,22 @@
   }
 }
 
+/* Keep the warning at the top and short suit cards out of the movement lane. */
+@media (orientation:landscape) and (440px <= width <= 640px) and (260px <= height <= 330px),
+       (orientation:portrait) and (440px <= height <= 640px) and (260px <= width <= 330px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #telemetry:has(#oxygen-note[data-tone=warn]) {
+    --rd-suit-available:calc(var(--touch-height) - var(--touch-top) - var(--touch-bottom) - var(--touch-stick-size) - var(--touch-stick-lift) - 6px);
+    touch-action:auto;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #telemetry:has(#oxygen-note[data-tone=warn]) > .panel:first-child {
+    display:flex;flex-direction:column;max-height:var(--rd-suit-available);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry:has(#oxygen-note[data-tone=warn]) > .panel > :not(.grid) {flex:none}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry:has(#oxygen-note[data-tone=warn]) .grid {
+    min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b88f73 transparent;
+  }
+}
+
 /* Compact solo notices stay clear of the reticle and the live world prompt. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #toast {
