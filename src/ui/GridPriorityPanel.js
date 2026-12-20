@@ -1,4 +1,5 @@
 import { TIERS,TIER_LABELS } from '../gameplay/GridPrioritySettings.js';
+import { batteryReserveSummary } from './GridBatteryStatus.js';
 import './grid-priority.css';
 
 export function gridPriorityRows(view, action) {
@@ -33,5 +34,8 @@ export function gridPriorityRows(view, action) {
     return cardNode;
   });
   const hint=el('p',groups.length?'Changing a priority applies to all machines of that type.':'Build a machine that draws power to set its priority.','detail grid-priority-detail');
-  return [mode,summary,hint,...groups];
+  const battery = batteryReserveSummary(view.battery);
+  const reserve = battery ? card('grid-battery-reserve', 'Battery reserve') : null;
+  if (reserve) reserve.append(el('p', `${battery.percent}% stored. ${battery.detail}`));
+  return [...(reserve ? [reserve] : []), mode, summary, hint, ...groups];
 }

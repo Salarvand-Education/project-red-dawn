@@ -851,7 +851,7 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function gridView() {
-    const { produced, consumed, factor, priority } = build.power;
+    const { produced, consumed, factor, priority, battery } = build.power;
     const byKind = new Map();
     for (const {building,kw} of gridPreviewLoads) {
       if (!(kw > 0)) continue;
@@ -861,7 +861,7 @@ function createGame(hud, bus, engine, orbitScene) {
     }
     const groups = [...byKind.values()].map(g => ({ ...g, name:STRUCTURES[g.kind].name,
       tier:gridPriority.tierFor(g.kind),factor:g.served/g.demand }));
-    return { produced, consumed, factor, enabled:gridPriority.enabled, tiers:priority?.tiers,
+    return { produced, consumed, factor, battery, enabled:gridPriority.enabled, tiers:priority?.tiers,
       fallback:gridPriority.enabled && !hasPriorityAllocation(build.power), groups };
   }
 
