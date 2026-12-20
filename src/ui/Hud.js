@@ -298,9 +298,26 @@ export class Hud {
       // Use the normal status if dense telemetry fills that lane.
       const telemetry = el('telemetry').getBoundingClientRect();
       const stick = el('joystick').getBoundingClientRect();
-      const gap = innerHeight > innerWidth ? telemetry.left - stick.right : stick.top - telemetry.bottom;
-      if (gap >= 15) body = el('capsule-toast');
-      else kind = undefined;
+      const rotated = innerHeight > innerWidth;
+      const gap = rotated ? telemetry.left - stick.right : stick.top - telemetry.bottom;
+      const capsule = el('capsule-toast');
+      delete capsule.dataset.dock;
+      if (gap >= 15) body = capsule;
+      else {
+        // Use the bottom margin only when it clears both controls and the Move label.
+        const quickbar = el('quickbar').getBoundingClientRect();
+        const actions = el('rd-touch-tools').getBoundingClientRect();
+        const safe = Number.parseFloat(getComputedStyle(el('game-ui')).getPropertyValue('--touch-safe-bottom'));
+        const moveLabel = getComputedStyle(el('joystick'), '::after');
+        const labelSpace = Math.ceil(Number.parseFloat(moveLabel.fontSize) * 1.2 + Number.parseFloat(moveLabel.marginTop));
+        const noticeSpace = Math.ceil(Number.parseFloat(getComputedStyle(capsule).lineHeight)) + 3;
+        const margin = rotated ? Math.min(stick.left - labelSpace, quickbar.left, actions.left)
+          : innerHeight - Math.max(stick.bottom + labelSpace, quickbar.bottom, actions.bottom);
+        if (margin - Math.max(1, safe) >= noticeSpace) {
+          capsule.dataset.dock = 'bottom';
+          body = capsule;
+        } else kind = undefined;
+      }
     }
     if (this.toastBody && this.toastBody !== body) this.toastBody.hidden = true;
     this.toastBody = body;

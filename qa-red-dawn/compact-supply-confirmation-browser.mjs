@@ -28,11 +28,16 @@ const active={...machine,stats:{...machine.stats,oxygen:22},player:{...machine.p
 const healthy={...machine,stats:{...save.stats,oxygen:100}};
 const healthyActive={...active,stats:healthy.stats};
 const starter={...save,stats:{oxygen:18,hydration:20,health:100}};
+const dense={...active,environment:{dayTime:.02,dayCount:2},gridBattery:{schema:1,installed:true,energy:120},stats:{...active.stats,hydration:10,health:51}};
 const cases=[
   ['native-starter-500',touch(500,260),starter,1,false,true],['rotated-starter-500',touch(260,500),starter,1,false,true],
   ['rotated-low-water-500',touch(260,500),starter,2,false,false],['native-open-500',touch(500,260),machine,1,true,true],
   ['rotated-active-500',touch(260,500),active,1,false,true],['native-active-560',touch(560,292),active,1,false,true],
-  ['native-dense-500',touch(500,260),{...active,environment:{dayTime:.02,dayCount:2},gridBattery:{schema:1,installed:true,energy:120},stats:{...active.stats,hydration:10,health:51}},1,false,false],
+  ['native-dense-500',touch(500,260),dense,1,false,true,'bottom'],
+  ['rotated-dense-500',touch(260,500),dense,1,false,true,'bottom'],
+  ['native-dense-open-500',touch(500,260),dense,1,true,true,'bottom'],
+  ['native-dense-500-safe-inset',touch(500,260),dense,1,false,false,'',10],
+  ['native-dense-500-large-notice',touch(500,260),dense,1,false,false,'',0,true],
   ['rotated-open-560',touch(292,560),healthy,1,true,true],['native-561',touch(561,280),starter,1,false,false],
 ];
 const inspect=page=>page.evaluate(()=>{
@@ -44,14 +49,14 @@ const inspect=page=>page.evaluate(()=>{
     const r=element.getBoundingClientRect();
     return [id,!r.width||!r.height?null:(rotated?[r.top,innerWidth-r.right,r.bottom,innerWidth-r.left]:[r.left,r.top,r.right,r.bottom]).map(Math.round)];
   }));
-  return {rectangles,kind:activeToast.dataset.kind??'',text:activeToast.textContent,role:activeToast.getAttribute('role'),hasClippedText:activeToast.scrollWidth>activeToast.clientWidth};
+  return {rectangles,kind:activeToast.dataset.kind??'',dock:activeToast.dataset.dock??'',text:activeToast.textContent,role:activeToast.getAttribute('role'),hasClippedText:activeToast.scrollWidth>activeToast.clientWidth};
 });
 const overlaps=(a,b)=>a&&b&&Math.min(a[2],b[2])-Math.max(a[0],b[0])>1 && Math.min(a[3],b[3])-Math.max(a[1],b[1])>1;
 let browser;
 try {
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const results=new Map();
-  for(const [variant] of variants) for(const [name,profile,base,slot,open,inScope] of cases) {
+  for(const [variant] of variants) for(const [name,profile,base,slot,open,inScope,dock='',safeInset=0,largeNotice=false] of cases) {
     if (variant==='live' && name!=='native-starter-500') continue;
     if (process.env.RD_SUPPLY_CASE && !name.includes(process.env.RD_SUPPLY_CASE)) continue;
     const page=await browser.newPage(profile);
@@ -64,6 +69,8 @@ try {
         localStorage.setItem('project-red-dawn:settings:v1',JSON.stringify({mute:true,pointerLock:false,shadows:false}));
       },fixture);
       await page.goto(url+variant);
+      if(safeInset) await page.addStyleTag({content:`html.phone-landscape .show-touch #game-ui{--touch-safe-bottom:${safeInset}px!important}`});
+      if(largeNotice) await page.addStyleTag({content:'#capsule-toast {font-size:16px!important}'});
       await page.getByTestId('continue-game').tap();
       if(fixture.buildings.length) await page.locator('#prompt').filter({hasText:'Wind Turbine'}).waitFor();
       if(open) {
@@ -74,6 +81,9 @@ try {
       const box=await page.getByTestId(`slot-${slot}`).boundingBox();
       await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
       await ready.filter({hasText:slot===1?'Used Oxygen Capsule':'Used Water Bottle'}).waitFor();
+      // The capsule raises oxygen out of the warning range. Compare fallback
+      // geometry only after the HUD has applied that update, not mid-transition.
+      if (name.includes('dense') && slot === 1) await page.locator('#urgent-guide').waitFor({state:'hidden'});
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const after=await inspect(page);
       results.set(`${variant}:${name}`,after);
@@ -82,6 +92,8 @@ try {
       await page.screenshot({path:join(dir,`${variant}-${name}.png`)});
       if(variant==='candidate'&&!process.env.RD_SUPPLY_DIAGNOSTIC) {
         assert.equal(after.kind,inScope?'compact-capsule':'');
+        assert.equal(after.dock,dock);
+        if (dock==='bottom') assert.ok(after.rectangles.toast[1]>=after.rectangles.joystick[3]+14,'Move label remains clear');
         if(inScope) {
           assert.deepEqual(collisions,[],`${name}: toast cannot cover any nearby HUD element`);
           assert.equal(after.role,'status');
@@ -98,9 +110,15 @@ try {
           }
         }
       }
+      if(variant==='candidate' && dock==='bottom' && name==='rotated-dense-500') {
+        await page.getByTestId('open-pause').tap();
+        await page.getByRole('dialog',{name:'Expedition paused'}).waitFor();
+      }
       assert.deepEqual(errors,[]);
     } finally {await page.close();}
   }
-  if(results.has('before:native-561')&&results.has('candidate:native-561'))
-    assert.deepEqual(results.get('candidate:native-561').rectangles.toast,results.get('before:native-561').rectangles.toast);
+  for(const name of ['native-starter-500','rotated-open-560','native-561','native-dense-500-safe-inset']) {
+    if(results.has(`before:${name}`)&&results.has(`candidate:${name}`))
+      assert.deepEqual(results.get(`candidate:${name}`).rectangles.toast,results.get(`before:${name}`).rectangles.toast,`${name}: preserves the existing dock`);
+  }
 } finally {await browser?.close();server.close();}

@@ -1697,4 +1697,7 @@
   html.phone-landscape .show-touch #game-ui #capsule-toast {
     position:fixed;inset:auto auto calc(var(--touch-bottom) + var(--touch-stick-size) + var(--touch-stick-lift) + 1px) var(--touch-left);transform:none;
   }
+  html.phone-landscape .show-touch #game-ui #capsule-toast[data-dock=bottom] {
+    bottom:max(1px,var(--touch-safe-bottom));
+  }
 }
