@@ -286,8 +286,10 @@ export class Hud {
     el('rotate').hidden = !canRotate;
   }
 
-  toast(message) {
+  toast(message, kind) {
     const body = el('toast');
+    if (kind) body.dataset.kind = kind;
+    else delete body.dataset.kind;
     text(body, message);
     if (this.mode === 'menu' && this.menu === 'expedition') this.menuMessage(message);
     body.hidden = false;

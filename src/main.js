@@ -682,7 +682,7 @@ function createGame(hud, bus, engine, orbitScene) {
     temporarySession = temporary;
     hud.setRecoveryMode(false, temporarySession);
     resume();
-    if (fromSave) hud.toast('Expedition loaded.');
+    if (fromSave) hud.toast('Expedition loaded.', 'resume');
     else hud.toast(input.touchUI
       ? 'Start with wind power. Tap Build to open the build catalog.'
       : 'Start with wind power. Use B to open the build catalog.');
@@ -957,7 +957,7 @@ function createGame(hud, bus, engine, orbitScene) {
       if (!restore(data)) { hud.menuMessage('No valid saved expedition found.'); return; }
       recoveryAutoPaused = false;
       resume();
-      hud.toast(recoverySession ? 'Recovery copy loaded.' : 'Expedition loaded.');
+      hud.toast(recoverySession ? 'Recovery copy loaded.' : 'Expedition loaded.', 'resume');
     },
     lockerStatus: () => mode === 'menu' && hud.menu === 'locker' ? habitat.lockerStatus(openLocker,camera.position) : null,
     lockerTransfer: (direction,id) => {
