@@ -1564,3 +1564,20 @@
   html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #compass #heading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) > #clock {top:calc(var(--touch-top) + 37px)}
 }
+
+/* The starter safety cue owns its space while a short saved-game notice is present. */
+@media (orientation:landscape) and (440px <= width < 500px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height < 500px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) #toast[data-kind=resume] {
+    position:fixed;inset:var(--touch-top) calc(var(--touch-right) + 64px) auto auto;transform:none;
+    max-width:calc(var(--touch-width) * .5 - min(126px,calc(var(--touch-width) * .22)) * .5 - var(--touch-right) - 71px);
+    padding:2px 5px;font-size:.65rem;line-height:1.25;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) > #clock {
+    top:calc(var(--touch-top) + 36px);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#mission-details[open]):not(:has(#placement-controls:not([hidden]))) #toast[data-kind=resume] {
+    max-width:calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-tiny-telemetry-width) - var(--rd-open-stage-width,214px) - 14px);
+    padding-inline:4px;
+  }
+}
