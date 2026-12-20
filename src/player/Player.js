@@ -54,6 +54,7 @@ export class Player {
     this._fuelTimer = 0;
     this._fuelSent = 1;
 
+    this.steadyCamera = false;
     this._bobPhase = 0;
     this._eyeBob = 0;
     this._stride = 0;
@@ -254,6 +255,15 @@ export class Player {
       }
     } else {
       this._stride = Math.min(this._stride, 1.2);
+    }
+
+    if (this.steadyCamera) {
+      this._eyeBob = 0;
+      if (this.camera.fov !== BASE_FOV) {
+        this.camera.fov = BASE_FOV;
+        this.camera.updateProjectionMatrix();
+      }
+      return;
     }
 
     const bobTarget = moving ? Math.sin(this._bobPhase) * (this.sprinting ? 0.055 : 0.035) : 0;

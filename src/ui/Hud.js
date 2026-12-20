@@ -164,6 +164,10 @@ export class Hud {
     for (const [id, field] of Object.entries({ 'pointer-lock': 'pointerLock', 'pause-pointer-lock': 'pointerLock', mute: 'mute', 'touch-setting': 'touch', shadows: 'shadows' })) {
       el(id).addEventListener('change', () => actions.setting(field, el(id).checked));
     }
+    if (actions.steadyCameraAvailable) {
+      el('steady-camera-setting').hidden = false;
+      el('steady-camera').addEventListener('change', () => actions.setting('steadyCamera', el('steady-camera').checked));
+    }
     if (actions.setHunger) this.mountHungerPreference();
     this.setSettings(settings);
     if (this.expedition) this.updateExpedition(this.expedition);
@@ -174,6 +178,7 @@ export class Hud {
     el('mute').checked = settings.mute;
     el('touch-setting').checked = settings.touch;
     el('shadows').checked = settings.shadows;
+    el('steady-camera').checked = settings.steadyCamera === true;
   }
 
   setTitleError(message) {

@@ -166,7 +166,9 @@ function createGame(hud, bus, engine, orbitScene) {
     mute: savedSettings.mute === true,
     touch: typeof savedSettings.touch === 'boolean' ? savedSettings.touch : null,
     shadows: savedSettings.shadows !== false,
+    steadyCamera: savedSettings.steadyCamera === true,
   };
+  const steadyCameraAvailable = localFlags.get('coop-preview') !== '1';
   const terrain = vesper ? new VesperTerrain() : new Terrain();
   const pod = new LandingPod();
   const props = new Props(terrain);
@@ -572,7 +574,9 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function setPreference(field, value) {
-    settings[field] = value;
+    if (field === 'steadyCamera' && !steadyCameraAvailable) return;
+    if (field) settings[field] = value;
+    player.steadyCamera = steadyCameraAvailable && settings.steadyCamera;
     bus.emit('settings:mute', settings.mute);
     input.setTouchMode(settings.touch === null ? 'auto' : settings.touch ? 'on' : 'off');
     hud.setSettings({ ...settings, touch: input.touchUI });
@@ -879,7 +883,7 @@ function createGame(hud, bus, engine, orbitScene) {
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
-    retrofitView, retrofitAction,
+    retrofitView, retrofitAction, steadyCameraAvailable,
     hungerMode: () => stats.hunger.mode,
     setHunger: selected => {
       if(crew.active)return;
