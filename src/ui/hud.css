@@ -1020,6 +1020,22 @@
   html:not(.phone-landscape) #game-menu .menu-tabs {overflow-x:auto;flex-wrap:nowrap}
 }
 #game-menu:is([data-menu=expedition],[data-menu=guide],[data-menu=pause])[open] {padding:0}
+/* Let the short solo touch Guide scroll without losing its navigation or Close. */
+@media (orientation:landscape) and (min-width:500px) and (max-height:330px), (orientation:portrait) and (min-height:500px) and (max-width:330px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide][open] {
+    display:grid;grid-template-rows:auto auto auto minmax(0,1fr);overflow:hidden;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] .menu-header {padding-block:2px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] .menu-tabs button {min-height:44px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] #menu-note {margin-block:4px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] #guide-content {
+    min-height:0;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-block:0;padding-bottom:8px;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] #guide-content:focus-visible {outline-offset:-2px}
+}
+@media (orientation:landscape) and (min-width:500px) and (max-width:540px) and (max-height:330px), (orientation:portrait) and (min-height:500px) and (max-height:540px) and (max-width:330px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] #guide-content {grid-template-columns:minmax(0,1fr)}
+}
 #game-menu[data-menu=pause] #menu-note {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 #game-menu #pause-actions .game-settings {grid-template-columns:minmax(0,1fr)}
 #game-menu .expedition-check-label {margin-top:9px}

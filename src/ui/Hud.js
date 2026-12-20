@@ -751,6 +751,7 @@ export class Hud {
     list.hidden = !['expedition','automation','locker','grid','retrofit'].includes(kind);
     el('item-layout').hidden = kind !== 'inventory' && kind !== 'craft';
     el('guide-content').hidden = kind !== 'guide';
+    if (initial && kind === 'guide') el('guide-content').scrollTop = 0;
     el('pause-actions').hidden = kind !== 'pause';
     for (const tab of el('menu-tabs').children) tab.setAttribute('aria-pressed', String(tab.dataset.open === kind));
     const focus = document.activeElement;
