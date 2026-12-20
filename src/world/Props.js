@@ -379,7 +379,7 @@ export class Props {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.floraGroup.add(mesh);
-      this._floraMeshes.push({ mesh, items, growCurve });
+      this._floraMeshes.push({ mesh, items, growCurve, appliedGrow: null });
     };
 
     make(
@@ -457,6 +457,10 @@ export class Props {
       const grow = entry.growCurve(f);
       entry.mesh.visible = grow > 0.004;
       if (entry.mesh.visible) anyVisible = true;
+      // Each species has its own fixed growth limits. Once its curve reaches
+      // a plateau, ticks for other plants do not change these matrices.
+      if (grow === entry.appliedGrow) continue;
+      entry.appliedGrow = grow;
       for (let i = 0; i < entry.items.length; i++) {
         const it = entry.items[i];
         const s = it.scale * grow;
