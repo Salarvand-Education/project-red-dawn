@@ -58,3 +58,15 @@ test('an update error does not remove the next active frame',t=>{
   assert.throws(()=>frame(116),/test error/);assert.equal(callbacks.size,1);
   engine.stop();assert.equal(callbacks.size,0);
 });
+
+test('a restored context invalidates a paused frame once without advancing the simulation',t=>{
+  const {engine,updates,callbacks,frames,frame}=mock(t);
+  engine.start();frame(116);
+  assert.equal(callbacks.size,0);
+  engine._invalidateRender();engine._invalidateRender();
+  assert.equal(callbacks.size,1);
+  frame(132);
+  assert.equal(frames(),2);assert.equal(callbacks.size,0);assert.deepEqual(updates,[]);
+  engine.stop();engine._invalidateRender();
+  assert.equal(callbacks.size,0);
+});

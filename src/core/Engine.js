@@ -44,10 +44,13 @@ export class Engine {
     this._tick = this._tick.bind(this);
     this._onResize = this.resize.bind(this);
     this._onVisibility = this._handleVisibility.bind(this);
+    this._onContextRestored = this._invalidateRender.bind(this);
 
     window.addEventListener('resize', this._onResize);
     window.addEventListener('orientationchange', this._onResize);
     document.addEventListener('visibilitychange', this._onVisibility);
+    // Three rebuilds its resources; redraw the clean paused canvas once.
+    canvas.addEventListener('webglcontextrestored', this._onContextRestored);
 
     this.resize();
   }
@@ -72,6 +75,11 @@ export class Engine {
       cancelAnimationFrame(this._raf);
       this._raf = null;
     }
+  }
+
+  _invalidateRender() {
+    this._forceRender = true;
+    this._queueTick();
   }
 
   /** Keep only one pending tick, and none while the paused scene is clean. */
@@ -118,8 +126,7 @@ export class Engine {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
     this.renderer.setSize(width, height, false);
-    this._forceRender = true;
-    this._queueTick();
+    this._invalidateRender();
   }
 
   _handleVisibility() {
@@ -127,8 +134,7 @@ export class Engine {
     this._last = performance.now();
     this._fpsFrames = 0;
     this._fpsTime = 0;
-    this._forceRender = true;
-    this._queueTick();
+    this._invalidateRender();
   }
 
   _tick(now) {
