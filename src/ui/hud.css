@@ -502,6 +502,7 @@
 #game-ui #mission #next-objective {margin:7px 0 1px;font-size:.8rem;line-height:1.38}
 #objective-build {display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;margin-top:5px;padding:0;min-height:37px;background:none;border:0;color:#ffdab8;font-size:.74rem;text-align:left}
 #objective-build:hover {color:#fff1dd;text-decoration:underline}
+.objective-build-goal {display:none}
 #pod-tip {display:flex;align-items:center;gap:6px;margin:5px 0 0;padding-top:9px;border-top:1px solid #f1e3ce4c;color:#efdfd1;font-size:.68rem}
 #pod-tip .hud-icon {width:12px;height:12px;color:#c0ded8}
 #mission-details {margin-top:.36rem;font-size:.71rem}
@@ -1058,6 +1059,17 @@
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #stage-name {font-size:.67rem;line-height:1.2;margin:0 0 2px}
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #objective-title {font-size:.91rem;line-height:1.14;margin:0}
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #objective-build {font-size:.66rem}
+  /* The first goal and its action share one full-size target on small phones. */
+  html.phone-landscape:not(.rd-coop-on) .show-touch #mission-objective:has(> #objective-build:not([hidden])) > #objective-title {
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;border:0;
+    overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #mission-objective > #objective-build:not([hidden]) {
+    min-height:44px;margin-block-end:6px;padding-inline:5px;border:1px solid #8d7362;border-radius:7px;background:#31241e;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #objective-build .objective-build-goal {
+    display:block;margin-block-end:2px;font:400 .91rem/1.14 Georgia,serif;color:#fff5e9;
+  }
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #mission-overview:has(#expedition-panel:not([hidden])[data-idle=false]) #mission-objective {display:contents}
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #mission-overview:has(#expedition-panel:not([hidden])[data-idle=false]) #mission-objective > :not(#urgent-guide) {display:none!important}
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-panel[data-idle=false] {padding:0;border:0}
