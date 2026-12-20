@@ -150,7 +150,11 @@ export class Hud {
         this.selectedBuild = 'wind_turbine';
         actions.menu('build');
       },
-      'open-inventory': () => actions.menu('inventory'), 'open-expeditions': () => actions.menu('expedition'), 'open-pause': () => actions.menu('pause'),
+      'open-inventory': () => actions.menu('inventory'), 'open-expeditions': () => actions.menu('expedition'),
+      'open-pause': () => {
+        this.restorePauseButtonFocus = document.activeElement === el('open-pause') && actions.canRestorePauseButtonFocus?.();
+        actions.menu('pause');
+      },
       'close-menu': actions.resume, resume: actions.resume, save: actions.save,
       load: () => { el('load-confirm').hidden = false; el('cancel-load').focus(); },
       'confirm-load': actions.load, 'cancel-load': () => { el('load-confirm').hidden = true; el('load').focus(); },
@@ -249,8 +253,13 @@ export class Hud {
     el('prompt').hidden = !active || !this.prompt;
     el('placement-controls').hidden = !active || !(this.build?.isPlacing || this.actions?.habitatBuilding?.());
     const dialog = el('game-menu');
-    if (mode !== 'menu' && dialog.open) dialog.close();
+    const restorePauseButton = active && dialog.open && this.restorePauseButtonFocus;
+    if (mode !== 'menu') {
+      this.restorePauseButtonFocus = false;
+      if (dialog.open) dialog.close();
+    }
     document.body.dataset.mode = mode;
+    if (restorePauseButton && this.actions?.canRestorePauseButtonFocus?.()) el('open-pause').focus({ preventScroll: true });
   }
 
   setPrompt(html) {
