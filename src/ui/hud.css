@@ -1027,11 +1027,11 @@
 
 /* Tiny landscape: short live status at the edges, an on-demand readable stage card in the middle. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
-  html.phone-landscape .show-touch #game-ui {--rd-tiny-card-top:var(--touch-top);--rd-tiny-card-max:calc(var(--touch-height) - var(--rd-tiny-card-top) - var(--touch-bottom) - var(--touch-pad-height) - 10px)}
+  html.phone-landscape .show-touch #game-ui {--rd-tiny-telemetry-width:min(154px,calc(var(--touch-width) * .28));--rd-tiny-card-top:var(--touch-top);--rd-tiny-card-max:calc(var(--touch-height) - var(--rd-tiny-card-top) - var(--touch-bottom) - var(--touch-pad-height) - 10px)}
   html.phone-landscape .show-touch #game-ui #hud-brand {display:none}
   html.phone-landscape .show-touch #game-ui #compass {width:min(126px,22vw)}
   html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #compass {visibility:hidden}
-  html.phone-landscape .show-touch #game-ui #telemetry {top:var(--touch-top);width:min(154px,28vw);max-height:none;border-radius:11px;overflow:visible}
+  html.phone-landscape .show-touch #game-ui #telemetry {top:var(--touch-top);width:var(--rd-tiny-telemetry-width);max-height:none;border-radius:11px;overflow:visible}
   html.phone-landscape .show-touch #game-ui #telemetry > .panel {padding:5px 7px 6px}
   html.phone-landscape .show-touch #game-ui #telemetry .panel-kicker {display:none}
   html.phone-landscape .show-touch #telemetry .vital {font-size:.66rem;line-height:1.2;margin-top:2px;gap:2px 4px}
@@ -1063,8 +1063,8 @@
   html.phone-landscape .show-touch #mission-details[open] summary::before {content:'▾'}
   html.phone-landscape .show-touch #mission-details summary #next-stage {margin-inline-start:auto;max-width:100%;white-space:normal;line-height:1.15}
   html.phone-landscape .show-touch #game-ui #mission:has(#mission-details[open]) {
-    z-index:8;inset:var(--rd-tiny-card-top) auto auto calc(var(--touch-left) + min(154px,28vw) + 8px);transform:none;
-    width:min(214px,calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - min(154px,28vw) - 8px));max-height:var(--rd-tiny-card-max);border-radius:12px;padding:5px 10px 0;background:#261d19f2
+    z-index:8;inset:var(--rd-tiny-card-top) auto auto calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 8px);transform:none;
+    width:min(214px,calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-tiny-telemetry-width) - 8px));max-height:var(--rd-tiny-card-max);border-radius:12px;padding:5px 10px 0;background:#261d19f2
   }
   html.phone-landscape .show-touch #mission:has(#mission-details[open]) > .panel-kicker {padding-bottom:0}
   html.phone-landscape .show-touch #mission-details[open] summary {min-height:28px;padding-block:4px}
