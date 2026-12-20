@@ -202,6 +202,7 @@ export class InputManager {
     this.interactHeld = false;
     this.mouseInteractHeld = false;
     this.jumpHeld = false;
+    this.bus.emit('input:reset');
   }
 
   setInteractHeld(held) {

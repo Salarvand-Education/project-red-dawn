@@ -73,10 +73,13 @@ const element = id => document.getElementById(id);
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const circle = (x, z, qx, qz, radius) => (x - qx) ** 2 + (z - qz) ** 2 < radius ** 2;
 
-function attachTouch(input, canvas) {
+function attachTouch(input, canvas, isSolo) {
   const portrait = window.matchMedia('(orientation: portrait)');
   const isRotated = () => document.documentElement.classList.contains('phone-landscape') && portrait.matches;
   let looking = null;
+  const stopCapturing = (node, id) => {
+    if (id !== null && node.hasPointerCapture(id)) node.releasePointerCapture(id);
+  };
   const release = (node, pointer, callback) => {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       node.addEventListener(type, event => { if (pointer(event.pointerId)) callback(); });
@@ -120,12 +123,14 @@ function attachTouch(input, canvas) {
     joystick(event);
   });
   stick.addEventListener('pointermove', event => { if (event.pointerId === moving) joystick(event); });
-  release(stick, id => moving === id, () => {
+  const centerStick = () => {
     moving = null;
     input.setJoystick(0, 0);
     thumb.style.transform = '';
-  });
+  };
+  release(stick, id => moving === id, centerStick);
 
+  const releaseButtons = [];
   for (const [id, action, held] of [
     ['touch-interact', 'interact', value => input.setInteractHeld(value)],
     ['touch-jump', 'jump', value => input.setJumpHeld(value)],
@@ -144,8 +149,28 @@ function attachTouch(input, canvas) {
       // Keyboard and assistive-technology activations lack a pointerdown.
       if (event.detail === 0 && input.active) input.trigger(action);
     });
-    release(button, pid => down === pid, () => { down = null; held(false); });
+    const releaseButton = () => {
+      const id = down;
+      down = null;
+      held(false);
+      return id;
+    };
+    release(button, pid => down === pid, releaseButton);
+    releaseButtons.push(() => stopCapturing(button, releaseButton()));
   }
+
+  function clearSoloGestures() {
+    if (!isSolo()) return;
+    const lookId = looking?.id ?? null;
+    const moveId = moving;
+    looking = null;
+    centerStick();
+    stopCapturing(canvas, lookId);
+    stopCapturing(stick, moveId);
+    for (const clear of releaseButtons) clear();
+  }
+  input.bus.on('input:reset', clearSoloGestures);
+  input.bus.on('input:touchmode', ({ touchUI }) => { if (!touchUI) clearSoloGestures(); });
 }
 
 function createGame(hud, bus, engine, orbitScene) {
@@ -1095,7 +1120,7 @@ function createGame(hud, bus, engine, orbitScene) {
   } });
 
   mountFlashlight(engine, scene, camera, () => mode === 'play');
-  attachTouch(input, canvas);
+  attachTouch(input, canvas, () => !crew.active);
   element('touch-reset-view').addEventListener('click', () => { if (mode === 'play' && input.active) player.resetView(); });
   setPreference();
   resetWorld();
