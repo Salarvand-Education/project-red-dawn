@@ -26,6 +26,7 @@ export class BuildSystem {
     this.buildings = [];
     this.byId = new Map();
     this._groups = [];
+    this._structureKits = new Map();
     world.buildings = this.buildings;
 
     this.placing = null;
@@ -269,7 +270,7 @@ export class BuildSystem {
     const def = STRUCTURES[kind];
     if (!Object.hasOwn(STRUCTURES, kind)) return null;
     const y = this.terrain.getHeightAt(x, z);
-    const api = createStructure(kind, this.particles);
+    const api = createStructure(kind, this.particles, this._structureKits);
     api.group.position.set(x, y, z);
     api.group.rotation.y = rotY;
     this.scene.add(api.group);
@@ -333,9 +334,7 @@ export class BuildSystem {
     }
 
     this.scene.remove(building.group);
-    building.group.traverse((obj) => {
-      if (obj.isMesh && obj.geometry) obj.geometry.dispose();
-    });
+    building.api.dispose();
     this.buildings.splice(index, 1);
     this.byId.delete(building.id);
     this.world.automationRemoved?.(building);

@@ -347,13 +347,32 @@ Object.assign(BUILDERS, {
   restoration_hub: variant(BUILDERS.crafting_station, 1.2, 1.2, 1.35),
 });
 
-/** Build a live structure instance. */
-export function createStructure(kind, particles) {
+// The built kit is never added to the world. Mesh.clone shares its immutable
+// geometries, but each machine still has its own scene nodes and animation.
+function structureKit(kind, kits) {
+  let kit = kits.get(kind);
+  if (kit) return kit;
+  const { group, refs, tick } = BUILDERS[kind](getRealMats(), false);
+  const paths = Object.entries(refs).map(([key, node]) => {
+    const path = [];
+    for (let p = node; p !== group; p = p.parent) path.unshift(p.parent.children.indexOf(p));
+    return [key, path];
+  });
+  kit = { group, paths, tick, users: 0 };
+  kits.set(kind, kit);
+  return kit;
+}
+
+/** Build a live structure instance. Its owner releases it after scene removal. */
+export function createStructure(kind, particles, kits = new Map()) {
   const def = STRUCTURES[kind];
-  const built = BUILDERS[kind](getRealMats(), false);
-  const group = built.group;
+  const kit = structureKit(kind, kits);
+  const group = kit.group.clone();
+  const refs = Object.fromEntries(kit.paths.map(([key, path]) => [key, path.reduce((node, index) => node.children[index], group)]));
+  kit.users++;
   group.name = `Structure_${kind}`;
   const phase = Math.random() * Math.PI * 2;
+  let released = false;
 
   return {
     kind,
@@ -362,8 +381,15 @@ export function createStructure(kind, particles) {
     particleSink: particles,
     update(dt, elapsed, ctx) {
       ctx.particles = particles;
-      if (built.refs.plant) built.refs.plant.visible = ctx.unlocked;
-      built.tick(built.refs, dt, elapsed, ctx, phase, group.position);
+      if (refs.plant) refs.plant.visible = ctx.unlocked;
+      kit.tick(refs, dt, elapsed, ctx, phase, group.position);
+    },
+    dispose() {
+      if (released) return;
+      released = true;
+      if (--kit.users !== 0) return;
+      kit.group.traverse(node => { if (node.isMesh) node.geometry.dispose(); });
+      kits.delete(kind);
     },
   };
 }
