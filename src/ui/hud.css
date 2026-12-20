@@ -1279,6 +1279,31 @@
   }
 }
 
+#power-label .power-label-short {display:none}
+
+/* Compact solo power readings wrap instead of sharing an undersized grid track. */
+@media (orientation:landscape) and (max-width:800px) and (max-height:330px),
+       (orientation:portrait) and (max-width:330px) and (max-height:800px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry .grid {
+    display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 4px;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry .grid > .hud-icon {display:none}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry #power-label {order:0;flex:none}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry #power-number {
+    order:1;max-width:100%;margin-inline-start:auto;text-align:right;white-space:normal;overflow-wrap:anywhere;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry #power-note {order:2;flex:0 0 100%}
+}
+@media (orientation:landscape) and (max-width:500px) and (max-height:330px),
+       (orientation:portrait) and (max-width:330px) and (max-height:500px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry :is(#power-label,#power-number) {font-size:.66rem}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #telemetry #power-note {font-size:.69rem;margin-top:0}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #power-label .power-label-short {display:inline}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #power-label .power-label-full {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
+}
+
 /* Compact solo notices stay clear of the reticle and the live world prompt. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #toast {
