@@ -112,6 +112,16 @@ function attachTouch(input, canvas, isSolo) {
     const rotated = isRotated();
     const x = rotated ? dy : dx;
     const y = rotated ? -dx : dy;
+    if (isSolo()) {
+      const length = Math.hypot(x, y);
+      // Absorb small offsets, then scale smoothly to full speed at the rim.
+      const deadZone = Math.min(0.35, Math.max(0.18, 6 / radius));
+      const magnitude = Math.min(1, Math.max(0, (length - deadZone) / (1 - deadZone)));
+      const scale = length > 0 ? magnitude / length : 0;
+      input.setJoystick(x * scale, -y * scale);
+      thumb.style.transform = `translate(${radius * x * scale}px, ${radius * y * scale}px)`;
+      return;
+    }
     const len = Math.max(1, Math.hypot(x, y));
     input.setJoystick(x / len, -y / len);
     thumb.style.transform = `translate(${radius * x / len}px, ${radius * y / len}px)`;
