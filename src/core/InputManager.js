@@ -1,3 +1,5 @@
+const MOUSE_DRAG_THRESHOLD = 4; // CSS pixels; smaller movements are click jitter.
+
 /**
  * Unified input for desktop (keyboard + mouse with Pointer Lock) and touch
  * (virtual joystick + look drag + action buttons).
@@ -22,7 +24,7 @@ export class InputManager {
 
     this.pointerLocked = false;
     this.lockFailed = false;
-    this.dragLook = false;
+    this.mouseGesture = null;
 
     this.hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches;
     this.primaryMouse = window.matchMedia('(pointer: fine) and (hover: hover)');
@@ -94,28 +96,48 @@ export class InputManager {
     this._onBlur = () => this.resetState();
 
     this._onMouseMove = (event) => {
-      if (!this.active) return;
-      if (this.pointerLocked || this.dragLook) {
-        this.lookDelta.x += event.movementX || 0;
-        this.lookDelta.y += event.movementY || 0;
+      const gesture = this.mouseGesture;
+      if (!this.active || this.touchUI || (!this.pointerLocked && !gesture)) return;
+      let dx = this.pointerLocked ? event.movementX || 0 : event.clientX - gesture.x;
+      let dy = this.pointerLocked ? event.movementY || 0 : event.clientY - gesture.y;
+      if (gesture) {
+        gesture.x = event.clientX;
+        gesture.y = event.clientY;
+        if (!gesture.dragging) {
+          gesture.dx += dx;
+          gesture.dy += dy;
+          if (Math.hypot(gesture.dx, gesture.dy) < MOUSE_DRAG_THRESHOLD) return;
+          gesture.dragging = true;
+          this.mouseInteractHeld = false;
+          dx = gesture.dx;
+          dy = gesture.dy;
+        }
       }
+      this.lookDelta.x += dx;
+      this.lookDelta.y += dy;
     };
 
     this._onMouseDown = (event) => {
       if (event.button !== 0 || this.touchUI || !this.active) return;
       event.preventDefault();
       this.mouseInteractHeld = true;
-      if (!this.pointerLocked) {
-        this.dragLook = true;
-        this.bus.emit('input:canvasclick');
+      if (this.pointerLocked) {
+        this.trigger('interact');
+        return;
       }
-      this.trigger('interact');
+      // A stationary hold can still mine, but a one-shot action waits until release.
+      this.mouseGesture = { x: event.clientX, y: event.clientY, dx: 0, dy: 0, dragging: false };
+      this.bus.emit('input:canvasclick');
     };
 
     this._onMouseUp = (event) => {
       if (event.button !== 0) return;
-      this.dragLook = false;
+      const gesture = this.mouseGesture;
+      this.mouseGesture = null;
       this.mouseInteractHeld = false;
+      if (gesture && !gesture.dragging && this.active && !this.touchUI && event.target === this.canvas) {
+        this.trigger('interact');
+      }
     };
 
     this._onLockChange = () => {
@@ -128,7 +150,7 @@ export class InputManager {
         this.bus.emit('input:lockchange', true);
       } else {
         this.pointerLocked = false;
-        this.dragLook = false;
+        this.mouseGesture = null;
         this.mouseInteractHeld = false;
         if (wasLocked) {
           this.bus.emit('input:lockchange', false);
@@ -176,7 +198,7 @@ export class InputManager {
     this.joystick.y = 0;
     this.lookDelta.x = 0;
     this.lookDelta.y = 0;
-    this.dragLook = false;
+    this.mouseGesture = null;
     this.interactHeld = false;
     this.mouseInteractHeld = false;
     this.jumpHeld = false;
@@ -277,7 +299,11 @@ export class InputManager {
     const touchUI = this.touchMode === 'on' || (this.touchMode === 'auto' && this.hasTouch && !this.primaryMouse.matches);
     this.touchUI = touchUI;
     document.body.classList.toggle('show-touch', touchUI);
-    if (touchUI) this.exitPointerLock();
+    if (touchUI) {
+      this.mouseGesture = null;
+      this.mouseInteractHeld = false;
+      this.exitPointerLock();
+    }
     if (!silent) this.bus.emit('input:touchmode', { mode: this.touchMode, touchUI });
   }
 
