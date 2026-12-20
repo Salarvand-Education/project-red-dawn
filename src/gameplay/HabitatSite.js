@@ -151,6 +151,8 @@ export class HabitatSite {
     this.parts=[];
     this.partsByRoom=new Map();
     this.pickGroups=[];
+    this.pickCandidates=[];
+    this.identity=new THREE.Matrix4();
     this.ghost=null;
   }
   get isPlacing() { return Boolean(this.ghost); }
@@ -173,7 +175,8 @@ export class HabitatSite {
         const group=partMesh(kind,null,anchor);
         place(group,anchor);
         group.userData.habitat={room,kind};
-        part={group,room,kind,shape,x:room.x,z:room.z,radius};
+        // Calculate in the scene's local coordinates before attaching.
+        part={group,room,kind,shape,x:room.x,z:room.z,radius,bounds:new THREE.Box3().setFromObject(group)};
         this.scene.add(group);
       } else {
         const {position,rotation}=part.group;
@@ -181,6 +184,8 @@ export class HabitatSite {
           place(part.group,anchor);
           part.x=room.x;
           part.z=room.z;
+          part.bounds=this.scene.matrixWorld.equals(this.identity)
+            ? (part.bounds??new THREE.Box3()).setFromObject(part.group) : null;
         }
       }
       if (!next.has(room)) next.set(room,new Map());
@@ -208,6 +213,7 @@ export class HabitatSite {
     this.partsByRoom=next;
     this.parts=parts;
     this.pickGroups=groups;
+    this.pickCandidates.length=0;
   }
 
   start(kind) {
@@ -284,7 +290,22 @@ export class HabitatSite {
     camera.getWorldDirection(this.dir);
     this.ray.set(camera.position,this.dir);
     this.ray.far=reach;
-    const hits=this.ray.intersectObjects(this.pickGroups,true);
+    let groups=this.pickGroups;
+    if (this.scene.matrixWorld.equals(this.identity)) {
+      groups=this.pickCandidates;
+      groups.length=0;
+      const {x,y,z}=camera.position;
+      const limit=(reach+1e-5)**2;
+      for (const {bounds,group} of this.parts) {
+        if (!bounds) { groups.push(group); continue; }
+        // A triangle cannot be reached before the nearest point of its box.
+        const dx=Math.max(bounds.min.x-x,x-bounds.max.x,0);
+        const dy=Math.max(bounds.min.y-y,y-bounds.max.y,0);
+        const dz=Math.max(bounds.min.z-z,z-bounds.max.z,0);
+        if (dx*dx+dy*dy+dz*dz<=limit) groups.push(group);
+      }
+    }
+    const hits=this.ray.intersectObjects(groups,true);
     const hit=hits[0];
     if (!hit) return null;
     let object=hit.object;
