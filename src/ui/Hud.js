@@ -715,13 +715,17 @@ export class Hud {
   }
 
   openMenu(kind) {
+    const dialog = el('game-menu');
+    const focused = document.activeElement;
+    const retainTab = dialog.open && this.actions?.canRetainTouchMenuTabFocus?.() &&
+      focused?.parentElement === el('menu-tabs') && focused.dataset.open === kind;
     this.menu = kind;
     el('load-confirm').hidden = true;
     this.menuMessage('');
     this.setMode('menu');
     this.renderMenu(true);
-    if (!el('game-menu').open) el('game-menu').showModal();
-    el('close-menu').focus();
+    if (!dialog.open) dialog.showModal();
+    if (!retainTab) el('close-menu').focus();
   }
 
   menuMessage(message) {
