@@ -36,7 +36,10 @@ function noiseSampler(period, salt) {
 }
 
 function texture(name, data) {
-  const map = new THREE.DataTexture(data, SIZE, SIZE);
+  // The terrain maps are opaque. RGB8 supplies an implicit alpha of 1 while
+  // preserving every sampled color/normal value and the existing mip chain.
+  const map = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBFormat);
+  map.internalFormat = 'RGB8';
   map.name = name;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(34, 34);
@@ -52,7 +55,7 @@ function texture(name, data) {
 export function createRegolithMaps() {
   if (typeof document === 'undefined') return {};
   const relief = new Float32Array(SIZE * SIZE);
-  const albedo = new Uint8Array(relief.length * 4);
+  const albedo = new Uint8Array(relief.length * 3);
   const normal = new Uint8Array(albedo.length);
   const broadAt = noiseSampler(4, 81);
   const grainAt = noiseSampler(67, 41);
@@ -69,10 +72,9 @@ export function createRegolithMaps() {
       relief[i] = .24 * deposit + .13 * grain + .13 * sandstone;
       const value = 228 + 21 * (deposit - .5) + 12 * flecks + 9 * sandstone;
       const hue = 4 * sandstone;
-      albedo[i * 4] = Math.round(value + hue);
-      albedo[i * 4 + 1] = Math.round(value);
-      albedo[i * 4 + 2] = Math.round(value - hue);
-      albedo[i * 4 + 3] = 255;
+      albedo[i * 3] = Math.round(value + hue);
+      albedo[i * 3 + 1] = Math.round(value);
+      albedo[i * 3 + 2] = Math.round(value - hue);
     }
   }
   for (let y = 0; y < SIZE; y++) {
@@ -80,11 +82,10 @@ export function createRegolithMaps() {
     for (let x = 0; x < SIZE; x++) {
       const dx = (relief[row + wrap(x - 1, SIZE)] - relief[row + wrap(x + 1, SIZE)]) * 3.5;
       const dy = (relief[prevRow + x] - relief[nextRow + x]) * 3.5;
-      const inv = 1 / Math.hypot(dx, dy, 1), i = (row + x) * 4;
+      const inv = 1 / Math.hypot(dx, dy, 1), i = (row + x) * 3;
       normal[i] = Math.round((.5 + .5 * dx * inv) * 255);
       normal[i + 1] = Math.round((.5 + .5 * dy * inv) * 255);
       normal[i + 2] = Math.round((.5 + .5 * inv) * 255);
-      normal[i + 3] = 255;
     }
   }
   return { map: texture('RegolithGrain', albedo), normalMap: texture('RegolithRelief', normal) };
