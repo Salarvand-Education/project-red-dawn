@@ -143,6 +143,11 @@ export class Hud {
       if (this.phase) this.updateSurvey();
       if (this.mode === 'menu') this.renderMenu();
     });
+    el('quickbar').addEventListener('keydown', event => {
+      // A held Enter must not consume another supply or open Pack after focus moves there.
+      if (event.key === 'Enter' && event.repeat && event.target.matches('#hotbar button, #open-inventory') &&
+          this.actions.canRetainSupplyFocus?.()) event.preventDefault();
+    });
     for (const [id, fn] of Object.entries({
       deploy: actions.start, 'confirm-new': actions.confirmNew, 'cancel-new': actions.cancelNew,
       continue: actions.continue, 'continue-recovery': actions.recover, 'play-temporary': actions.temporary, 'open-build': () => actions.menu('build'),
@@ -700,12 +705,17 @@ export class Hud {
 
   updateHotbar() {
     const bar = el('hotbar');
-    bar.replaceChildren(...this.inventory.getHotbar().flatMap(({ id, name, count }, index) => {
+    const active = document.activeElement;
+    const retainFocus = this.mode === 'play' && active?.parentElement === bar &&
+      this.actions.canRetainSupplyFocus?.();
+    const focusedSlot = retainFocus ? Number(active.value) : null;
+    const buttons = this.inventory.getHotbar().flatMap(({ id, name, count }, index) => {
       if (!id) return [];
       const button = node('button');
       button.type = 'button';
       button.title = ITEMS[id].desc ?? '';
       button.disabled = count <= 0;
+      button.value = String(index);
       button.dataset.testid = `slot-${index + 1}`;
       button.setAttribute('aria-label', `Use ${name}. ${count} available.`);
       const short = { oxygen_capsule: 'O₂', water_bottle: 'Water', field_ration: 'Ration' }[id];
@@ -713,7 +723,12 @@ export class Hud {
         ...(short ? [node('span', short, 'supply-short')] : []), node('strong', `×${count}`), node('kbd', index + 1));
       button.addEventListener('click', () => this.actions.use(index));
       return [button];
-    }));
+    });
+    bar.replaceChildren(...buttons);
+    if (focusedSlot === null) return;
+    const enabled = buttons.filter(button => !button.disabled);
+    const next = enabled.find(button => Number(button.value) >= focusedSlot) ?? enabled.at(-1);
+    (next ?? el('open-inventory')).focus({ preventScroll: true });
   }
 
   openMenu(kind) {

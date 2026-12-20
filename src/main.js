@@ -942,6 +942,7 @@ function createGame(hud, bus, engine, orbitScene) {
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     canRestorePauseButtonFocus: () => !orbitScene && !crew.active && input.touchUI,
     canRetainTouchMenuTabFocus: () => !orbitScene && !crew.active && input.touchUI,
+    canRetainSupplyFocus: () => !orbitScene && !crew.active && localFlags.get('coop-preview') !== '1' && !previewSlot,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
     retrofitView, retrofitAction, steadyCameraAvailable,
