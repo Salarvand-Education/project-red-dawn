@@ -167,6 +167,11 @@ function attachTouch(input, canvas, isSolo) {
     };
     release(button, pid => down === pid, releaseButton);
     if (action === 'interact') {
+      button.addEventListener('touchend', event => {
+        // The end still belongs to Interact if its pointerdown opened a menu.
+        // Cancel the synthetic click so it cannot land on the newly visible controls.
+        if (event.cancelable && isSolo() && !input.active && element('game-menu').open) event.preventDefault();
+      }, { passive: false });
       button.addEventListener('pointermove', event => {
         if (event.pointerId !== down || !isSolo()) return;
         // Allow a little thumb drift, but don't keep mining after a clear drag away.
