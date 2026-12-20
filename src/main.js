@@ -156,6 +156,18 @@ function attachTouch(input, canvas, isSolo) {
       return id;
     };
     release(button, pid => down === pid, releaseButton);
+    if (action === 'interact') {
+      button.addEventListener('pointermove', event => {
+        if (event.pointerId !== down || !isSolo()) return;
+        // Allow a little thumb drift, but don't keep mining after a clear drag away.
+        const slop = 10;
+        const { left, top, right, bottom } = button.getBoundingClientRect();
+        if (event.clientX < left - slop || event.clientX > right + slop ||
+            event.clientY < top - slop || event.clientY > bottom + slop) {
+          stopCapturing(button, releaseButton());
+        }
+      });
+    }
     releaseButtons.push(() => stopCapturing(button, releaseButton()));
   }
 
