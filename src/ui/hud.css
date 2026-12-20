@@ -579,6 +579,19 @@
 .build-schematic > .catalog-schematic {display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .build-schematic small {justify-self:end;font:inherit}
 .build-spec {min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+
+/* Put material requirements before descriptive details where display height is scarce. */
+@media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-spec {
+    display:flex;flex-direction:column;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-spec > * {flex:none}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-spec > h3 {order:-2}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-materials {order:-1;margin-top:2px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-kicker {margin-top:9px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-materials :is(th,td) {padding-block:3px}
+}
+
 .build-spec .build-kicker {margin:8px 0 4px;color:var(--menu-warm);font:700 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .build-spec h3 {margin:0;font-size:clamp(1.32rem,2.8vw,2.15rem);line-height:1.1;letter-spacing:-.05em}
 .build-spec .build-description {color:#d3dfdb;font-size:.8rem;margin:6px 0 0}
