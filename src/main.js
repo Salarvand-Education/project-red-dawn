@@ -648,7 +648,10 @@ function createGame(hud, bus, engine, orbitScene) {
     temporarySession = temporary;
     hud.setRecoveryMode(false, temporarySession);
     resume();
-    hud.toast(fromSave ? 'Expedition loaded.' : 'Start with wind power. Use B to open the build catalog.');
+    if (fromSave) hud.toast('Expedition loaded.');
+    else hud.toast(input.touchUI
+      ? 'Start with wind power. Tap Build to open the build catalog.'
+      : 'Start with wind power. Use B to open the build catalog.');
   }
 
   function requestNew() {

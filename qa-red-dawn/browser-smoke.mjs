@@ -40,6 +40,7 @@ try {
   const capture = fresh.getByRole('checkbox', { name: /capture|pointer lock/i });
   if (await capture.count()) await capture.uncheck();
   await testId(fresh, 'deploy').click();
+  assert.equal(await fresh.locator('#toast').innerText(), 'Start with wind power. Use B to open the build catalog.');
   assert.ok((await fresh.locator('canvas').count()) > 0);
   const hud = Object.fromEntries(await Promise.all(['next-stage', 'next-objective', 'power-status', 'oxygen-status'].map(async id => [id, await checkText(fresh, id)])));
   await fresh.screenshot({ path: resolve(output, 'red-dawn-fresh-hud.png') });
@@ -77,6 +78,7 @@ try {
   console.log('Fresh deployment, locks, movement, charged placement, live power HUD, paused clock and confirmed save/load passed.');
   await fresh.reload({ waitUntil: 'networkidle' });
   await testId(fresh, 'continue-game').click();
+  assert.equal(await fresh.locator('#toast').innerText(), 'Expedition loaded.');
   await checkText(fresh, 'next-stage');
   assert.deepEqual(errors, [], 'uncaught page errors');
   await freshContext.close();
