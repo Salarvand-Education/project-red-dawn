@@ -1612,3 +1612,26 @@
   }
 
 }
+
+.mission-kicker-short {display:none}
+
+/* In the shortest expanded Stage view, keep the time readable in the card header. */
+@media (orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px),
+       (orientation:portrait) and (500px <= height <= 560px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission-details[open]):not(:has(#placement-controls:not([hidden]))) {
+    --rd-open-card-left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 8px);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission-details[open]):not(:has(#placement-controls:not([hidden]))) > #clock {
+    inset:calc(var(--rd-tiny-card-top) + 5px) auto auto calc(var(--rd-open-card-left) + 11px);
+    z-index:9;width:192px;font-size:.63rem;line-height:1.25;pointer-events:none;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission:has(#mission-details[open]) > .panel-kicker #stage-index {
+    margin-inline-start:3px;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission:has(#mission-details[open]) > .panel-kicker .mission-kicker-full {display:none}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission:has(#mission-details[open]) > .panel-kicker .mission-kicker-short {display:inline}
+  /* Move the existing Field Prompts stack only for the short Wind readout, leaving regular notices alone. */
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission-details[open]):not(:has(#placement-controls:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))) #field-feedback:has(#prompt:not([hidden]) .prompt-wind-output) {
+    bottom:calc(50% - 2px);
+  }
+}
