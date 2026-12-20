@@ -1027,22 +1027,28 @@
 
 /* Tiny landscape: short live status at the edges, an on-demand readable stage card in the middle. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
-  html.phone-landscape .show-touch #game-ui {--rd-tiny-telemetry-width:min(154px,calc(var(--touch-width) * .28));--rd-tiny-card-top:var(--touch-top);--rd-tiny-card-max:calc(var(--touch-height) - var(--rd-tiny-card-top) - var(--touch-bottom) - var(--touch-pad-height) - 10px)}
+  html.phone-landscape .show-touch #game-ui {--rd-tiny-telemetry-width:min(168px,calc(var(--touch-width) * .30));--rd-tiny-card-top:var(--touch-top);--rd-tiny-card-max:calc(var(--touch-height) - var(--rd-tiny-card-top) - var(--touch-bottom) - var(--touch-pad-height) - 10px)}
   html.phone-landscape .show-touch #game-ui #hud-brand {display:none}
-  html.phone-landscape .show-touch #game-ui #compass {width:min(126px,22vw)}
+  html.phone-landscape .show-touch #game-ui #compass {width:min(126px,calc(var(--touch-width) * .22))}
   html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #compass {visibility:hidden}
   html.phone-landscape .show-touch #game-ui #telemetry {top:var(--touch-top);width:var(--rd-tiny-telemetry-width);max-height:none;border-radius:11px;overflow:visible}
   html.phone-landscape .show-touch #game-ui #telemetry > .panel {padding:5px 7px 6px}
   html.phone-landscape .show-touch #game-ui #telemetry .panel-kicker {display:none}
-  html.phone-landscape .show-touch #telemetry .vital {font-size:.66rem;line-height:1.2;margin-top:2px;gap:2px 4px}
+  html.phone-landscape .show-touch #telemetry .vital {font-size:.75rem;line-height:1.2;margin-top:2px;gap:2px 4px}
   html.phone-landscape .show-touch #telemetry .vital span {gap:2px;white-space:nowrap}
-  html.phone-landscape .show-touch #telemetry .vital strong {font-size:.65rem;white-space:nowrap}
+  html.phone-landscape .show-touch #telemetry .vital strong {font-size:.75rem;white-space:nowrap}
   html.phone-landscape .show-touch #telemetry .vital .hud-icon {display:none}
   html.phone-landscape .show-touch #telemetry #oxygen-note {margin:1px 0;color:#ffe1c8;line-height:1.2;text-wrap:pretty}
   html.phone-landscape .show-touch #telemetry .grid {row-gap:2px;margin-top:4px;padding-top:3px}
-  html.phone-landscape .show-touch #telemetry #power-note {font-size:.60rem;line-height:1.18;text-wrap:pretty}
+  html.phone-landscape .show-touch #telemetry #power-note {font-size:.72rem;line-height:1.2;text-wrap:pretty}
+  html.phone-landscape .show-touch #telemetry :is(#power-label,#power-number) {font-size:.72rem}
+  html.phone-landscape .show-touch #compass-tape {font-size:.68rem}
+  html.phone-landscape .show-touch #heading {font-size:.72rem}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #rd-touch-tools #touch-deconstruct {
+    justify-self:end;width:var(--touch-key);border-color:#cf9a81;
+  }
   html.phone-landscape .show-touch #game-ui #mission:not(:has(#mission-details[open])) {
-    inset:var(--touch-panel-top) var(--touch-right) auto auto;width:min(176px,34vw);max-height:none;
+    inset:var(--touch-panel-top) var(--touch-right) auto auto;width:min(176px,calc(var(--touch-width) * .34));max-height:none;
     padding:6px 8px 0;border-radius:11px;overflow:visible
   }
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) > .panel-kicker,
@@ -1058,7 +1064,7 @@
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-panel :is(.panel-kicker,#expedition-waypoint,#expedition-step,#expedition-progress) {display:none!important}
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-current {font-size:.82rem;line-height:1.12;margin:3px 0 0}
   html.phone-landscape .show-touch #mission:not(:has(#mission-details[open])) #expedition-live-action {min-height:30px;margin:3px 0 0;padding:4px 5px;font-size:.64rem}
-  html.phone-landscape .show-touch #mission-details summary {min-height:38px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 0;white-space:normal;font-size:.72rem}
+  html.phone-landscape .show-touch #mission-details summary {min-height:44px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 0;white-space:normal;font-size:.80rem}
   html.phone-landscape .show-touch #mission-details summary::before {content:'▸';color:var(--hud-amber);flex:none}
   html.phone-landscape .show-touch #mission-details[open] summary::before {content:'▾'}
   html.phone-landscape .show-touch #mission-details summary #next-stage {margin-inline-start:auto;max-width:100%;white-space:normal;line-height:1.15}
