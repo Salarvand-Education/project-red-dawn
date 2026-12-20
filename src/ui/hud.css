@@ -1581,3 +1581,34 @@
     padding-inline:4px;
   }
 }
+
+/* The short Wind Turbine readout uses the space between the suit and progressed objective. */
+@media (orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px),
+       (orientation:portrait) and (500px <= height <= 560px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))) #field-feedback:has(#prompt:not([hidden]) .prompt-wind-output) {
+    --field-left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);
+    --field-right:calc(var(--touch-right) + var(--rd-progressed-card-width) + 6px);
+    inset: auto var(--field-right) calc(50% + 11px) var(--field-left);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))) #field-feedback #prompt:not([hidden]):has(.prompt-wind-output) {
+    padding:1px 3px;font-size:.66rem;line-height:1.1;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))) #field-feedback #prompt:has(.prompt-wind-output) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
+  }
+  /* An active route may leave the starter button in the DOM but not on screen. */
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel:not([hidden])[data-idle=false]):has(#field-feedback #prompt:not([hidden]) .prompt-wind-output):not(:has(#mission-details[open],#placement-controls:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))) #compass {
+    inset:calc(var(--touch-top) + 4px) auto auto 50%;transform:translateX(-50%);
+    width:min(126px,calc(var(--touch-width) * .22));
+  }
+  /* In the healthy view, use the same resume rail instead of stacking above the readout. */
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):has(#field-feedback #prompt:not([hidden]) .prompt-wind-output):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) #toast[data-kind=resume] {
+    position:fixed;inset:var(--touch-top) calc(var(--touch-right) + 64px) auto auto;transform:none;
+    max-width:calc(var(--touch-width) * .5 - min(126px,calc(var(--touch-width) * .22)) * .5 - var(--touch-right) - 71px);
+    padding:2px 5px;font-size:.65rem;line-height:1.25;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):has(#field-feedback #prompt:not([hidden]) .prompt-wind-output):has(#toast[data-kind=resume]:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) > #clock {
+    top:calc(var(--touch-top) + 36px);
+  }
+
+}

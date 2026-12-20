@@ -245,7 +245,7 @@ export class Interaction {
         if (pressedInteract) this.bus.emit('ui:craftingrequest');
       } else {
         const prompt = this.input.touchUI
-          ? `<span class="prompt-title${b.kind === 'wind_turbine' || b.kind === 'vegetube_t1' ? ' prompt-machine' : ''}">${def.name}</span> <span class="prompt-sub">${info}</span>`
+          ? `<span class="prompt-title${b.kind === 'wind_turbine' ? ' prompt-machine prompt-wind-output' : b.kind === 'vegetube_t1' ? ' prompt-machine' : ''}">${def.name}</span> <span class="prompt-sub">${info}</span>`
           : `<kbd>F</kbd> Deconstruct ${def.name} <span class="prompt-sub">${info}</span>`;
         this.hud.setPrompt(prompt);
         if (pressedDeconstruct) {
