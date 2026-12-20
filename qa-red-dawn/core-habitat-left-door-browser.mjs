@@ -20,6 +20,7 @@ const fixture={version:4,savedAt:1700000000000,player:entry,
 await mkdir(output,{recursive:true});
 try {
   for (const [label,opts] of [['desktop',{viewport:{width:1280,height:800}}],['rotated-touch',{viewport:{width:430,height:932},isMobile:true,hasTouch:true,deviceScaleFactor:1}]]) {
+    if (process.env.RED_DAWN_TEST_MODE && process.env.RED_DAWN_TEST_MODE!==label) continue;
     const touch=label==='rotated-touch', ctx=await browser.newContext(opts), page=await ctx.newPage();
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));

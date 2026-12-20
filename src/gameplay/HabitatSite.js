@@ -149,43 +149,65 @@ export class HabitatSite {
     this.ray=new THREE.Raycaster();
     this.dir=new THREE.Vector3();
     this.parts=[];
+    this.partsByRoom=new Map();
+    this.pickGroups=[];
     this.ghost=null;
   }
   get isPlacing() { return Boolean(this.ghost); }
   get cameraPieces() { return this.parts; }
 
   sync() {
-    for (const part of this.parts) dispose(part.group,this.scene);
-    this.parts=[];
+    const previous=this.partsByRoom;
+    const next=new Map(), parts=[], groups=[];
+    const addPart=(room,kind,anchor,shape,radius)=>{
+      const oldRoom=previous.get(room);
+      let part=oldRoom?.get(kind);
+      if (part) {
+        oldRoom.delete(kind);
+        if (part.shape!==shape) {
+          dispose(part.group,this.scene);
+          part=null;
+        }
+      }
+      if (!part) {
+        const group=partMesh(kind,null,anchor);
+        place(group,anchor);
+        group.userData.habitat={room,kind};
+        part={group,room,kind,shape,x:room.x,z:room.z,radius};
+        this.scene.add(group);
+      } else {
+        const {position,rotation}=part.group;
+        if (position.x!==anchor.x || position.y!==anchor.y || position.z!==anchor.z || rotation.y!==anchor.turn*Math.PI/2) {
+          place(part.group,anchor);
+          part.x=room.x;
+          part.z=room.z;
+        }
+      }
+      if (!next.has(room)) next.set(room,new Map());
+      next.get(room).set(kind,part);
+      parts.push(part);
+      groups.push(part.group);
+    };
+    const roomRadius=EDGE*Math.SQRT2;
     for (const r of this.layout.rooms) {
       const stack=this.layout.stacks.get(r.id);
       for (const kind of ['foundation','shell','seal','leftDoor','window','locker','lamp']) {
         if (kind!=='foundation' && !r[kind]) continue;
-        const group=partMesh(kind,null,kind==='shell' && stack ? {...r,stacked:true} : r);
-        place(group,r);
-        group.userData.habitat={room:r,kind};
-        const part={group,room:r,kind,x:r.x,z:r.z,radius:EDGE*Math.SQRT2};
-        this.parts.push(part);
-        this.scene.add(group);
+        // These are the only room flags used to build shell geometry.
+        const shape=kind==='shell'?((r.leftDoor?1:0)|(r.window?2:0)|(stack?4:0)):0;
+        addPart(r,kind,kind==='shell'&&stack?{...r,stacked:true}:r,shape,roomRadius);
       }
     }
     for (const {lower,stair} of this.layout.stacks.values()) {
-      for (const kind of (stair ? ['upper','stair'] : ['upper'])) {
-        const anchor=kind==='upper' ? {...lower,y:lower.y+VERTICAL.rise,openStair:stair} : lower;
-        const group=partMesh(kind,null,anchor);
-        place(group,anchor);
-        group.userData.habitat={room:lower,kind};
-        this.parts.push({group,room:lower,kind,x:lower.x,z:lower.z,radius:EDGE*Math.SQRT2});
-        this.scene.add(group);
-      }
+      addPart(lower,'upper',{...lower,y:lower.y+VERTICAL.rise,openStair:stair},stair?1:0,roomRadius);
+      if (stair) addPart(lower,'stair',lower,0,roomRadius);
     }
-    for (const r of this.layout.connectors) {
-      const kind=r.branch?'branchConnector':'connector', group=partMesh(kind);
-      place(group,r);
-      group.userData.habitat={room:r,kind};
-      this.parts.push({group,room:r,kind,x:r.x,z:r.z,radius:Math.hypot(CORRIDOR_WIDTH,CORRIDOR_LENGTH)/2});
-      this.scene.add(group);
-    }
+    const linkRadius=Math.hypot(CORRIDOR_WIDTH,CORRIDOR_LENGTH)/2;
+    for (const r of this.layout.connectors) addPart(r,r.branch?'branchConnector':'connector',r,0,linkRadius);
+    for (const oldRoom of previous.values()) for (const part of oldRoom.values()) dispose(part.group,this.scene);
+    this.partsByRoom=next;
+    this.parts=parts;
+    this.pickGroups=groups;
   }
 
   start(kind) {
@@ -262,7 +284,7 @@ export class HabitatSite {
     camera.getWorldDirection(this.dir);
     this.ray.set(camera.position,this.dir);
     this.ray.far=reach;
-    const hits=this.ray.intersectObjects(this.parts.map(p=>p.group),true);
+    const hits=this.ray.intersectObjects(this.pickGroups,true);
     const hit=hits[0];
     if (!hit) return null;
     let object=hit.object;
