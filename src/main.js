@@ -611,6 +611,13 @@ function createGame(hud, bus, engine, orbitScene) {
     if (field) saves.saveSettings(settings);
   }
 
+  function captureMouseIfAvailable() {
+    if (!settings.pointerLock || input.touchUI) return;
+    // On a touch-first solo device, never trap players away from the Pause settings.
+    if (!crew.active && input.hasTouch && !input.primaryMouse.matches) return;
+    input.requestPointerLock();
+  }
+
   function resume(capturePointer=true) {
     if (orbit && !orbit.canPlay) return;
     automationTarget = null;
@@ -623,7 +630,7 @@ function createGame(hud, bus, engine, orbitScene) {
     engine.setPaused(document.hidden);
     audio.unlock();
     audio.setGamePlaying(!document.hidden);
-    if (capturePointer && settings.pointerLock && !input.touchUI) input.requestPointerLock();
+    if (capturePointer) captureMouseIfAvailable();
   }
 
   function park(modeToShow) {
@@ -996,7 +1003,7 @@ function createGame(hud, bus, engine, orbitScene) {
   bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });
   bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Click to retry or hold left mouse and drag.'));
   bus.on('input:canvasclick', () => {
-    if (mode === 'play' && settings.pointerLock) input.requestPointerLock();
+    if (mode === 'play') captureMouseIfAvailable();
   });
   bus.on('input:action', action => {
     if (mode !== 'play') return;
