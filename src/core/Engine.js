@@ -34,7 +34,7 @@ export class Engine {
     this.systems = [];
     this.running = false;
     this.paused = true;
-    this._raf = 0;
+    this._raf = null;
     this._last = 0;
     this._elapsed = 0;
     this._fpsFrames = 0;
@@ -63,12 +63,21 @@ export class Engine {
     if (this.running) return;
     this.running = true;
     this._last = performance.now();
-    this._raf = requestAnimationFrame(this._tick);
+    this._queueTick();
   }
 
   stop() {
     this.running = false;
-    cancelAnimationFrame(this._raf);
+    if (this._raf !== null) {
+      cancelAnimationFrame(this._raf);
+      this._raf = null;
+    }
+  }
+
+  /** Keep only one pending tick, and none while the paused scene is clean. */
+  _queueTick() {
+    if (!this.running || this._raf !== null || (this.paused && !this._forceRender)) return;
+    this._raf = requestAnimationFrame(this._tick);
   }
 
   setPaused(paused) {
@@ -77,6 +86,7 @@ export class Engine {
     this._forceRender = true;
     this._fpsFrames = 0;
     this._fpsTime = 0;
+    this._queueTick();
   }
 
   /** Change the maximum device pixel ratio (used by graphics quality presets later). */
@@ -109,6 +119,7 @@ export class Engine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
     this.renderer.setSize(width, height, false);
     this._forceRender = true;
+    this._queueTick();
   }
 
   _handleVisibility() {
@@ -117,44 +128,49 @@ export class Engine {
     this._fpsFrames = 0;
     this._fpsTime = 0;
     this._forceRender = true;
+    this._queueTick();
   }
 
   _tick(now) {
+    this._raf = null;
     if (!this.running) return;
-    this._raf = requestAnimationFrame(this._tick);
 
-    const rawDt = (now - this._last) / 1000;
-    this._last = now;
-    const dt = Math.min(Math.max(rawDt, 0), 0.05);
+    try {
+      const rawDt = (now - this._last) / 1000;
+      this._last = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
 
-    if (!this.paused) {
-      this._elapsed += dt;
-      const systems = this.systems;
-      for (let i = 0; i < systems.length; i++) {
-        systems[i].update(dt, this._elapsed, this.camera);
+      if (!this.paused) {
+        this._elapsed += dt;
+        const systems = this.systems;
+        for (let i = 0; i < systems.length; i++) {
+          systems[i].update(dt, this._elapsed, this.camera);
+        }
       }
-    }
 
-    // While paused, draw only when something changed (pause, resize, tab wake)
-    // so an idle overlay does not keep the GPU busy.
-    if (!this.paused || this._forceRender) {
-      this.renderer.render(this.scene, this.camera);
-      this._forceRender = false;
-    }
+      // While paused, draw only when something changed (pause, resize, tab wake)
+      // so an idle overlay does not keep the GPU busy.
+      if (!this.paused || this._forceRender) {
+        this._forceRender = false;
+        this.renderer.render(this.scene, this.camera);
+      }
 
-    // FPS badge: average over roughly half a second of active gameplay.
-    if (!this.paused && rawDt > 0 && rawDt < 0.5) {
-      this._fpsFrames += 1;
-      this._fpsTime += rawDt;
-      if (this._fpsTime >= 0.5) {
-        const fps = Math.round(this._fpsFrames / this._fpsTime);
-        this.bus.emit('fps:update', fps);
+      // FPS badge: average over roughly half a second of active gameplay.
+      if (!this.paused && rawDt > 0 && rawDt < 0.5) {
+        this._fpsFrames += 1;
+        this._fpsTime += rawDt;
+        if (this._fpsTime >= 0.5) {
+          const fps = Math.round(this._fpsFrames / this._fpsTime);
+          this.bus.emit('fps:update', fps);
+          this._fpsFrames = 0;
+          this._fpsTime = 0;
+        }
+      } else {
         this._fpsFrames = 0;
         this._fpsTime = 0;
       }
-    } else {
-      this._fpsFrames = 0;
-      this._fpsTime = 0;
+    } finally {
+      this._queueTick();
     }
   }
 }
