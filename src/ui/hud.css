@@ -1062,8 +1062,8 @@
   html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar) button {min-height:40px;border-radius:10px}
 }
 
-/* Short landscape can wrap the quickbar to two rows. Keep the placement lane above the reticle. */
-@media (orientation:landscape) and (max-width:800px) and (max-height:330px) {
+/* Match the two-row touch quickbar breakpoint in both orientations. */
+@media (orientation:landscape) and (max-width:800px) and (max-height:560px), (orientation:portrait) and (max-width:560px) and (max-height:800px) {
   html.phone-landscape .show-touch #game-ui:has(#placement-controls:not([hidden])) {
     --compact-placement-bottom:calc(50% + 20px);
   }

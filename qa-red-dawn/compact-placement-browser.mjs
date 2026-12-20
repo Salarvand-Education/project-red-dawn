@@ -10,7 +10,7 @@ const url=`http://127.0.0.1:${serve.address().port}/`;
 const dir=process.env.RED_DAWN_SCREENSHOT_DIR??'artifacts'; await mkdir(dir,{recursive:true});
 const android='Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
 const ios='Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1';
-const cases=[['compact',640,300,android],['compact-notch',640,300,android,{top:14,left:44,right:34,bottom:22}],['short-wide',896,320,android],['rotated',390,844,ios]];
+const cases=[['compact',640,300,android],['compact-rotated',320,568,ios],['two-row',780,390,android],['two-row-rotated',340,640,ios],['compact-notch',640,300,android,{top:14,left:44,right:34,bottom:22}],['short-wide',896,320,android],['rotated',390,844,ios]];
 const key='project-red-dawn:save:v1';
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
@@ -44,8 +44,9 @@ try {
   const validateHits=(r,phase)=>{
    for(const [id,v] of Object.entries(r.hits))assert.equal(v.count,25,`${tag} ${phase} ${id} target samples`);
    assert.equal(r.documentOverflow,false);
-   if(width<=800&&width>height&&height<=330){
-    const {boxes:b}=r;
+   if(Math.max(width,height)<=800&&Math.min(width,height)<=560){
+    // When the HUD rotates clockwise, its logical Y increases toward the left edge.
+    const b=height>width?Object.fromEntries(Object.entries(r.boxes).map(([key,[x,y,w,h]])=>[key,[y,width-x-w,h,w]])):r.boxes;
     assert(b.prompt[1]+b.prompt[3]+5<=b['placement-controls'][1],`${tag} ${phase} prompt-to-controls gap`);
     assert(b['placement-controls'][1]+b['placement-controls'][3]+5<=b.crosshair[1],`${tag} ${phase} controls clear the reticle and quickbar`);
     assert(b['placement-controls'][1]+b['placement-controls'][3]+5<=b.quickbar[1],`${tag} ${phase} controls-to-quickbar gap`);
