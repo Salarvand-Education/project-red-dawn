@@ -15,6 +15,10 @@ const MATERIAL = {
 const add = (group,mat, x,y,z,w,h,d) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
   m.position.set(x,y,z);
+  // Geometry pieces never move within their group. Keep updating group/world
+  // transforms for placement and previews without recomposing each child.
+  m.updateMatrix();
+  m.matrixAutoUpdate=false;
   group.add(m);
 };
 
