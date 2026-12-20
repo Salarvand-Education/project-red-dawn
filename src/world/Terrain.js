@@ -160,8 +160,8 @@ export class Terrain {
     const col = Math.min(cells - 1, Math.floor(gx));
     const row = Math.min(cells - 1, Math.floor(gz));
     const fx = gx - col, fz = gz - row, stride = cells + 1;
-    const h = this.heightByVertex, i = row * stride + col;
-    const a = h[i], b = h[i + stride], c = h[i + stride + 1], d = h[i + 1];
+    const h = this.geometry.attributes.position.array, i = (row * stride + col) * 3 + 1;
+    const a = h[i], b = h[i + stride * 3], c = h[i + stride * 3 + 3], d = h[i + 3];
     return fx + fz <= 1 ? a + (d - a) * fx + (b - a) * fz
                        : c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
   }
@@ -182,7 +182,6 @@ export class Terrain {
     plane.rotateX(-Math.PI / 2);
 
     const position = plane.attributes.position;
-    const heightByVertex = new Float32Array(gridSize);
     const barrenGrid = new Float32Array(gridSize * 3);
     const lushGrid = new Float32Array(gridSize * 3);
 
@@ -191,7 +190,6 @@ export class Terrain {
       const z = position.getZ(i);
       const h = this.getHeightAt(x, z);
       position.setY(i, h);
-      heightByVertex[i] = h;
 
       const slope = this.getSlopeAt(x, z);
       const elevation = clamp01((h + 6) / 22);
@@ -216,7 +214,6 @@ export class Terrain {
     plane.computeVertexNormals();
     plane.computeBoundingSphere();
     plane.computeBoundingBox();
-    this.heightByVertex = heightByVertex;
     this.barrenColors = barrenGrid;
     this.lushColors = lushGrid;
     this.geometry = plane;

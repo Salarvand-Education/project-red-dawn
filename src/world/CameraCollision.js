@@ -13,16 +13,19 @@ export function clampCameraPitch(pitch) {
 
 // Match the two rendered triangles in each terrain square, including steep edges.
 function cameraTerrainHeight(terrain, x, z) {
-  const vertex = terrain.heightByVertex;
-  const side = Math.sqrt(vertex?.length ?? 0);
+  const positions = terrain.geometry?.attributes?.position;
+  const vertex = positions?.array ?? terrain.heightByVertex;
+  const stride = positions ? positions.itemSize : 1;
+  const offset = positions ? 1 : 0;
+  const side = Math.sqrt((vertex?.length ?? 0) / stride);
   if (!Number.isInteger(side) || side < 2 || Math.abs(x) >= terrain.halfSize || Math.abs(z) >= terrain.halfSize) {
     return terrain.getHeightAt(x, z);
   }
   const gx = (x + terrain.halfSize) / terrain.size * (side - 1);
   const gz = (z + terrain.halfSize) / terrain.size * (side - 1);
   const col = Math.floor(gx), row = Math.floor(gz), u = gx - col, v = gz - row;
-  const i = row * side + col;
-  const a = vertex[i], b = vertex[i + side], c = vertex[i + side + 1], d = vertex[i + 1];
+  const i = (row * side + col) * stride + offset;
+  const a = vertex[i], b = vertex[i + side * stride], c = vertex[i + (side + 1) * stride], d = vertex[i + stride];
   return u + v <= 1 ? a + u * (d - a) + v * (b - a) : c + (1 - u) * (b - c) + (1 - v) * (d - c);
 }
 
