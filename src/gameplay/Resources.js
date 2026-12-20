@@ -229,6 +229,9 @@ export class Resources {
       mesh.userData.nodes = typeNodes;
       mesh.userData.type = type;
       mesh.userData.dirty = false;
+      // Conservative radius around the instance origin, including any offset
+      // between that origin and the actual mining hull's bounding sphere.
+      mesh.userData.pickRadius = geometry.boundingSphere.center.length() + geometry.boundingSphere.radius;
 
       const dummy = new THREE.Object3D();
       for (let i = 0; i < typeNodes.length; i++) {
@@ -254,6 +257,9 @@ export class Resources {
 
     this._raycaster = new THREE.Raycaster();
     this._raycaster.far = REACH + 0.5;
+    this._pickProxy = new THREE.Mesh(this.meshes[0].geometry, collisionMaterial);
+    this._pickIdentity = new THREE.Matrix4();
+    this._pickHits = [];
   }
 
   setStage(stage) {
@@ -278,17 +284,52 @@ export class Resources {
     ray.origin.copy(origin);
     ray.direction.copy(direction);
     this._raycaster.far = reach + 0.5;
-    const hits = this._raycaster.intersectObjects(this.meshes.filter((mesh) => mesh.visible), false);
-    for (let i = 0; i < hits.length; i++) {
-      const hit = hits[i];
-      if (hit.distance > reach) break;
-      const nodes = hit.object.userData.nodes;
-      const node = nodes && nodes[hit.instanceId];
-      if (node && node.alive) {
-        return { node, point: hit.point, distance: hit.distance, mesh: hit.object };
+    const hits = this._pickHits;
+    const proxy = this._pickProxy;
+    let best = null;
+    let bestDistance = Infinity;
+    for (const mesh of this.meshes) {
+      if (!mesh.visible || !mesh.layers.test(this._raycaster.layers)) continue;
+      const { nodes, pickRadius } = mesh.userData;
+      if (!mesh.matrixWorld.equals(this._pickIdentity)) {
+        // The normal solo scene leaves ores in world space. Keep Three's
+        // exact path if a caller puts them under a non-identity transform.
+        mesh.raycast(this._raycaster, hits);
+        for (const hit of hits) {
+          const node = nodes[hit.instanceId];
+          if (node?.alive && hit.distance <= reach && hit.distance < bestDistance) {
+            best = { node, point: hit.point, distance: hit.distance, mesh };
+            bestDistance = hit.distance;
+          }
+        }
+        hits.length = 0;
+        continue;
+      }
+      proxy.geometry = mesh.geometry;
+      proxy.material = mesh.material;
+      const matrices = mesh.instanceMatrix.array;
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (!node.alive) continue;
+        const offset = i * 16;
+        const dx = matrices[offset + 12] - origin.x;
+        const dz = matrices[offset + 14] - origin.z;
+        // A hull farther away than mining reach plus its radius cannot hit.
+        // The small margin covers Float32 rounding in the instance matrix.
+        const limit = Math.min(reach, bestDistance) + pickRadius * node.scale + 1e-4;
+        if (dx * dx + dz * dz > limit * limit) continue;
+        mesh.getMatrixAt(i, proxy.matrixWorld);
+        proxy.raycast(this._raycaster, hits);
+        for (const hit of hits) {
+          if (hit.distance <= reach && hit.distance < bestDistance) {
+            best = { node, point: hit.point, distance: hit.distance, mesh };
+            bestDistance = hit.distance;
+          }
+        }
+        hits.length = 0;
       }
     }
-    return null;
+    return best;
   }
 
   /** Remove one unit from a node. Returns { ok, depleted }. */
