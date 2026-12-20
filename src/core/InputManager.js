@@ -9,10 +9,12 @@ const MOUSE_DRAG_THRESHOLD = 4; // CSS pixels; smaller movements are click jitte
  * broadcast on the EventBus as 'input:action' plus 'input:*' lifecycle events.
  */
 export class InputManager {
-  constructor(canvas, bus, { nativeHudTab = () => false } = {}) {
+  constructor(canvas, bus, { nativeHudTab = () => false, nativeSupplySpace = () => false } = {}) {
     this.canvas = canvas;
     this.bus = bus;
     this.nativeHudTab = nativeHudTab;
+    this.nativeSupplySpace = nativeSupplySpace;
+    this.pointerSinceTab = false;
 
     this.active = false;
     this.keys = new Set();
@@ -50,7 +52,14 @@ export class InputManager {
       if (!this.active || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
           event.target?.closest?.('input,textarea,select,[contenteditable=true]')) return;
       const code = keyCode(event);
-      if (code === 'Tab' && this.touchUI && this.nativeHudTab(event.target)) return;
+      if (code === 'Tab') {
+        this.pointerSinceTab = false;
+        if (this.touchUI && this.nativeHudTab(event.target)) return;
+      }
+      if (code === 'Space' && !this.pointerLocked && !this.pointerSinceTab && this.nativeSupplySpace(event.target)) {
+        if (event.repeat) event.preventDefault();
+        return;
+      }
       if (code === 'KeyE') {
         event.preventDefault();
         const alreadyHeld = this.keys.has(code);
@@ -172,6 +181,8 @@ export class InputManager {
     window.addEventListener('blur', this._onBlur);
     window.addEventListener('mouseup', this._onMouseUp, true);
     window.addEventListener('pointerdown', event => {
+      // A pointer gesture can leave a supply focused, even if the HUD replaces its button.
+      this.pointerSinceTab = true;
       if (event.pointerType !== 'touch' || this.hasTouch) return;
       this.hasTouch = true;
       if (this.touchMode === 'auto') this._applyTouchMode(false);

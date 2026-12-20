@@ -206,8 +206,10 @@ function createGame(hud, bus, engine, orbitScene) {
   const vesper = worldId === VESPER_WORLD;
   if (orbitScene) canvas.dataset.orbitWorld = worldId;
   if (vesper) element('hud-brand').querySelector('b').textContent = 'VESPER BASIN';
+  const canRetainLocalSoloFocus = () => !orbitScene && !crew.active && localFlags.get('coop-preview') !== '1' && !previewSlot;
   const input = new InputManager(canvas, bus, {
     nativeHudTab: target => !orbitScene && !crew.active && target?.matches?.('#game-ui :is(button,summary)'),
+    nativeSupplySpace: target => canRetainLocalSoloFocus() && target?.matches?.('#hotbar button:enabled'),
   });
   const audio = new AudioManager(bus);
   const saves = new SaveManager({storageKey: previewSlot});
@@ -949,7 +951,7 @@ function createGame(hud, bus, engine, orbitScene) {
     continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
     canRestorePauseButtonFocus: () => !orbitScene && !crew.active && input.touchUI,
     canRetainTouchMenuTabFocus: () => !orbitScene && !crew.active && input.touchUI,
-    canRetainLocalSoloFocus: () => !orbitScene && !crew.active && localFlags.get('coop-preview') !== '1' && !previewSlot,
+    canRetainLocalSoloFocus,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
     retrofitView, retrofitAction, steadyCameraAvailable,
