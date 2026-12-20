@@ -1539,3 +1539,28 @@
     padding-inline:4px;
   }
 }
+
+/* The narrow starter row leaves a tall field lane between the suit and objective. */
+@media (orientation:landscape) and (440px <= width < 500px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height < 500px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) {
+    --rd-narrow-field-left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);
+    --rd-narrow-field-right:calc(var(--touch-right) + var(--rd-first-objective-width) + 6px);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))) #prompt:not([hidden]):has(.prompt-machine) {
+    inset:var(--touch-top) var(--rd-narrow-field-right) auto var(--rd-narrow-field-left);transform:none;
+    width:auto;max-width:none;padding:3px;line-height:1.18;overflow-wrap:anywhere;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #toast {
+    inset:var(--touch-top) calc(var(--touch-right) + 64px) auto auto;transform:none;
+    max-width:calc(var(--rd-narrow-field-right) - var(--touch-right) - 64px);
+    padding:2px 5px;font-size:.65rem;line-height:1.18;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #compass {
+    inset:calc(var(--touch-top) + 21px) calc(var(--touch-right) + 64px) auto auto;
+    width:min(94px,calc(var(--touch-width) * .21));transform:none;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #compass-tape {height:14px}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #compass #heading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) > #clock {top:calc(var(--touch-top) + 37px)}
+}

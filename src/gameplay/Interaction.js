@@ -230,7 +230,7 @@ export class Interaction {
         const name = mode ? DRILL_RETROFITS[mode].label : def.name;
         const interact = this.input.touchUI ? 'Tap Interact for retrofit' : '<kbd>E</kbd> Retrofit';
         const dismantle = mode ? 'Remove kit first' : this.input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
-        this.hud.setPrompt(`<span class="prompt-title">${name}</span> <span class="prompt-sub">${machine.powerUse} kW · ${machine.outputs.pressure.toFixed(3)} nPa/s raw · ${interact} · ${dismantle}</span>`);
+        this.hud.setPrompt(`<span class="prompt-title${mode ? '' : ' prompt-machine'}">${name}</span> <span class="prompt-sub">${machine.powerUse} kW · ${machine.outputs.pressure.toFixed(3)} nPa/s raw · ${interact} · ${dismantle}</span>`);
         if (pressedDeconstruct) this.buildSystem.remove(b, {refund:true});
         else if (pressedInteract) this.bus.emit('ui:retrofitrequest',b);
       } else if (b.kind === RETROFIT_BENCH.kind) {
@@ -245,7 +245,7 @@ export class Interaction {
         if (pressedInteract) this.bus.emit('ui:craftingrequest');
       } else {
         const prompt = this.input.touchUI
-          ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">${info}</span>`
+          ? `<span class="prompt-title${b.kind === 'wind_turbine' || b.kind === 'vegetube_t1' ? ' prompt-machine' : ''}">${def.name}</span> <span class="prompt-sub">${info}</span>`
           : `<kbd>F</kbd> Deconstruct ${def.name} <span class="prompt-sub">${info}</span>`;
         this.hud.setPrompt(prompt);
         if (pressedDeconstruct) {
