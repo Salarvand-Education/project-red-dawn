@@ -1010,13 +1010,20 @@ export class Hud {
     const cost = STRUCTURE_COSTS[id];
     info.append(this.materialTable(cost));
     const affordable = this.inventory.canAfford(cost);
+    const missing = !locked && !affordable && !document.documentElement.classList.contains('rd-coop-on')
+      ? this.inventory.missingFor(cost).map(({ id, need }) => `${need}\u00a0${nameOf(id)}`).join(' · ')
+      : '';
+    const hintText = locked || (affordable ? 'Aim at dry, level ground to place.' : 'Missing materials.');
+    const hint = node('p', missing ? `Missing: ${missing}` : hintText);
+    hint.id = 'build-placement-hint';
     const footer = node('div', null, 'build-footer');
     const select = node('button', `Select ${art.name}`, 'build-select');
     select.id = 'select-structure';
     select.type = 'button';
     select.disabled = Boolean(locked) || !affordable;
+    select.setAttribute('aria-describedby', hint.id);
     select.addEventListener('click', () => this.actions.build(id));
-    footer.append(node('p', locked || (affordable ? 'Aim at dry, level ground to place.' : 'Missing materials.')), select);
+    footer.append(hint, select);
     detail.replaceChildren(schematic, info, footer);
     list.scrollTop = scroll;
     if (focusedRow) [...list.querySelectorAll('button')].find(row => row.dataset.testid === focusedRow)?.focus({ preventScroll: true });
