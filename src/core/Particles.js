@@ -11,6 +11,7 @@ export class ParticlePool {
     this.max = max;
     this.cursor = 0;
     this.alive = 0;
+    this._colorsDirty = false;
     this.priority = 8;
 
     this.positions = new Float32Array(max * 3);
@@ -41,6 +42,12 @@ export class ParticlePool {
     this.points = new THREE.Points(geometry, material);
     this.points.name = 'ParticlePool';
     this.points.frustumCulled = false;
+    // Warm the same shader on the first render, then stop submitting the
+    // off-world points until a game update publishes a burst.
+    this.points.onAfterRender = () => {
+      this.points.onAfterRender = () => {};
+      if (this.alive <= 0) this.points.visible = false;
+    };
     scene.add(this.points);
 
     this._color = new THREE.Color();
@@ -78,6 +85,7 @@ export class ParticlePool {
       col[j + 2] = Math.min(1, b * shade);
     }
     this.alive = Math.min(this.max, this.alive + count);
+    if (count > 0) this._colorsDirty = true;
   }
 
   update(dt) {
@@ -103,7 +111,11 @@ export class ParticlePool {
     }
 
     this.alive = alive;
+    this.points.visible = alive > 0;
     this.points.geometry.attributes.position.needsUpdate = true;
-    this.points.geometry.attributes.color.needsUpdate = true;
+    if (this._colorsDirty) {
+      this.points.geometry.attributes.color.needsUpdate = true;
+      this._colorsDirty = false;
+    }
   }
 }
