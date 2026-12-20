@@ -146,7 +146,7 @@ export class Hud {
     el('quickbar').addEventListener('keydown', event => {
       // A held Enter must not consume another supply or open Pack after focus moves there.
       if (event.key === 'Enter' && event.repeat && event.target.matches('#hotbar button, #open-inventory') &&
-          this.actions.canRetainSupplyFocus?.()) event.preventDefault();
+          this.actions.canRetainLocalSoloFocus?.()) event.preventDefault();
     });
     for (const [id, fn] of Object.entries({
       deploy: actions.start, 'confirm-new': actions.confirmNew, 'cancel-new': actions.cancelNew,
@@ -735,7 +735,7 @@ export class Hud {
     const bar = el('hotbar');
     const active = document.activeElement;
     const retainFocus = this.mode === 'play' && active?.parentElement === bar &&
-      this.actions.canRetainSupplyFocus?.();
+      this.actions.canRetainLocalSoloFocus?.();
     const focusedSlot = retainFocus ? Number(active.value) : null;
     const buttons = this.inventory.getHotbar().flatMap(({ id, name, count }, index) => {
       if (!id) return [];
@@ -804,7 +804,7 @@ export class Hud {
     const focusedRoute = list.contains(focus) ? focus.closest('.route-card')?.dataset.testid : null;
     const scroll = el('game-menu').scrollTop;
     if (kind === 'build') this.renderBuild();
-    if (kind === 'inventory' || kind === 'craft') this.renderItemCatalog(kind);
+    const recipeFocusFallback = kind === 'inventory' || kind === 'craft' ? this.renderItemCatalog(kind) : null;
     if (kind === 'expedition') {
       if(document.documentElement.classList.contains('rd-coop-on'))reconnectRows(list,kind,this.expeditionRows(),initial);
       else list.replaceChildren(...this.expeditionRows());
@@ -831,6 +831,7 @@ export class Hud {
       list.replaceChildren(...this.retrofitRows(this.actions.retrofitView?.()));
     } else list.replaceChildren();
     el('game-menu').scrollTop = initial ? 0 : scroll;
+    recipeFocusFallback?.focus();
   }
 
   retrofitRows(view) {
@@ -905,6 +906,7 @@ export class Hud {
     const scroll = nav.scrollTop;
     const focused = nav.contains(document.activeElement) ? document.activeElement.dataset.testid : null;
     const craftFocused = document.activeElement?.id === 'craft-selected';
+    let selectedRow;
     nav.setAttribute('aria-label', craft ? 'Station recipes' : 'Inventory items');
     const catalogRow = key => {
       const recipe = craft ? CRAFT_RECIPES[key] : null;
@@ -918,6 +920,7 @@ export class Hud {
       button.dataset.testid = `${kind}-${key}`;
       button.dataset.locked = String(Boolean(locked));
       button.setAttribute('aria-pressed', String(key === id));
+      if (key === id) selectedRow = button;
       const status = recipe ? locked ? (recipe.oxygenTankTier ? (/already fitted/i.test(locked) ? 'Fitted' : 'Locked') : recipe.gridBattery ? (/already installed/i.test(locked) ? 'Installed' : 'Locked') : recipe.unique ? 'Installed' : locked.startsWith('Make room') ? 'Full' : 'Locked') : this.inventory.canAfford(recipe.cost) ? 'Ready' : 'Missing' :
         count ? `×${count}` : 'Reference';
       button.append(artImage(itemId, 'icon'), label, node('span', status, 'catalog-power'));
@@ -982,7 +985,11 @@ export class Hud {
       button.addEventListener('click', () => this.actions.craft(id));
       footer.append(node('p', lock || (affordable ? (recipe.oxygenTankTier ? 'Fitting preserves the oxygen currently in your tank.' : recipe.gridBattery ? 'Charges before field automation, and supports the core grid on a shortfall.' : `Makes ${recipe.qty} ${nameOf(itemId)}.`) : 'Missing materials.')), button);
       detail.replaceChildren(art, info, footer);
-      if (craftFocused && !button.disabled) button.focus({ preventScroll: true });
+      if (craftFocused) {
+        if (!button.disabled) button.focus({ preventScroll: true });
+        // When the action is exhausted, return to its selected recipe, not the page body.
+        else if (this.actions.canRetainLocalSoloFocus?.()) return selectedRow;
+      }
     } else {
       const stock = node('div', null, 'item-fact');
       stock.append(node('b', count ? 'Carried' : 'Reference only'), node('strong', `×${count}`));
