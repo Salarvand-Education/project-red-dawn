@@ -1635,3 +1635,20 @@
     bottom:calc(50% - 2px);
   }
 }
+
+/* Give the open Stage summary a 44px hit area without shrinking its scroll pane. */
+@media (orientation:landscape) and (440px <= width <= 560px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height <= 560px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission-details[open] > summary {
+    position:relative;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission-details[open] > summary::after {
+    content:'';position:absolute;inset:-17px -4px 0;pointer-events:auto;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission-details[open] > summary:focus-visible {
+    outline:none;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #mission-details[open] > summary:focus-visible::after {
+    outline:2px solid var(--hud-amber);outline-offset:-2px;border-radius:5px;
+  }
+}
