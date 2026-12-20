@@ -43,18 +43,24 @@ try {
   assert.ok((await fresh.locator('canvas').count()) > 0);
   const hud = Object.fromEntries(await Promise.all(['next-stage', 'next-objective', 'power-status', 'oxygen-status'].map(async id => [id, await checkText(fresh, id)])));
   await fresh.screenshot({ path: resolve(output, 'red-dawn-fresh-hud.png') });
-  await fresh.keyboard.down('s');
-  await fresh.waitForTimeout(3000);
-  await fresh.keyboard.up('s');
   await fresh.keyboard.press('b');
   await testId(fresh, 'build-menu').waitFor({ state: 'visible' });
   assert.equal(await testId(fresh, 'build-wind_turbine').getAttribute('data-locked'), 'false');
   assert.equal(await testId(fresh, 'build-restoration_hub').getAttribute('data-locked'), 'true');
   await fresh.screenshot({ path: resolve(output, 'red-dawn-build-lock.png') });
-  await testId(fresh, 'build-wind_turbine').getByRole('button', { name: 'Select' }).click();
-  await fresh.waitForTimeout(800);
-  await fresh.keyboard.press('e');
-  await fresh.waitForTimeout(400);
+  await testId(fresh, 'build-wind_turbine').click();
+  await fresh.locator('#select-structure').click();
+  const place = fresh.locator('#place');
+  await place.waitFor({ state: 'visible' });
+  if (await place.isDisabled()) {
+    await fresh.keyboard.down('s');
+    try {
+      await fresh.waitForFunction(() => !document.getElementById('place').disabled, null, { timeout: 20000 });
+    } finally {
+      await fresh.keyboard.up('s');
+    }
+  }
+  await place.click();
   await fresh.waitForFunction(() => document.querySelector('[data-testid=power-status]')?.dataset.state === 'online');
   const save = await exitAndSave(fresh);
   assert.ok(save.version >= 3);
