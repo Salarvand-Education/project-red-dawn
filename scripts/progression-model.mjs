@@ -10,6 +10,7 @@ import { Inventory } from '../src/player/Inventory.js';
 import { Stats } from '../src/player/Stats.js';
 import { ExpeditionManager } from '../src/gameplay/ExpeditionManager.js';
 import { Terraforming } from '../src/gameplay/Terraforming.js';
+import { createPacingActivity } from './pacing-activity.mjs';
 
 const visual = { setTerraformTarget() {}, setCloudTarget() {}, setTarget() {}, setFloraTarget() {} };
 const counts = (...pairs) => Object.fromEntries(pairs);
@@ -49,7 +50,7 @@ export function simulate(profile) {
   let walkMeters = 0;
   let ore = 0;
   let deaths = 0;
-  const byActivity = { orientation: 0, mining: 0, building: 0, travel: 0, recovery: 0, fieldwork: 0, expedition: 0, commissionWait: 0, waiting: 0 };
+  const activityLog = createPacingActivity();
   let assignments = 0;
   let x = 0;
   let z = 0;
@@ -82,7 +83,7 @@ export function simulate(profile) {
   bus.on('terraform:stage', ({ stage, name }) => {
     resources.setStage(stage);
     water.setLevelInstant(STAGES[stage].lake);
-    trace.push({ stage, name, seconds: time - previousStageAt, cumulative: time,
+    trace.push({ stage, name, seconds: time - previousStageAt, cumulative: time, ...activityLog.finishPhase(),
       machines: Object.fromEntries(Object.keys(MACHINES).map((kind) => [kind, buildings.filter((b) => b.kind === kind).length]).filter(([, n]) => n)) });
     previousStageAt = time;
   });
@@ -91,7 +92,7 @@ export function simulate(profile) {
     for (let left = seconds; left > 1e-7;) {
       const dt = Math.min(left, 1);
       time += dt;
-      byActivity[activity] += dt;
+      activityLog.record(activity, dt);
       if (time > 60 * 60 * 7) throw new Error(`Profile stalled at ${STAGES[terraform.stage].name}`);
       sunlight = daylightAt((BALANCE.day.startsAt + time / BALANCE.day.length) % 1);
       grid.power = computePower(buildings, sunlight, terraform.stage, expeditions.perks);
@@ -268,5 +269,5 @@ export function simulate(profile) {
       advance(profile.routeGap, 'waiting');
     }
   }
-  return { seconds: trace.at(-1).cumulative, trace, trips, walkMeters, ore, deaths, byActivity, assignments, completedRoutes: expeditions.status().completed };
+  return { seconds: trace.at(-1).cumulative, trace, trips, walkMeters, ore, deaths, ...activityLog.summary(), assignments, completedRoutes: expeditions.status().completed };
 }

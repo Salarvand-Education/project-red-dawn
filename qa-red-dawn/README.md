@@ -10,6 +10,8 @@ npm run simulate
 npm run test:pacing # intentional red check until 3–5 h non-wait is reached
 ```
 
+The simulator reports each phase's non-wait time, travel, survival recovery, commission wait, idle wait, and longest continuous inactive stretch. A continuous wait can cross a stage transition in the route-wide report; each phase clips that stretch to its own boundaries. Non-wait includes travel and recovery; travel inside a field job or expedition stays in that activity. The strict target is unchanged.
+
 Browser: `npm run build && npm run preview`, then install Playwright for local testing with `npm install --no-save --package-lock=false playwright && npx playwright install chromium`. Run `node qa-red-dawn/browser-smoke.mjs` and `node qa-red-dawn/browser-expeditions.mjs`. The separate near-site browser exercise is `node qa-red-dawn/expedition-browser.mjs`. Set `PLAYWRIGHT_MODULE` to use a separately installed module or `CHROME_PATH` for a system Chrome. Port override: `RED_DAWN_URL`. Screenshots default to `artifacts/`; override with `RED_DAWN_SCREENSHOT_DIR`.
 
 | Requirement | Acceptance evidence |
