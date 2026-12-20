@@ -509,6 +509,9 @@
 #next-stage {float:right;margin-left:.25rem;color:#e9d4be}
 #urgent-guide {color:var(--warn)}
 #mission-details[open] summary {margin-bottom:.45rem}
+#stage-metric-meter:has(#stage-metric-readout:not([hidden])) {display:flex;align-items:center;gap:8px}
+#stage-metric-meter #stage-metric-readout {margin:0;flex:0 1 auto;max-width:73%}
+#stage-metric-meter:has(#stage-metric-readout:not([hidden])) #stage-progress {flex:1;min-width:36px;margin:0}
 #mission #expedition-panel {margin-top:.55rem;padding-top:.45rem;border-top:1px solid var(--hud-edge)}
 #mission #expedition-panel[data-idle=true] {display:none}
 #game-ui #compass {top:14px;left:50%;width:232px;min-width:0;background:none;border:0;padding:0;border-radius:0;color:#fff4e4;text-shadow:0 1px 5px #190a06,0 0 8px #190a06}

@@ -389,7 +389,23 @@ export class Hud {
     text(el('stage-index'), `${String(phase.stage + 1).padStart(2, '0')} / ${String(STAGES.length).padStart(2, '0')}`);
     text(el('stage-name'), phase.stageName);
     text(el('next-stage'), phase.nextStage ?? 'Planet complete');
-    el('stage-progress').value = phase.nextProgress;
+    const meter = el('stage-progress');
+    meter.value = phase.nextProgress;
+    const metricReadout = el('stage-metric-readout');
+    const showMetricReadout = Boolean(phase.nextStage) && !document.documentElement.classList.contains('rd-coop-on');
+    if (metricReadout.hidden === showMetricReadout) metricReadout.hidden = !showMetricReadout;
+    if (showMetricReadout) {
+      const full = phase.nextProgress >= 1;
+      const percent = full ? 100 : Math.min(99, Math.floor(phase.nextProgress * 100));
+      text(metricReadout, full ? 'Metric targets met. Check other stage requirements.' : `Metric progress: ${percent}%`);
+      const describedBy = full ? metricReadout.id : null;
+      if (meter.getAttribute('aria-describedby') !== describedBy) {
+        if (describedBy) meter.setAttribute('aria-describedby', describedBy);
+        else meter.removeAttribute('aria-describedby');
+      }
+    } else if (meter.hasAttribute('aria-describedby')) meter.removeAttribute('aria-describedby');
+    const meterLabel = showMetricReadout ? 'Next-stage metric progress' : 'Next stage progress';
+    if (meter.getAttribute('aria-label') !== meterLabel) meter.setAttribute('aria-label', meterLabel);
     const firstBuild = phase.stage === 0 && !(phase.built?.wind_turbine > 0);
     const goal = phase.inactive ? `Production paused while idle. Move or act to resume. ${phase.goal}` : phase.goal;
     text(el('objective-title'), firstBuild ? 'Build wind power' : 'Next objective');

@@ -52,7 +52,10 @@
       <details id="mission-details">
         <summary>Stage details <span id="next-stage" data-testid="next-stage">Blue Sky</span></summary>
         <div id="stage-readings" class="mission-scroll">
-          <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
+          <div id="stage-metric-meter">
+            <p id="stage-metric-readout" class="detail" hidden></p>
+            <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
+          </div>
           <p id="phase-goal" class="detail"></p>
           <p id="resource-guide" class="detail" hidden></p>
           <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
