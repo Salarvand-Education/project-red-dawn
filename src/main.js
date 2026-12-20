@@ -773,7 +773,9 @@ function createGame(hud, bus, engine, orbitScene) {
       bus.emit(result.ok ? 'audio:use' : 'audio:denied');
       const message = result.ok ? `Used ${ITEMS[result.id].name}` : result.id === 'field_ration'
         ? (stats.hunger.active ? 'Health and food are already full.' : 'No healing needed right now.') : `No ${ITEMS[result.id].name} left`;
-      hud.toast(message);
+      const compact = result.ok && result.id === 'oxygen_capsule' && input.touchUI && !orbitScene && !previewSlot && !build.isPlacing && !habitat.isPlacing &&
+        localFlags.get('coop-preview') !== '1' && window.matchMedia('(orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px), (orientation:portrait) and (500px <= height <= 560px) and (260px <= width <= 292px)').matches;
+      hud.toast(message, compact ? 'compact-capsule' : undefined);
     }
   }
 

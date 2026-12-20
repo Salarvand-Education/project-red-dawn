@@ -292,7 +292,18 @@ export class Hud {
   }
 
   toast(message, kind) {
-    const body = el('toast');
+    let body = el('toast');
+    if (kind === 'compact-capsule') {
+      // The inline notice needs one line between the live suit card and the movement stick.
+      // Use the normal status if dense telemetry fills that lane.
+      const telemetry = el('telemetry').getBoundingClientRect();
+      const stick = el('joystick').getBoundingClientRect();
+      const gap = innerHeight > innerWidth ? telemetry.left - stick.right : stick.top - telemetry.bottom;
+      if (gap >= 15) body = el('capsule-toast');
+      else kind = undefined;
+    }
+    if (this.toastBody && this.toastBody !== body) this.toastBody.hidden = true;
+    this.toastBody = body;
     if (kind) body.dataset.kind = kind;
     else delete body.dataset.kind;
     text(body, message);

@@ -49,7 +49,7 @@ try {
       const before=await inspect(page);
       assert.equal(before.focus,'slot-1');
       await page.keyboard.press('Enter');
-      await page.locator('#toast').filter({hasText:'Used Oxygen Capsule'}).waitFor();
+      await page.locator('#toast:not([hidden]),#capsule-toast:not([hidden])').filter({hasText:'Used Oxygen Capsule'}).waitFor();
       const once=await inspect(page);
       assert.match(once.buttons[0].label,/1 available/);
       assert.ok(parseInt(once.oxygen)>parseInt(before.oxygen));
