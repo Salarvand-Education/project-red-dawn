@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { seatOnTerrain } from './seatOnTerrain.js';
+import { COLLISION_HULL_LAYER } from './CollisionLayers.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRidgeModel } from './RidgeModel.js';
 import { buildScree } from './Scree.js';
@@ -280,6 +281,7 @@ export class Props {
     // The original geometry and matrices still drive terrain-edge collisions.
     const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ visible: false }), count);
     mesh.name = 'DistantRidges';
+    mesh.layers.set(COLLISION_HULL_LAYER);
     const strata = new THREE.InstancedMesh(makeRidgeModel(geometry), material, count);
     strata.name = 'DistantRidgeStrata';
     strata.instanceMatrix = mesh.instanceMatrix;

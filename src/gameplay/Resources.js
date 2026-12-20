@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { seatOnTerrain } from '../world/seatOnTerrain.js';
+import { COLLISION_HULL_LAYER } from '../world/CollisionLayers.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeOreModel } from '../world/OreModels.js';
 import { reserveOrbitOre } from '../world/OrbitOreLayout.js';
@@ -220,6 +221,7 @@ export class Resources {
 
       const mesh = new THREE.InstancedMesh(geometry, collisionMaterial, typeNodes.length);
       mesh.name = `ResourceNodes_${type}`;
+      mesh.layers.set(COLLISION_HULL_LAYER);
       mesh.visible = (def.stage ?? 0) <= this.stage;
       const renderMesh = new THREE.InstancedMesh(makeOreModel(type, geometry.boundingBox), material, typeNodes.length);
       renderMesh.name = `OreModel_${type}`;
@@ -259,6 +261,7 @@ export class Resources {
     }
 
     this._raycaster = new THREE.Raycaster();
+    this._raycaster.layers.set(COLLISION_HULL_LAYER);
     this._raycaster.far = REACH + 0.5;
     this._pickProxy = new THREE.Mesh(this.meshes[0].geometry, collisionMaterial);
     this._pickIdentity = new THREE.Matrix4();

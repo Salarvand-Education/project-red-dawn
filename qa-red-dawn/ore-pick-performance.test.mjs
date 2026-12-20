@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { Raycaster, Scene, Vector3 } from 'three';
 import { Resources } from '../src/gameplay/Resources.js';
+import { COLLISION_HULL_LAYER } from '../src/world/CollisionLayers.js';
 import { Terrain } from '../src/world/Terrain.js';
 import { VesperTerrain, VESPER_ORE } from '../src/world/VesperTerrain.js';
 
@@ -17,6 +18,7 @@ function setup(vesper = false) {
 // Oracle: the exact original raycaster, including its stable hit ordering.
 function reference(resources) {
   const raycaster = new Raycaster();
+  raycaster.layers.set(COLLISION_HULL_LAYER);
   return (origin, direction, reach) => {
     raycaster.ray.set(origin,direction);
     raycaster.far = reach + .5;
