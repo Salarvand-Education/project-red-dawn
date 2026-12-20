@@ -593,6 +593,21 @@
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-materials :is(th,td) {padding-block:3px}
 }
 
+/* Keep the first material rows readable in ultra-short views without shrinking tap targets. */
+@media (orientation:landscape) and (min-width:500px) and (max-height:294px), (orientation:portrait) and (min-height:500px) and (max-width:294px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] .menu-header {padding-block:2px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail {padding-block:4px;row-gap:4px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-footer {padding-top:2px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-spec > h3 {font-size:1rem}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] #build-detail .build-materials :is(th,td) {padding-block:1px;line-height:1.15}
+}
+@media (orientation:landscape) and (min-width:500px) and (max-height:294px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build][open] {height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}
+}
+@media (orientation:portrait) and (min-height:500px) and (max-width:294px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build][open] {height:calc(100dvw - 16px);max-height:calc(100dvw - 16px)}
+}
+
 .build-spec .build-kicker {margin:8px 0 4px;color:var(--menu-warm);font:700 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .build-spec h3 {margin:0;font-size:clamp(1.32rem,2.8vw,2.15rem);line-height:1.1;letter-spacing:-.05em}
 .build-spec .build-description {color:#d3dfdb;font-size:.8rem;margin:6px 0 0}
