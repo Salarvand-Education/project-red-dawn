@@ -179,7 +179,9 @@ function createGame(hud, bus, engine, orbitScene) {
   const vesper = worldId === VESPER_WORLD;
   if (orbitScene) canvas.dataset.orbitWorld = worldId;
   if (vesper) element('hud-brand').querySelector('b').textContent = 'VESPER BASIN';
-  const input = new InputManager(canvas, bus);
+  const input = new InputManager(canvas, bus, {
+    nativeHudTab: target => !orbitScene && !crew.active && target?.matches?.('#game-ui :is(button,summary)'),
+  });
   const audio = new AudioManager(bus);
   const saves = new SaveManager({storageKey: previewSlot});
   let exploration = newRuinState();

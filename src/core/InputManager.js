@@ -9,9 +9,10 @@ const MOUSE_DRAG_THRESHOLD = 4; // CSS pixels; smaller movements are click jitte
  * broadcast on the EventBus as 'input:action' plus 'input:*' lifecycle events.
  */
 export class InputManager {
-  constructor(canvas, bus) {
+  constructor(canvas, bus, { nativeHudTab = () => false } = {}) {
     this.canvas = canvas;
     this.bus = bus;
+    this.nativeHudTab = nativeHudTab;
 
     this.active = false;
     this.keys = new Set();
@@ -49,6 +50,7 @@ export class InputManager {
       if (!this.active || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
           event.target?.closest?.('input,textarea,select,[contenteditable=true]')) return;
       const code = keyCode(event);
+      if (code === 'Tab' && this.touchUI && this.nativeHudTab(event.target)) return;
       if (code === 'KeyE') {
         event.preventDefault();
         const alreadyHeld = this.keys.has(code);

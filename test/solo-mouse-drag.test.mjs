@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { InputManager } from '../src/core/InputManager.js';
 
-function inputFixture() {
+function inputFixture(options) {
   globalThis.window = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) });
   globalThis.document = Object.assign(new EventTarget(), { body: { classList: { toggle() {} } }, pointerLockElement: null });
   const canvas = new EventTarget();
   const events = [];
-  const input = new InputManager(canvas, { emit: (...data) => events.push(data) });
+  const input = new InputManager(canvas, { emit: (...data) => events.push(data) }, options);
   input.setActive(true);
   const press = (x = 200, y = 150) => input._onMouseDown({ button: 0, clientX: x, clientY: y, preventDefault() {} });
   const release = (target = canvas) => input._onMouseUp({ button: 0, target });
@@ -79,4 +79,27 @@ test('a pointer-lock reacquisition does not turn the initial drag into an intera
   release();
   assert.equal(input.consume('interact'), false);
   assert.equal(input.isInteractHeld(), false);
+});
+
+
+test('touch HUD Tab moves focus without removing gameplay inventory shortcuts', () => {
+  const hudButton = {};
+  const { input, canvas } = inputFixture({ nativeHudTab: target => target === hudButton });
+  const press = (code, target, shiftKey = false) => {
+    let prevented = false;
+    input._onKeyDown({ code, target, shiftKey, preventDefault() { prevented = true; } });
+    input._onKeyUp({ code });
+    return prevented;
+  };
+  input.setTouchMode('on');
+  assert.equal(press('Tab', hudButton), false);
+  assert.equal(press('Tab', hudButton, true), false);
+  assert.equal(input.consume('inventory'), false);
+  assert.equal(press('Tab', canvas), true);
+  assert.equal(input.consume('inventory'), true);
+  assert.equal(press('KeyI', hudButton), false);
+  assert.equal(input.consume('inventory'), true);
+  input.setTouchMode('off');
+  assert.equal(press('Tab', hudButton), true);
+  assert.equal(input.consume('inventory'), true);
 });

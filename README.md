@@ -29,7 +29,7 @@ This source base reconstructs the solo web playtest features at Pages revision `
 ## Play
 
 - WASD: move. Mouse capture or drag: look. Space: jump. Shift: sprint.
-- Hold E: mine. E: use a station or place a structure. B: build. R: reset view (rotate while placing). L: flashlight. F: remove a structure. I or Tab: inventory.
+- Hold E: mine. E: use a station or place a structure. B: build. R: reset view (rotate while placing). L: flashlight. F: remove a structure. I or Tab: inventory. On a focused solo touch HUD control, Tab moves focus instead.
 - X: Expeditions. C: log the current action or open the choices. G: submit stage survey materials. J: claim an optional field assignment. 1/2: use oxygen or water.
 - Esc: pause. Touch and click controls are available in the HUD. The world clock stops while paused or the tab is hidden.
 
