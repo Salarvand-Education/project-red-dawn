@@ -1,5 +1,5 @@
 import { ITEMS, CONSUMABLE_IDS } from '../player/Inventory.js';
-import { gridPriorityRows } from './GridPriorityPanel.js';
+import { renderGridPriority } from './GridPriorityPanel.js';
 import { HUNGER_MODES } from '../player/Hunger.js';
 import { authoredRuinRow } from './AuthoredRuinMap.js';
 import { surveyWreckRow } from './SurveyWreckMap.js';
@@ -767,7 +767,7 @@ export class Hud {
           controls.find(button => button.closest('.item')?.dataset.testid === rowId) ?? el('close-menu')).focus({ preventScroll: true });
       }
     } else if (kind === 'grid') {
-      list.replaceChildren(...gridPriorityRows(this.actions.gridView?.(), this.actions.gridAction));
+      renderGridPriority(list, this.actions.gridView?.(), this.actions.gridAction);
     } else if (kind === 'retrofit') {
       list.replaceChildren(...this.retrofitRows(this.actions.retrofitView?.()));
     } else list.replaceChildren();
