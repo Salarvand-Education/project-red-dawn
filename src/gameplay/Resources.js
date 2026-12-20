@@ -141,6 +141,8 @@ export class Resources {
     scene.add(this.group);
 
     this.meshes = [];
+    this._meshByType = new Map();
+    this._matrixScratch = new THREE.Object3D();
     this.nodes = [];
     this._respawnPending = false;
     this.stage = 0;
@@ -252,6 +254,7 @@ export class Resources {
 
       this.group.add(mesh);
       this.meshes.push(mesh);
+      this._meshByType.set(type, mesh);
       this.nodes.push(...typeNodes);
     }
 
@@ -349,21 +352,24 @@ export class Resources {
   }
 
   _setNodeMatrix(node) {
-    const mesh = this.meshes.find((m) => m.userData.type === node.type);
+    const mesh = this._meshByType.get(node.type);
     if (!mesh) return;
-    const dummy = new THREE.Object3D();
+    const dummy = this._matrixScratch;
     if (node.alive) {
       dummy.position.set(node.x, node.y, node.z);
       dummy.rotation.set(0, node.rot, 0);
       dummy.scale.setScalar(node.scale);
     } else {
       dummy.position.set(node.x, node.y - 50, node.z);
+      dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(0.0001);
     }
     dummy.updateMatrix();
     mesh.setMatrixAt(node.index, dummy.matrix);
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
+    // The original sphere covers every live mining hull. Depleted instances
+    // are moved off-world and ignored by pick() until their original spawn
+    // transform is restored, so they do not need to expand that bound.
   }
 
   update(dt, elapsed) {
