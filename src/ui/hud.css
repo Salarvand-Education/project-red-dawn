@@ -1124,6 +1124,23 @@
   }
 }
 
+/* Compact solo notices stay clear of the reticle and the live world prompt. */
+@media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #toast {
+    top:auto;bottom:calc(50% + 24px);z-index:3;pointer-events:none;
+    max-width:min(280px,max(120px,calc(var(--touch-width) - 2 * (max(var(--touch-left),var(--touch-right)) + 182px))));
+    overflow-wrap:anywhere;font-size:.72rem;line-height:1.35;transition:opacity .62s ease-out;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #toast[data-fading] {opacity:0}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#placement-controls:not([hidden]),#mission-details[open]) #toast {
+    inset:var(--touch-panel-top) var(--touch-right) auto auto;transform:none;
+    max-width:min(176px,calc(var(--touch-width) * .23 - var(--touch-right)));
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  html.phone-landscape .show-touch #game-ui #toast {transition:none}
+}
+
 /* Local recovery controls keep the current title and independent Online slot. */
 #landing .landing-actions #continue-recovery {background:#211f1c;color:#f2dbc5;border-color:#9c735a;box-shadow:none}
 #save-notice {margin:.45rem 0;color:#ffd6ad;font-size:.8rem}

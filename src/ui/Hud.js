@@ -116,6 +116,7 @@ export class Hud {
     this.power = null;
     this.prompt = null;
     this.toastTimer = 0;
+    this.toastFadeTimer = 0;
     this.selectedBuild = 'wind_turbine';
     this.selectedInventory = null;
     this.selectedRecipe = CRAFT_ORDER[0];
@@ -281,7 +282,10 @@ export class Hud {
     text(body, message);
     if (this.mode === 'menu' && this.menu === 'expedition') this.menuMessage(message);
     body.hidden = false;
+    delete body.dataset.fading;
+    clearTimeout(this.toastFadeTimer);
     clearTimeout(this.toastTimer);
+    this.toastFadeTimer = setTimeout(() => { body.dataset.fading = 'true'; }, 3650);
     this.toastTimer = setTimeout(() => { body.hidden = true; }, 4300);
   }
 
