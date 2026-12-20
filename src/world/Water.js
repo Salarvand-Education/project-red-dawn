@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+const WAVE_SEGMENTS = 36;
+const WAVE_SIDE = WAVE_SEGMENTS + 1;
+
 /**
  * Rising low-poly water plane for Stage 3. It starts hidden below the lowest
  * valley and rises into the basins as the terraform target grows.
@@ -24,11 +27,12 @@ export class Water {
     this.lowLevel = minH - 0.25;
     this.highLevel = Math.max(this.lowLevel + 0.5, -0.7);
 
-    const segments = 36;
-    const geometry = new THREE.PlaneGeometry(176, 176, segments, segments);
+    const geometry = new THREE.PlaneGeometry(176, 176, WAVE_SEGMENTS, WAVE_SEGMENTS);
     geometry.rotateX(-Math.PI / 2);
     this.geometry = geometry;
     this.basePositions = new Float32Array(geometry.attributes.position.array);
+    this.waveX = new Float64Array(WAVE_SIDE);
+    this.waveZ = new Float64Array(WAVE_SIDE);
 
     const material = new THREE.MeshStandardMaterial({
       name: 'WaterMaterial',
@@ -89,15 +93,20 @@ export class Water {
     const arr = attr.array;
     const base = this.basePositions;
     const amp = 0.05 + 0.09 * this.levelT;
-    for (let i = 0; i < arr.length; i += 3) {
-      const x = base[i];
-      const z = base[i + 2];
-      arr[i + 1] =
-        Math.sin(x * 0.18 + elapsed * 1.1) * amp +
-        Math.cos(z * 0.15 - elapsed * 0.8) * amp +
-        Math.sin((x + z) * 0.09 + elapsed * 0.6) * amp * 0.7;
+    const waveX = this.waveX, waveZ = this.waveZ;
+    // PlaneGeometry is a regular grid: the x wave is identical down each
+    // column and the z wave is identical across each row.
+    for (let i = 0; i < WAVE_SIDE; i++) {
+      waveX[i] = Math.sin(base[i * 3] * 0.18 + elapsed * 1.1) * amp;
+      waveZ[i] = Math.cos(base[i * WAVE_SIDE * 3 + 2] * 0.15 - elapsed * 0.8) * amp;
+    }
+    let i = 0;
+    for (let row = 0; row < WAVE_SIDE; row++) for (let col = 0; col < WAVE_SIDE; col++, i += 3) {
+      const x = base[i], z = base[i + 2];
+      arr[i + 1] = waveX[col] + waveZ[row] + Math.sin((x + z) * 0.09 + elapsed * 0.6) * amp * 0.7;
     }
     attr.needsUpdate = true;
-    this.geometry.computeVertexNormals();
+    // Flat shading derives the face normal from view-space derivatives.
+    if (!this.mesh.material.flatShading) this.geometry.computeVertexNormals();
   }
 }
