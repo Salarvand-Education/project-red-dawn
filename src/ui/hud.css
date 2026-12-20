@@ -1148,9 +1148,12 @@
 
 /* Keep compact solo catalog controls large enough to tap without changing the pane scrolls. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
-  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] :is(.menu-tabs button,#build-list .catalog-row,#select-structure) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=build] :is(.menu-tabs button,#build-list .catalog-row,#select-structure),
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=inventory] :is(.menu-tabs button,#item-catalog .catalog-row) {
     min-height:44px;
   }
+  /* Recover the detail space used by the taller Inventory tabs. */
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=inventory] #item-detail {padding-block:5px}
 }
 
 /* Match the two-row touch quickbar breakpoint in both orientations. */
