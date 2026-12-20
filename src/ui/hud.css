@@ -1093,6 +1093,28 @@
   html.phone-landscape .show-touch #game-ui #quickbar :is(#shortcuts,#hotbar) button {min-height:40px;border-radius:10px}
 }
 
+/* In the shortest views, share a row instead of placing Stage details over the touch pad. */
+@media (orientation:landscape) and (min-width:500px) and (max-height:292px),
+       (orientation:portrait) and (min-height:500px) and (max-width:292px) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) {
+    --rd-first-objective-width:min(240px,calc(var(--touch-width) * .5 - var(--touch-right) - 16px));
+    width:var(--rd-first-objective-width);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:2px 8px;padding-bottom:2px;
+  }
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) :is(#mission-overview,#mission-objective) {display:contents}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #stage-name {grid-column:1/-1;margin:0}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #objective-build {min-height:44px;margin:0;padding:2px 5px;white-space:normal;line-height:1.12}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) .objective-build-goal {font-size:.78rem;line-height:1.1}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #objective-build > [aria-hidden=true] {display:none}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #mission-details {margin:0;border:0}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #mission-details summary {min-height:44px;align-content:center;gap:2px 4px;padding:0 3px;font-size:.67rem}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #next-stage {margin:0 0 0 9px}
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #urgent-guide:not([hidden]) {
+    position:absolute;right:calc(100% + 8px);top:0;
+    width:max-content;max-width:max(88px,calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-first-objective-width) - min(154px,calc(var(--touch-width) * .32)) - 16px));
+    margin:0;padding:5px 8px;overflow-wrap:anywhere;border:1px solid var(--hud-edge);border-radius:8px;background:#261d19f2;pointer-events:none;
+  }
+}
+
 /* Match the two-row touch quickbar breakpoint in both orientations. */
 @media (orientation:landscape) and (max-width:800px) and (max-height:560px), (orientation:portrait) and (max-width:560px) and (max-height:800px) {
   html.phone-landscape .show-touch #game-ui:has(#placement-controls:not([hidden])) {
