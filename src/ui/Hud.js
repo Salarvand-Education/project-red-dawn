@@ -617,7 +617,7 @@ export class Hud {
     this.suit = data;
     const capacity = data.oxygenCapacity ?? BALANCE.survival.vitalsMax;
     const localSolo = Boolean(this.actions?.canRetainLocalSoloFocus?.());
-    for (const id of ['hydration', 'health']) this.meter(id, data[id]);
+    for (const id of ['hydration', 'health']) this.meter(id, data[id], localSolo);
     const hydration = el('hydration');
     const hydrating = Boolean(localSolo && data.podHydrationRefilling);
     el('hydration-number').toggleAttribute('data-refilling', hydrating);
