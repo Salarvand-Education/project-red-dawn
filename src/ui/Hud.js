@@ -695,7 +695,8 @@ export class Hud {
       const {row,value,meter,warning}=this.hungerMeter;
       row.hidden=!status;
       if (status) {
-        const shown=Math.round(status.food);
+        const rounded = Math.round(status.food);
+        const shown = status.food < 100 && this.actions?.canRetainLocalSoloFocus?.() ? Math.min(99, rounded) : rounded;
         text(value,status.low ? `Low ${shown}%` : `${shown}%`);
         meter.value=status.food;
         row.dataset.state=status.low ? 'low' : 'normal';
