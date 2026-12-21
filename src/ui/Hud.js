@@ -616,10 +616,9 @@ export class Hud {
   updateVitals(data) {
     this.suit = data;
     const capacity = data.oxygenCapacity ?? BALANCE.survival.vitalsMax;
-    this.meter('oxygen', 100 * data.oxygen / capacity);
+    const localSolo = Boolean(this.actions?.canRetainLocalSoloFocus?.());
     for (const id of ['hydration', 'health']) this.meter(id, data[id]);
     const hydration = el('hydration');
-    const localSolo = Boolean(this.actions?.canRetainLocalSoloFocus?.());
     const hydrating = Boolean(localSolo && data.podHydrationRefilling);
     el('hydration-number').toggleAttribute('data-refilling', hydrating);
     const cutoff = BALANCE.survival.waterRecoveryBelow;
@@ -635,11 +634,21 @@ export class Hud {
       if (!hydration.hasAttribute('aria-describedby')) hydration.setAttribute('aria-describedby', 'hydration-help');
     } else if (hydration.hasAttribute('aria-describedby')) hydration.removeAttribute('aria-describedby');
     const oxygen = el('oxygen');
-    const quantity = `${Math.round(data.oxygen)} of ${capacity} oxygen units`;
+    const percent = 100 * data.oxygen / capacity;
+    const wholeUnits = Math.round(data.oxygen);
+    const nearlyFull = localSolo && data.oxygen < capacity &&
+      (data.oxygenTankTier ? wholeUnits === capacity : Math.round(percent) === 100);
     if (data.oxygenTankTier) {
-      oxygen.setAttribute('aria-valuetext', quantity);
-      text(el('oxygen-number'), `${Math.round(data.oxygen)}/${capacity}`);
-    } else oxygen.removeAttribute('aria-valuetext');
+      oxygen.value = percent;
+      text(el('oxygen-number'), `${nearlyFull ? capacity - 1 : wholeUnits}/${capacity}`);
+    } else this.meter('oxygen', percent, nearlyFull);
+    const details = nearlyFull ? 'oxygen-capacity-help oxygen-note' : 'oxygen-note';
+    if (nearlyFull) text(el('oxygen-capacity-help'), `Nearly full. Capacity: ${capacity} oxygen units.`);
+    if (oxygen.getAttribute('aria-describedby') !== details) oxygen.setAttribute('aria-describedby', details);
+    const quantity = !nearlyFull && data.oxygenTankTier ? `${wholeUnits} of ${capacity} oxygen units` : '';
+    if (quantity) {
+      if (oxygen.getAttribute('aria-valuetext') !== quantity) oxygen.setAttribute('aria-valuetext', quantity);
+    } else if (oxygen.hasAttribute('aria-valuetext')) oxygen.removeAttribute('aria-valuetext');
     const low = data.oxygen < BALANCE.survival.warningBelow.oxygen;
     oxygen.parentElement.dataset.state = data.inSafeZone ? 'refill' : low ? 'low' : 'normal';
     const sustained=document.documentElement.classList.contains('rd-coop-on')&&this.phase?.oxygenSustained===true;
