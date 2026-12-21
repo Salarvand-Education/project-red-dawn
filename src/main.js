@@ -373,6 +373,7 @@ function createGame(hud, bus, engine, orbitScene) {
   world.blocksMove = (fx,fz,x,z,feetY) => routeBlocked(fx,fz,x,z) || habitat.layout.blocks(fx,fz,x,z,feetY);
   bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
+    fieldDepositName: id => mode === 'play' && canRetainLocalSoloFocus() ? ITEMS[id]?.name : null,
     showFieldGridReading: () => mode === 'play' && canRetainLocalSoloFocus(),
     fieldMachineName: kind => canRetainLocalSoloFocus() ? STRUCTURES[kind]?.name : null,
     requirePoweredFieldRefill: canRetainLocalSoloFocus,

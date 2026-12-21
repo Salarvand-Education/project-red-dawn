@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {STAGES} from '../src/gameplay/TerraformBalance.js';
+import {ITEMS} from '../src/player/Inventory.js';
+import {createGame} from './harness.mjs';
+
+test('shoreline sample shows carried stock only when short in local solo; unchanged settlement',()=>{
+  const {terra,inventory,bus,pose}=createGame();
+  pose(28,11);
+  terra.restore({schema:1,stage:3,values:{...Object.assign({},...STAGES.slice(0,3).map(s=>s.gate)),oxygen:1290,biomass:910},fieldJobsDone:[]});
+  let report;bus.on('terraform:stats',state=>{report=state.fieldJob;});
+  inventory.restore({items:{silicon:4}});
+  terra.options.fieldDepositName=id=>ITEMS[id]?.name;
+  terra.publish();
+  assert.equal(report.title,'Take a dry shoreline soil sample');
+  assert.equal(report.ready,false);
+  assert.match(report.detail,/Nutrient Clay carried: 0\/2\./);
+  assert.equal(terra.completeFieldJob(),false);
+  inventory.add('nutrient',1);terra.publish();
+  assert.equal(report.ready,false);
+  assert.match(report.detail,/Nutrient Clay carried: 1\/2\./);
+  terra.options.fieldDepositName=()=>null;terra.publish();
+  assert.equal(report.ready,false);
+  assert.match(report.detail,/Bring 2 nutrient\./);
+  terra.options.fieldDepositName=id=>ITEMS[id]?.name;
+  inventory.add('nutrient',1);terra.publish();
+  assert.equal(report.ready,true);
+  assert.doesNotMatch(report.detail,/carried/);
+  assert.equal(terra.completeFieldJob(),true);
+  assert.deepEqual(terra.fieldJobsDone,[1]);
+  assert.equal(inventory.count('nutrient'),4);
+  assert.equal(inventory.count('silicon'),7);
+});

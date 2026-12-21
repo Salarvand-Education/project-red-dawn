@@ -113,8 +113,16 @@ export class Terraforming {
       const name = this.fieldCountsSampled ? this.options.fieldMachineName?.(kind) : null;
       check(false, name ? `${name} installed: ${installed}/${n}.` : `Install ${n} ${kind.replaceAll('_', ' ')}.`);
     }
-    if (job.deposit) check(this.inventory?.canAfford(job.deposit),
-      `Bring ${Object.entries(job.deposit).map(([id, n]) => `${n} ${id}`).join(', ')}.`);
+    if (job.deposit && !this.inventory?.canAfford(job.deposit)) {
+      const required = Object.entries(job.deposit);
+      const shortfalls = required.flatMap(([id, needed]) => {
+        const carried = this.inventory?.count?.(id);
+        if (!Number.isFinite(carried) || carried >= needed) return [];
+        const name = this.options.fieldDepositName?.(id);
+        return name ? [`${name} carried: ${carried}/${needed}.`] : [];
+      });
+      check(false, shortfalls.length ? shortfalls.join(' ') : `Bring ${required.map(([id, n]) => `${n} ${id}`).join(', ')}.`);
+    }
     const protectedReward = this.options.protectFieldRewards?.() === true;
     const fit = ready && protectedReward ? this.inventory?.exchange({ debit: job.deposit, credit: job.reward }, { dryRun: true }) : null;
     const rewardFull = fit?.reason === 'output_full' ? fit.item : undefined;
