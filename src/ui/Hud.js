@@ -215,6 +215,7 @@ export class Hud {
     });
     this.bus.on('inventory:changed', () => {
       this.updateHotbar();
+      if (this.suit?.health < BALANCE.survival.warningBelow.health) this.updateHealthDescription(this.suit);
       if (this.phase) this.updateSurvey();
       if (this.mode === 'menu') this.renderMenu();
     });
@@ -665,13 +666,22 @@ export class Hud {
       : this.daylight === 0 ? 'Night increases oxygen use' : 'Return to the pod to refill';
     text(note, advice);
     this.updateHunger(data.hunger);
-    const health = el('health');
     const recovering = Boolean(localSolo && data.healthRecovering);
     el('health-number').toggleAttribute('data-recovering', recovering);
+    this.updateHealthDescription(data);
+  }
+
+  updateHealthDescription(data) {
+    const health = el('health');
+    const localSolo = Boolean(this.actions?.canRetainLocalSoloFocus?.());
+    const recovering = Boolean(localSolo && data.healthRecovering);
     if (localSolo) {
       const { oxygen, hydration } = BALANCE.survival.regenerateAbove;
+      const lowHealth = data.health < BALANCE.survival.warningBelow.health;
+      const ration = lowHealth && this.inventory?.count('field_ration') === 0 ? 'No Field Rations left.' : 'A Field Ration can restore health.';
+      const urgency = lowHealth ? 'Health is low. ' : '';
       text(el('health-help'), recovering ? 'Health is recovering over time.'
-        : `A Field Ration can restore health. To recover over time, keep oxygen above ${oxygen} units and hydration above ${hydration}%, and avoid taking damage.`);
+        : `${urgency}${ration} To recover over time, keep oxygen above ${oxygen} units and hydration above ${hydration}%, and avoid taking damage.`);
       if (!health.hasAttribute('aria-describedby')) health.setAttribute('aria-describedby','health-help');
     } else if (health.hasAttribute('aria-describedby')) health.removeAttribute('aria-describedby');
   }
