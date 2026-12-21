@@ -617,7 +617,8 @@ export class Hud {
     this.suit = data;
     const capacity = data.oxygenCapacity ?? BALANCE.survival.vitalsMax;
     const localSolo = Boolean(this.actions?.canRetainLocalSoloFocus?.());
-    for (const id of ['hydration', 'health']) this.meter(id, data[id], localSolo);
+    this.meter('hydration', data.hydration, localSolo);
+    this.meter('health', data.health, localSolo, localSolo);
     const hydration = el('hydration');
     const hydrating = Boolean(localSolo && data.podHydrationRefilling);
     el('hydration-number').toggleAttribute('data-refilling', hydrating);
@@ -736,11 +737,13 @@ export class Hud {
     el('pause-actions').querySelector('.game-settings').after(group);
   }
 
-  meter(id, value, reserveFull = false) {
+  meter(id, value, reserveFull = false, showPositiveFloor = false) {
     const amount = value ?? 0;
     el(id).value = amount;
     const rounded = Math.round(amount);
-    text(el(`${id}-number`), `${reserveFull && amount < 100 ? Math.min(99, rounded) : rounded}%`);
+    const percent = showPositiveFloor && amount > 0 && rounded === 0 ? '<1%'
+      : `${reserveFull && amount < 100 ? Math.min(99, rounded) : rounded}%`;
+    text(el(`${id}-number`), percent);
   }
 
   updateFuel(fuel, unlocked, lowInFlight = false, recharging = false) {
