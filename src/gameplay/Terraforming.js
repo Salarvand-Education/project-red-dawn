@@ -101,6 +101,9 @@ export class Terraforming {
       ? 'Try again around 12:00 on the field clock for full daylight.'
       : 'Run the check in full daylight.');
     if (job.darkness !== undefined) check(daylight <= job.darkness, 'Run the check at night.');
+    if (job.noActiveSolar && daylight <= job.darkness && this.options.requireNoActiveSolarField?.() === true) {
+      check(!this.buildSystem.hasActiveSolarOutput(daylight), 'Wait until solar panels stop generating.');
+    }
     let generatorProgress = null;
     if (job.generators) {
       const total = this.buildSystem.buildings.filter(({ kind }) => machineUnlocked(kind, this.stage) && MACHINES[kind].powerProduce > 0).length;

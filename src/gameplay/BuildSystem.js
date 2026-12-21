@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { STRUCTURES, createStructure, createGhost, computePower } from './Machines.js';
+import { STRUCTURES, createStructure, createGhost, computePower, generatorOutput } from './Machines.js';
 import { STRUCTURE_COSTS } from './Recipes.js';
 import { factorForLoad, hasPriorityAllocation } from './GridPriorityRuntime.js';
 import { ITEMS } from '../player/Inventory.js';
 import { BALANCE, machineUnlocked, STAGES } from './TerraformBalance.js';
-import { drillRetrofitMode, retrofitResearchLock, RETROFIT_BENCH } from './MachineRetrofits.js';
+import { drillRetrofitMode, projectMachineDefinition, retrofitResearchLock, RETROFIT_BENCH } from './MachineRetrofits.js';
 
 const { distance: PLACE_DISTANCE, maxSlope: MAX_SLOPE, worldLimit: WORLD_LIMIT,
   podClearance: POD_CLEAR_RADIUS, separation, playerClearance } = BALANCE.build;
@@ -132,6 +132,14 @@ export class BuildSystem {
     if (!this.inventory.canAfford(cost)) return { valid: false, reason: 'Not enough materials' };
     const automation = this.world.automationPlacement?.(kind, x, z);
     return { valid: automation?.ok ?? true, reason: automation?.text ?? '' };
+  }
+
+  hasActiveSolarOutput(daylight) {
+    const kind = 'solar_panel';
+    if (!machineUnlocked(kind, this.stage)) return false;
+    const bonus = this.world.getExpeditionPerks?.()?.generator?.[kind] ?? 0;
+    return this.buildings.some(building => building.kind === kind &&
+      generatorOutput(projectMachineDefinition(building, STRUCTURES[kind]), daylight, bonus) > 0);
   }
 
   sampleGrid(daylight, capture = this.world.gridPriorityEnabled?.() === true) {

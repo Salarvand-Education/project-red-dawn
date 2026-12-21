@@ -120,7 +120,7 @@ export const FIELD_JOBS = [
   ],
   [
     { title: 'Survey the sheltered biosphere plot', at: 0.18, zone: [41, -51], needs: { ecosystem_array: 1 }, reward: { oxygen_capsule: 3, water_bottle: 2 }, credit: 0.027 },
-    { title: 'Maintain the arrays without solar power', at: 0.49, darkness: 0.16, power: 0.92, needs: { ecosystem_array: 3 }, reward: { spore: 4, cobalt: 2 }, credit: 0.034 },
+    { title: 'Maintain the arrays without solar power', at: 0.49, darkness: 0.16, power: 0.92, noActiveSolar: true, needs: { ecosystem_array: 3 }, reward: { spore: 4, cobalt: 2 }, credit: 0.034 },
     { title: 'Validate the cross-basin habitat', at: 0.74, zone: [48, 28], reward: { titanium: 4, magnesium: 3 }, credit: 0.037 },
   ],
   [],
