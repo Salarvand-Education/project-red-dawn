@@ -59,7 +59,7 @@ try {
     assert.deepEqual(daySave.inventory.items,{cobalt:3,silicate:3,magnesium:3});
     // Start night with a charged fixture; unit tests separately cover full charge time.
     await load({...daySave,environment:night,gridBattery:{...daySave.gridBattery,energy:120}});
-    await waitText('#power-status-note','+4 kW');
+    await waitText('#power-status-note','4 kW out');
     await waitText('#power-number','4 / 4 kW');
     await page.screenshot({path:resolve(output,`red-dawn-grid-battery-${label}-night.png`)});
     const nightSave=await save();

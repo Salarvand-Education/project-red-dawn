@@ -1,3 +1,4 @@
+const isSprintShift = code => code === 'ShiftLeft' || code === 'ShiftRight';
 const MOUSE_DRAG_THRESHOLD = 4; // CSS pixels; smaller movements are click jitter.
 
 /**
@@ -9,11 +10,15 @@ const MOUSE_DRAG_THRESHOLD = 4; // CSS pixels; smaller movements are click jitte
  * broadcast on the EventBus as 'input:action' plus 'input:*' lifecycle events.
  */
 export class InputManager {
-  constructor(canvas, bus, { nativeHudTab = () => false, nativeSupplySpace = () => false } = {}) {
+  constructor(canvas, bus, { nativeHudTab = () => false, nativeSupplySpace = () => false, canUseSprintToggle = () => false } = {}) {
     this.canvas = canvas;
     this.bus = bus;
     this.nativeHudTab = nativeHudTab;
     this.nativeSupplySpace = nativeSupplySpace;
+    this.canUseSprintToggle = canUseSprintToggle;
+    this.sprintToggle = false;
+    this.sprintLatched = false;
+    this.sprintTap = null;
     this.pointerSinceTab = false;
 
     this.active = false;
@@ -49,9 +54,11 @@ export class InputManager {
       return event.code || '';
     };
     this._onKeyDown = (event) => {
+      const code = keyCode(event);
+      // A Shift chord such as Shift+Tab is not a standalone sprint tap.
+      if (this.sprintTap && code !== this.sprintTap && !event.repeat) this.sprintTap = null;
       if (!this.active || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
           event.target?.closest?.('input,textarea,select,[contenteditable=true]')) return;
-      const code = keyCode(event);
       if (code === 'Tab') {
         this.pointerSinceTab = false;
         if (this.touchUI && this.nativeHudTab(event.target)) return;
@@ -69,6 +76,8 @@ export class InputManager {
       }
       if (code === 'Space' || code === 'Tab' || code === 'Escape' || code.startsWith('Arrow')) event.preventDefault();
       if (event.repeat) return;
+      if (isSprintShift(code) && this.sprintToggle && this.canUseSprintToggle() &&
+          !this.keys.has('ShiftLeft') && !this.keys.has('ShiftRight')) this.sprintTap = code;
 
       this.keys.add(code);
 
@@ -101,6 +110,10 @@ export class InputManager {
     this._onKeyUp = (event) => {
       const code = keyCode(event);
       this.keys.delete(code);
+      if (this.sprintTap === code) {
+        this.sprintTap = null;
+        if (this.active && this.sprintToggle && this.canUseSprintToggle()) this.sprintLatched = !this.sprintLatched;
+      }
       if (code === 'Space') this.jumpHeld = false;
     };
 
@@ -205,6 +218,8 @@ export class InputManager {
 
   /** Clear transient input so nothing \"sticks\" across pause/resume. */
   resetState() {
+    this.sprintLatched = false;
+    this.sprintTap = null;
     this.keys.clear();
     this.pressed.clear();
     this.joystick.x = 0;
@@ -272,8 +287,16 @@ export class InputManager {
     return out;
   }
 
+  setSprintToggle(enabled) {
+    if (this.sprintToggle === enabled) return;
+    this.sprintToggle = enabled;
+    this.sprintLatched = false;
+    this.sprintTap = null;
+  }
+
   isSprinting() {
-    return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    return this.sprintToggle && this.canUseSprintToggle() ? this.sprintLatched
+      : this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
   isKeyDown(code) {

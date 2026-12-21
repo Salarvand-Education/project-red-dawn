@@ -6,7 +6,7 @@ import {EventBus} from '../src/core/EventBus.js';
 
 function rig(x=18,z=4) { return {kind:'extractor_t1',x,z}; }
 function crate(x=23,z=4) { return {kind:'field_crate',x,z}; }
-function fixture() {
+function fixture({showCrateCapacity=()=>false}={}) {
   let time=0, stage=1, submerged=false;
   const grid={produced:20,consumed:14};
   const buildings=[];
@@ -17,7 +17,7 @@ function fixture() {
     if (--node.remaining===0) { node.alive=false; node.respawnAt=at+120; }
     return {ok:true};
   }};
-  const auto=new SoloAutomation({resources,buildings:()=>buildings,inventory,corePower:()=>grid,stage:()=>stage,submerged:()=>submerged});
+  const auto=new SoloAutomation({resources,buildings:()=>buildings,inventory,corePower:()=>grid,stage:()=>stage,submerged:()=>submerged,showCrateCapacity});
   function play(seconds) {
     for(let i=0;i<seconds*4;i++) {
       time+=.25;
@@ -113,4 +113,22 @@ test('legacy empty migration, new save round-trip with reidentified structures, 
   assert.equal(f.auto.inspect(renewedB).used,3);
   f.auto.restore(undefined);
   assert.equal(f.auto.inspect(renewedB).used,0); assert.equal(f.auto.inspect(renewedA).code,'no_vein');
+});
+
+
+test('crate-full presentation follows the exact transfer limit, without changing the transfer or save',()=>{
+  let show=true;
+  const f=fixture({showCrateCapacity:()=>show}), b=crate();f.place(b);f.inventory.add('iron',26);
+  assert.equal(f.auto.transfer(b,'iron',24,'put').quantity,24);
+  assert.equal(f.auto.inspect(b).fullCrate,true);
+  assert.equal(f.auto.inspect(b).status,'Ready.');
+  assert.equal(f.auto.transfer(b,'iron',1,'put').code,'no_room');
+  const saved=f.auto.serialize();show=false;
+  assert.equal(f.auto.inspect(b).fullCrate,false);assert.deepEqual(f.auto.serialize(),saved);
+  show=true;assert.equal(f.auto.transfer(b,'iron',1,'take').quantity,1);
+  assert.equal(f.auto.inspect(b).fullCrate,false);
+  assert.equal(f.auto.transfer(b,'iron',1,'put').quantity,1);
+  assert.equal(f.auto.inspect(b).fullCrate,true);assert.deepEqual(f.auto.serialize(),saved);
+  const extractor=rig();f.manual(f.nodes[0]);f.place(extractor);f.play(300);
+  assert.equal(f.auto.inspect(extractor).fullCrate,false);
 });

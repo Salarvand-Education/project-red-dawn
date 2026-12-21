@@ -84,7 +84,8 @@ try {
         assert.equal(measure.overlap, false);
         assert.equal(measure.overflow, false);
         assert.equal(measure.display, profile.hasTouch ? 'flex' : 'grid');
-        assert.match(await row.locator('#power-note').textContent(), /\+5\.7 kW reserve.*Solar offline at night/);
+        assert.match(await row.locator('#power-note').innerText(), /\+5\.7 kW reserve/);
+        assert.equal(await row.locator('#power-solar').isVisible(), false, 'wind-only grid does not get a solar warning');
         if (profile.hasTouch) {
           assert.match(await row.locator('#power-label').ariaSnapshot(), /Power grid/);
           const extended = await inspect('1,234.5 / 6,789.1 kW');

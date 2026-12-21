@@ -5,7 +5,7 @@ import {CRAFT_RECIPES} from '../src/gameplay/Recipes.js';
 import {Inventory} from '../src/player/Inventory.js';
 import {EventBus} from '../src/core/EventBus.js';
 
-function make({cobalt=5, ice=4, configs=CRAFT_RECIPES, power=4, buildings=null, stock=null}={}) {
+function make({cobalt=5, ice=4, configs=CRAFT_RECIPES, power=4, buildings=null, stock=null, showInputShortfall=()=>true}={}) {
   const [crate,fab,fab2]=buildings??[{kind:'field_crate',x:21,z:6},{kind:'fabricator_t1',x:25,z:6},{kind:'fabricator_t1',x:29,z:6}];
   const all=[crate,fab,fab2];
   const values=stock??{cobalt,ice};
@@ -14,7 +14,7 @@ function make({cobalt=5, ice=4, configs=CRAFT_RECIPES, power=4, buildings=null, 
   const a=new SoloFabricator({buildings:()=>all,readStock:(c,i)=>c===crate?(values[i]??0):0,
     spendStock(c,cost) {if(c!==crate||Object.entries(cost).some(([id,n])=>(values[id]??0)<n))return false;
       for(const [id,n] of Object.entries(cost)) values[id]-=n;return true;},
-    sparePower:()=>power,stage:()=>stage,submerged:(x,z)=>flooded.has(`${x}:${z}`),inventory,recipes:configs});
+    sparePower:()=>power,stage:()=>stage,submerged:(x,z)=>flooded.has(`${x}:${z}`),inventory,recipes:configs,showInputShortfall});
   a.placed(fab);a.placed(fab2);
   const run=seconds=>{for(let i=0;i<seconds*4;i++)a.update(.25);};
   const get=(b=fab)=>a.inspect(b);
@@ -74,6 +74,26 @@ test('exact resume uses source anchor and valid recipe signature, malformed or c
   assert.equal(newRecipe.get().reserved,false);assert.equal(newRecipe.get().progress,0);assert.equal(newRecipe.values.cobalt,5);
   next.a.restore(undefined);assert.equal(next.get().used,0);assert.equal(next.get().blockCode,'no_recipe');
 });
+test('field count reads finished output only and follows real collection',()=>{
+  const f=make();
+  assert.equal(f.a.readyOutputCount(f.crate),null);
+  assert.equal(f.a.readyOutputCount(f.fab),0);
+  f.link(); f.run(8);
+  assert.equal(f.get().reserved,true);
+  assert.equal(f.a.readyOutputCount(f.fab),0);
+  f.run(24);
+  assert.equal(f.a.readyOutputCount(f.fab),2);
+  assert.equal(f.a.readyOutputCount(f.fab2),0);
+  f.inventory.add('oxygen_capsule',999);
+  assert.equal(f.a.operation(f.fab,'take','oxygen_capsule').code,'bag_full');
+  assert.equal(f.a.readyOutputCount(f.fab),2);
+  f.inventory.remove('oxygen_capsule',1);
+  assert.equal(f.a.operation(f.fab,'take','oxygen_capsule').quantity,1);
+  assert.equal(f.a.readyOutputCount(f.fab),1);
+  f.inventory.remove('oxygen_capsule',1);
+  assert.equal(f.a.operation(f.fab,'take','oxygen_capsule').quantity,1);
+  assert.equal(f.a.readyOutputCount(f.fab),0);
+});
 test('full suit leaves fabricated output intact and first Fabricator consumes only its available 4 kW',()=>{
   const f=make({power:4});f.link();f.link(f.fab2,'water_bottle');f.run(16);
   assert.equal(f.get().used,1);assert.equal(f.get(f.fab2).blockCode,'no_power');
@@ -82,4 +102,28 @@ test('full suit leaves fabricated output intact and first Fabricator consumes on
   assert.equal(f.get().used,1);
   f.inventory.remove('oxygen_capsule',1); assert.equal(f.a.operation(f.fab,'take','oxygen_capsule').quantity,1);
   assert.equal(f.get().used,0);
+});
+
+
+test('input shortfall reflects the shared keep floor and other holds, not the size of the recipe alone',()=>{
+  const f=make({cobalt:4,power:8});f.link();f.link(f.fab2);
+  f.a.operation(f.fab2,'keep',2);
+  f.run(1);
+  assert.equal(f.get().reserved,true);
+  assert.equal(f.get().inputs[0].missing,0);
+  assert.deepEqual(f.get(f.fab2).inputs[0],{name:'cobalt',perBatch:2,available:4,held:2,floor:2,missing:2});
+  assert.equal(f.get(f.fab2).blockCode,'no_inputs');
+  assert.equal(f.values.cobalt,4);
+  f.a.operation(f.fab,'cancel');
+  assert.equal(f.get(f.fab2).inputs[0].missing,0);
+  f.run(16);
+  assert.equal(f.get(f.fab2).used,1);assert.equal(f.values.cobalt,2);
+  assert.equal(f.get(f.fab2).inputs[0].missing,2);
+  f.a.operation(f.fab2,'toggle');
+  assert.equal(f.get(f.fab2).inputs[0].missing,0);
+  f.flood();f.a.operation(f.fab2,'toggle');
+  assert.equal(f.get(f.fab2).blockCode,'no_source');
+  assert.equal(f.get(f.fab2).inputs[0].missing,0);
+  const preview=make({cobalt:2,showInputShortfall:()=>false});preview.link();
+  assert.equal(preview.get().blockCode,'no_inputs');assert.equal(preview.get().inputs[0].missing,0);
 });

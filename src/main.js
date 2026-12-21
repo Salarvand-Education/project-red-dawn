@@ -27,6 +27,7 @@ import { Stats } from './player/Stats.js';
 import { fitOxygenTank, tankLock } from './player/OxygenEquipment.js';
 import { Inventory, ITEMS } from './player/Inventory.js';
 import { Resources, RESOURCE_TYPES } from './gameplay/Resources.js';
+import { operationDepositHints } from './gameplay/OperationDepositHint.js';
 import { BuildSystem } from './gameplay/BuildSystem.js';
 import { HabitatSite } from './gameplay/HabitatSite.js';
 import { EDGE, HABITAT } from './gameplay/HabitatLayout.js';
@@ -34,7 +35,7 @@ import { VERTICAL } from './gameplay/HabitatVerticalRuntime.js';
 import { CondenserWater } from './gameplay/CondenserWater.js';
 import { FieldGrowTray } from './gameplay/FieldGrowTray.js';
 import { GridBattery, powerAfterReserve } from './gameplay/GridBattery.js';
-import { STRUCTURES } from './gameplay/Machines.js';
+import { computePower, STRUCTURES, generatorOutput } from './gameplay/Machines.js';
 import { CRAFT_RECIPES, STRUCTURE_COSTS, craftSupplies, recipeStageLock } from './gameplay/Recipes.js';
 import { GridPrioritySettings } from './gameplay/GridPrioritySettings.js';
 import { distributeGridPower, factorForLoad, hasPriorityAllocation, outpostCanRefill } from './gameplay/GridPriorityRuntime.js';
@@ -51,7 +52,7 @@ import { VesperEnvironment } from './world/VesperEnvironment.js';
 import { SoloAutomation, isAutomationStructure } from './gameplay/SoloAutomation.js';
 import { automationRows } from './gameplay/AutomationPanel.js';
 import { SoloFabricator, FABRICATOR_KIND } from './gameplay/SoloFabricator.js';
-import { fabricatorRows } from './gameplay/FabricatorPanel.js';
+import { fabricatorRows as renderFabricatorRows } from './gameplay/FabricatorPanel.js';
 import { hasRuinBlueprint, newRuinState, performRuinAction, restoreRuin, RUIN, ruinBlocksMove, ruinContainsSolid, ruinReservesBuild, ruinTargetAt } from './gameplay/AuthoredRuin.js';
 import { createAuthoredRuinView } from './world/AuthoredRuinView.js';
 import { initialWreckState, makeSurveyWreck, planWreckAction, restoreWreck, wreckBlocksMove, wreckPointSolid, wreckReservesBuild, wreckTarget } from './gameplay/SurveyWreck.js';
@@ -202,14 +203,17 @@ function attachTouch(input, canvas, isSolo) {
 
 function createGame(hud, bus, engine, orbitScene) {
   const { scene, camera, canvas } = engine;
+  const defaultPixelRatioCap = engine.maxPixelRatio;
   const worldId = orbitScene?.world ?? PRIME_WORLD;
   const vesper = worldId === VESPER_WORLD;
   if (orbitScene) canvas.dataset.orbitWorld = worldId;
   if (vesper) element('hud-brand').querySelector('b').textContent = 'VESPER BASIN';
   const canRetainLocalSoloFocus = () => !orbitScene && !crew.active && localFlags.get('coop-preview') !== '1' && !previewSlot;
+  const reducedPlacementMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const input = new InputManager(canvas, bus, {
     nativeHudTab: target => !orbitScene && !crew.active && target?.matches?.('#game-ui :is(button,summary)'),
     nativeSupplySpace: target => canRetainLocalSoloFocus() && target?.matches?.('#hotbar button:enabled'),
+    canUseSprintToggle: canRetainLocalSoloFocus,
   });
   const audio = new AudioManager(bus);
   const saves = new SaveManager({storageKey: previewSlot});
@@ -222,9 +226,20 @@ function createGame(hud, bus, engine, orbitScene) {
     mute: savedSettings.mute === true,
     touch: typeof savedSettings.touch === 'boolean' ? savedSettings.touch : null,
     shadows: savedSettings.shadows !== false,
-    steadyCamera: savedSettings.steadyCamera === true,
+    lowResolution: savedSettings.lowResolution === true,
+    tapMining: savedSettings.tapMining === true,
+    steadyCamera: typeof savedSettings.steadyCamera === 'boolean' ? savedSettings.steadyCamera : null,
+    sprintToggle: savedSettings.sprintToggle === true,
   };
   const steadyCameraAvailable = localFlags.get('coop-preview') !== '1';
+  const reducedCameraMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const steadyCameraEnabled = () => steadyCameraAvailable &&
+    (settings.steadyCamera ?? (canRetainLocalSoloFocus() && reducedCameraMotion.matches));
+  const viewSettings = touch => ({
+    ...settings, touch, steadyCamera: steadyCameraEnabled(),
+    steadyCameraUsesDevice: canRetainLocalSoloFocus() ? settings.steadyCamera === null : null,
+  });
+  const reducedMiningMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const terrain = vesper ? new VesperTerrain() : new Terrain();
   const pod = new LandingPod();
   const props = new Props(terrain);
@@ -240,12 +255,16 @@ function createGame(hud, bus, engine, orbitScene) {
   const stageId = () => STAGES[terraform?.stage ?? 0].id;
   const sampleDrawnTerrain = (x,z) => terrain.getSurfaceHeightAt(x,z);
   const ecologyAt = (x,z) => readBasin(basin,stageId(),x,z,sampleDrawnTerrain);
+  const outpostRefillRadius = () => BALANCE.survival.outpostRadius + expeditions.perks.outpost;
   const world = {
     buildings: [],
+    detailedRefundAdvice: canRetainLocalSoloFocus,
+    showRefundCapacityWarning: message => hud.toast(message, 'refund-capacity'),
     getStage: () => terraform?.stage ?? 0,
     getExpeditionPerks: () => expeditions.perks,
     hasRetrofitResearch: () => expeditions.qualifyCount(0) > 0,
     getDaylight: () => environment.getDaylight(),
+    reducePlacementMotion: () => reducedPlacementMotion.matches && canRetainLocalSoloFocus(),
     applyGridReserve: (base,dt) => gridBattery.apply(base,dt),
     gridPriorityEnabled: () => gridPriority.enabled,
     allocateGridPriority: (power, loads) => distributeGridPower(power, loads, gridPriority),
@@ -255,7 +274,7 @@ function createGame(hud, bus, engine, orbitScene) {
       (ecologyEnabled && ecologyAt(x,z).depth > BASIN.buildDepth),
     getEcologyOxygenUseFactor: (x,z) => ecologyEnabled ? ecologyAt(x,z).oxygenUseFactor : 1,
     isOxygenOutpostNear: (x, z) => outpostCanRefill(build.power, world.buildings, b => machineUnlocked(b.kind, world.getStage()),
-      x, z, BALANCE.survival.outpostRadius + expeditions.perks.outpost, BALANCE.power.outpostMinFactor),
+      x, z, outpostRefillRadius(), BALANCE.power.outpostMinFactor),
   };
   const player = new Player(camera, input, bus, world);
   const stats = new Stats(bus, world);
@@ -264,15 +283,29 @@ function createGame(hud, bus, engine, orbitScene) {
   const build = new BuildSystem(scene, bus, terrain, world, inventory, particles);
   const resources = new Resources(scene, bus, terrain, vesper ? { oreProfile: VESPER_ORE } : undefined);
   const automation = new SoloAutomation({ resources, buildings: () => build.buildings, inventory, corePower: () => powerAfterReserve(build.power),
+    showCrateCapacity: canRetainLocalSoloFocus,
     stage: world.getStage, submerged: world.isSubmerged, names: ITEMS,
     externalHold: (b, item) => fabricator.held(b, item) });
   const fabricator = new SoloFabricator({ buildings: () => build.buildings, stage: world.getStage, submerged: world.isSubmerged,
+    showInputShortfall: canRetainLocalSoloFocus,
     readStock: (b, item) => automation.stock(b, item), spendStock: (b, cost) => automation.commitFabricatorStock(b, cost),
     sparePower: () => automation.powerLeft, inventory, recipes: CRAFT_RECIPES, names: ITEMS });
+  const fabricatorRows = (view, action) => {
+    const localSolo = canRetainLocalSoloFocus();
+    return renderFabricatorRows(view, action, localSolo, localSolo, localSolo ? id => inventory.capacityFor(id) : null, localSolo);
+  };
   const managedStructure = kind => isAutomationStructure(kind) || kind === FABRICATOR_KIND;
-  const inspectStructure = b => b?.kind === FABRICATOR_KIND ? fabricator.inspect(b) : automation.inspect(b);
+  const inspectStructure = b => {
+    if (b?.kind === FABRICATOR_KIND) return fabricator.inspect(b);
+    const view = automation.inspect(b);
+    if (view?.kind === 'field_crate' && canRetainLocalSoloFocus()) view.explainCrateReservation = true;
+    return view;
+  };
   Object.assign(world, {
     isAutomationStructure: managedStructure,
+    storedCrateUnits: b => b.kind === 'field_crate' && canRetainLocalSoloFocus() ? automation.storedCrateUnits(b) : null,
+    readyExtractorOutput: b => b.kind === 'extractor_t1' && canRetainLocalSoloFocus() ? automation.readyExtractorOutputCount(b) : null,
+    readyFabricatorOutput: b => b.kind === FABRICATOR_KIND && canRetainLocalSoloFocus() ? fabricator.readyOutputCount(b) : null,
     automationPlacement: (kind, x, z) => managedStructure(kind) ? automation.placement(kind, x, z) : null,
     automationPlaced: (b, vein) => b.kind === FABRICATOR_KIND ? fabricator.placed(b) : automation.placed(b, vein),
     automationRemoval: b => b.kind === FABRICATOR_KIND ? fabricator.removal(b) : isAutomationStructure(b.kind) ? automation.removal(b) : null,
@@ -292,12 +325,22 @@ function createGame(hud, bus, engine, orbitScene) {
   // Resources owns its group in both current and earlier cores; re-adding the same group is harmless.
   if (resources.group.parent !== scene) scene.add(resources.group);
   const expeditions = new ExpeditionManager(bus, {
+    showCommissioningHold: canRetainLocalSoloFocus,
+    showStableRouteNumbers: canRetainLocalSoloFocus,
+    showUpgradedOperationOxygen: canRetainLocalSoloFocus,
+    showOperationSupplyCounts: canRetainLocalSoloFocus,
+    showExpeditionEmptyStatus: canRetainLocalSoloFocus,
+    showEarlierOperationUpgrades: canRetainLocalSoloFocus,
+    showCompletedOperationLog: canRetainLocalSoloFocus,
+    showBackgroundTests: canRetainLocalSoloFocus,
     inventory,
     buildSystem: build,
     getPlayerPosition: () => player.position,
     getDaylight: () => environment.getDaylight(),
     getStage: () => world.getStage(),
     getVitals: () => stats.getSnapshot(),
+    protectRouteRewards: canRetainLocalSoloFocus,
+    localChecklistDetails: canRetainLocalSoloFocus,
   });
   const expeditionSites = new ExpeditionSites(scene, terrain, EXPEDITION_SITES);
   const terrainBlocks = world.blocksMove;
@@ -330,8 +373,11 @@ function createGame(hud, bus, engine, orbitScene) {
   world.blocksMove = (fx,fz,x,z,feetY) => routeBlocked(fx,fz,x,z) || habitat.layout.blocks(fx,fz,x,z,feetY);
   bus.on('expedition:status', () => expeditionSites.setStates(expeditions.siteStates()));
   terraform = new Terraforming(bus, build, environment, water, props, inventory, {
+    requirePoweredFieldRefill: canRetainLocalSoloFocus,
     getPlayerPosition: () => player.position,
     getDaylight: () => environment.getDaylight(),
+    localFieldDetails: canRetainLocalSoloFocus,
+    protectFieldRewards: canRetainLocalSoloFocus,
     expeditions,
   });
   const drillRetrofits = createDrillRetrofits({build,inventory,
@@ -347,22 +393,43 @@ function createGame(hud, bus, engine, orbitScene) {
     factorFor:hasPriorityAllocation(build.power) ? building => factorForLoad(build.power,building) : null });
   world.structureRemovalGuard = building => condenserWater.inspect(building,condenserConditions())?.bottles
     ? {ok:false,text:'Draw stored water before dismantling.'} : null;
-  const interaction = new Interaction({ bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene,
+  const condenserCompactScreen = matchMedia('(orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px), (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px)');
+  const interaction = new Interaction({
+    bus, camera, input, resources, buildSystem: build, inventory, particles, hud, scene,
+    showSoloClimateArrayPower: canRetainLocalSoloFocus,
+    getReadyRations: () => canRetainLocalSoloFocus() ? growTray.rations : 0,
+    getWindBonus: () => canRetainLocalSoloFocus() ? (world.getExpeditionPerks?.().generator?.wind_turbine ?? 0) : 0,
+    getSolarOutput: () => canRetainLocalSoloFocus() && machineUnlocked('solar_panel', terraform.stage)
+      ? generatorOutput(STRUCTURES.solar_panel, build.reportedDaylight ?? environment.getDaylight(), world.getExpeditionPerks?.()?.generator?.solar_panel)
+      : null,
     waterSupply: {
+      showSuitRoom: canRetainLocalSoloFocus,
+      showCompactStock: () => condenserCompactScreen.matches && canRetainLocalSoloFocus(),
+      showRemovalHint: canRetainLocalSoloFocus,
       inspect: building => condenserWater.inspect(building, { factor:factorForLoad(build.power,building), stage:terraform.stage }),
       draw: building => condenserWater.draw(building, inventory),
+      showNextBottleEta: canRetainLocalSoloFocus,
     },
+    showSoloVegetubePower: canRetainLocalSoloFocus,
   });
+  interaction.showLastMiningUnit = canRetainLocalSoloFocus;
+  interaction.showMiningSuitCount = canRetainLocalSoloFocus;
+  interaction.showMiningCapacityCue = canRetainLocalSoloFocus;
   if (ruinView) interaction.authoredRuin = { target: () => ruinTargetAt(exploration, player.position), claim: claimArchiveAction };
+  interaction.reduceMiningMotion = () => reducedMiningMotion.matches && canRetainLocalSoloFocus();
   if (wreckEnabled) interaction.surveyWreck = { target: () => wreckPlan && wreckTarget(wreckPlan,wreck,player.position), claim: claimWreck };
+  interaction.tapMiningEnabled = () => settings.tapMining && canRetainLocalSoloFocus();
   for (const system of [particles, player, stats, environment, pod, resources, build, expeditions, terraform, water, props, interaction, automation, fabricator, audio]) engine.addSystem(system);
+  interaction.showSoloBenchRanges = canRetainLocalSoloFocus;
 
   let orbit = null;
   let automationTarget = null;
   const recovery = createSoloRecovery(() => window.localStorage);
   let pendingNew = null;
   let recoverySession = null;
+  let recoveryLoadRevision = null;
   let recoveryAutoPaused = false;
+  let recoveryPauseStatus = null;
   let temporarySession = false;
   let mode = 'title';
   let gridPreviewLoads = [];
@@ -411,6 +478,7 @@ function createGame(hud, bus, engine, orbitScene) {
       environment.update(0,0,camera);
     },
   });
+  element('field-feedback').toggleAttribute('data-local-solo-contrast', canRetainLocalSoloFocus());
   for(const system of [stats,resources,expeditions,terraform,automation,fabricator]) {
     const update=system.update.bind(system);
     system.update=(...args)=>{if(!crew.active)update(...args);};
@@ -484,17 +552,27 @@ function createGame(hud, bus, engine, orbitScene) {
     if (temporarySession) { if (manual) hud.menuMessage('This temporary expedition does not write any saves.'); return; }
     if (recoverySession) {
       if (!manual && recoveryAutoPaused) return;
-      const raw = JSON.stringify({ version:4, savedAt:Date.now(), ...saveData() });
+      const savedAt = Date.now();
+      const raw = JSON.stringify({ version:4, savedAt, ...saveData() });
       const result = recoverySession.write(raw);
       recoveryAutoPaused = !result.ok;
-      if (result.ok) { hud.setSaved(true); saveTime = 0; }
+      if (result.ok) {
+        hud.setSaved(true);
+        saveTime = 0;
+        if (manual && canRetainLocalSoloFocus() && mode === 'menu' && hud.menu === 'pause') hud.setRecoverySavedAt(savedAt);
+      }
       const failure = result.reason === 'stale' ? 'Recovery copy changed in another tab. Load that copy before saving again.' : 'Could not save the recovery copy. The main save was not changed.';
-      if (manual) hud.menuMessage(result.ok ? 'Saved to the recovery copy. Main save unchanged.' : failure);
+      if (manual) hud.menuMessage(result.ok ? 'Saved to the recovery copy. Main save unchanged.' : failure,
+        canRetainLocalSoloFocus() ? (result.ok ? 'saved' : 'error') : undefined);
       else if (!result.ok) hud.toast(failure);
       return;
     }
     const ok = saves.save(saveData());
-    if (ok) { hud.setSaved(true); saveTime = 0; }
+    if (ok) {
+      hud.setSaved(true);
+      saveTime = 0;
+      if (manual && canRetainLocalSoloFocus()) updatePrimaryPauseSave(saves.load());
+    }
     if (manual) hud.menuMessage(ok ? 'Saved to this browser.' : 'Save failed. Browser storage may be full or unavailable.');
   }
 
@@ -553,10 +631,12 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function updatePowerPreview(capture = false) {
-    const { raw, loads } = build.sampleGrid(daylightAt(environment.dayTime), gridPriority.enabled || capture);
+    const daylight = daylightAt(environment.dayTime);
+    const { raw, loads } = build.sampleGrid(daylight, gridPriority.enabled || capture);
     gridPreviewLoads = loads ?? [];
     // Existing zero-time projection: never advances reserve energy from a menu or save restore.
     build.power = build.allocateGrid(gridBattery.apply(raw), loads);
+    build.reportedDaylight = daylight;
     hud.updatePower(build.power);
   }
 
@@ -630,13 +710,19 @@ function createGame(hud, bus, engine, orbitScene) {
   }
 
   function setPreference(field, value) {
-    if (field === 'steadyCamera' && !steadyCameraAvailable) return;
+    if (field === 'lowResolution' && !canRetainLocalSoloFocus()) return;
+    if (field === 'tapMining' && !canRetainLocalSoloFocus()) return;
+    if (field === 'steadyCamera' && (!steadyCameraAvailable || (value === null && !canRetainLocalSoloFocus()))) return;
+    if (field === 'sprintToggle' && !canRetainLocalSoloFocus()) return;
     if (field) settings[field] = value;
-    player.steadyCamera = steadyCameraAvailable && settings.steadyCamera;
+    player.steadyCamera = steadyCameraEnabled();
+    input.setSprintToggle(settings.sprintToggle);
     bus.emit('settings:mute', settings.mute);
     input.setTouchMode(settings.touch === null ? 'auto' : settings.touch ? 'on' : 'off');
-    hud.setSettings({ ...settings, touch: input.touchUI });
+    hud.setSettings(viewSettings(input.touchUI));
     engine.setShadowsEnabled(settings.shadows);
+    const ratioCap = canRetainLocalSoloFocus() && settings.lowResolution ? 1 : defaultPixelRatioCap;
+    if (ratioCap !== engine.maxPixelRatio) engine.setPixelRatioCap(ratioCap);
     if (field) saves.saveSettings(settings);
   }
 
@@ -674,6 +760,25 @@ function createGame(hud, bus, engine, orbitScene) {
     if (mode !== 'menu') hud.setMode(mode);
   }
 
+  function updatePrimaryPauseSave(snapshot, available = Boolean(validSave(snapshot))) {
+    hud.setPrimarySavedAt(available ? snapshot.savedAt : null);
+  }
+
+  function showRecoveryPauseStatus(force = false) {
+    const ordinarySolo = canRetainLocalSoloFocus();
+    const latest = ordinarySolo ? recoverySession.inspect() : null;
+    if (latest) hud.setRecoveryLoadAvailable(Boolean(latest.checkpoint));
+    hud.setRecoverySavedAt(latest?.checkpoint?.savedAt);
+    const state = latest?.state ?? 'current';
+    if (!force && state === recoveryPauseStatus) return;
+    recoveryPauseStatus = state;
+    const message = state === 'changed' ? 'Recovery copy changed in another tab. Load that copy before saving again.'
+      : state === 'unavailable' ? 'No playable recovery copy is available. Your current expedition is still open.'
+      : state === 'unreadable' ? 'Could not read the recovery copy from this browser.'
+      : 'Recovery copy · Save and Load here do not change your main expedition.';
+    hud.menuMessage(message);
+  }
+
   function menu(kind, room = null) {
     if (mode === 'title' || (orbit && !orbit.canPlay)) return;
     if(crew.active&&['locker','automation','grid','retrofit'].includes(kind)){hud.toast(SOLO_ONLY);return;}
@@ -681,10 +786,14 @@ function createGame(hud, bus, engine, orbitScene) {
     openLocker = kind === 'locker' ? room : null;
     if (kind !== 'retrofit') openRetrofit = null;
     park('menu');
-    hud.setSaved(orbit ? orbit.session.canPlay : !temporarySession && (recoverySession ? recoverySession.hasValid() : Boolean(validSave(saves.load()))));
+    const snapshot = !orbit && !temporarySession && !recoverySession ? saves.load() : null;
+    const primaryAvailable = Boolean(validSave(snapshot));
+    hud.setSaved(orbit ? orbit.session.canPlay : !temporarySession && (recoverySession ? recoverySession.hasValid() : primaryAvailable));
+    if (kind === 'pause') updatePrimaryPauseSave(snapshot, primaryAvailable && canRetainLocalSoloFocus());
+    if (kind === 'pause') hud.setRecoverySavedAt(null);
     if (kind === 'grid') updatePowerPreview(true);
     hud.openMenu(kind);
-    if (!orbit && kind === 'pause' && recoverySession) hud.menuMessage('Recovery copy · Save and Load here do not change your main expedition.');
+    if (!orbit && kind === 'pause' && recoverySession) showRecoveryPauseStatus(true);
     if (!orbit && kind === 'pause' && temporarySession) hud.menuMessage('Temporary expedition · No game saves will be written.');
   }
 
@@ -731,7 +840,12 @@ function createGame(hud, bus, engine, orbitScene) {
     if (!state.ok) { hud.showSaveNotice('Browser storage is unavailable. You can still play a temporary expedition without saving.', true); return; }
     if (state.primary === null) { start(false); return; }
     pendingNew = state;
-    hud.openNewConfirmation(state.recovery !== null && state.recovery !== state.primary);
+    const replace = state.recovery !== null && state.recovery !== state.primary;
+    const dates = replace && canRetainLocalSoloFocus() ? {
+      primary: decodeRecovery(state.primary, validSave)?.savedAt,
+      recovery: decodeRecovery(state.recovery, validSave)?.savedAt,
+    } : null;
+    hud.openNewConfirmation(replace, dates);
   }
 
   function confirmNew() {
@@ -775,14 +889,32 @@ function createGame(hud, bus, engine, orbitScene) {
   function use(index) {
     if (mode !== 'play') return;
     if(crew.active){const item=inventory.slots[index];if(roomSupply(item))crew.requestCampaign({kind:'use',stage:terraform.stage,item});return;}
+    if (inventory.slots[index] === 'water_bottle' && canRetainLocalSoloFocus() &&
+        stats.hydration >= BALANCE.survival.vitalsMax && inventory.count('water_bottle') > 0) {
+      bus.emit('audio:denied');
+      hud.toast('Hydration full. Bottle kept.', 'full-water-bottle');
+      return;
+    }
+    if (inventory.slots[index] === 'oxygen_capsule' && canRetainLocalSoloFocus() &&
+        stats.oxygen >= stats.oxygenCapacity && inventory.count('oxygen_capsule') > 0) {
+      bus.emit('audio:denied');
+      hud.toast('Oxygen tank full. Capsule kept.', 'full-oxygen-capsule');
+      return;
+    }
     const result = inventory.useSlot(index);
     if (!result.empty) {
       bus.emit(result.ok ? 'audio:use' : 'audio:denied');
+      if (!result.ok && result.id === 'field_ration' && stats.health >= BALANCE.survival.vitalsMax && canRetainLocalSoloFocus()) {
+        hud.toast(stats.hunger.active ? 'Health and food full. Ration kept.' : 'Health full. Ration kept.', 'full-field-ration');
+        return;
+      }
       const message = result.ok ? `Used ${ITEMS[result.id].name}` : result.id === 'field_ration'
         ? (stats.hunger.active ? 'Health and food are already full.' : 'No healing needed right now.') : `No ${ITEMS[result.id].name} left`;
-      const compact = result.ok && result.id === 'oxygen_capsule' && input.touchUI && !orbitScene && !previewSlot && !build.isPlacing && !habitat.isPlacing &&
-        localFlags.get('coop-preview') !== '1' && window.matchMedia('(orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px), (orientation:portrait) and (500px <= height <= 560px) and (260px <= width <= 292px)').matches;
-      hud.toast(message, compact ? 'compact-capsule' : undefined);
+      const compactCapsule = result.ok && result.id === 'oxygen_capsule' && input.touchUI && !orbitScene && !previewSlot && !build.isPlacing && !habitat.isPlacing && localFlags.get('coop-preview') !== '1';
+      const compact = compactCapsule && window.matchMedia('(orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px), (orientation:portrait) and (500px <= height <= 560px) and (260px <= width <= 292px)').matches;
+      const minima = compactCapsule && !compact && window.matchMedia('(orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px), (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px)').matches &&
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize) < 22;
+      hud.toast(message, compact ? 'compact-capsule' : minima ? 'capsule-refill-minima' : undefined);
     }
   }
 
@@ -876,18 +1008,31 @@ function createGame(hud, bus, engine, orbitScene) {
     hud.renderMenu();
     updatePowerPreview();
     hud.menuMessage(action === 'remove' ? 'Retrofit removed. Materials returned.' : `${DRILL_RETROFITS[action].label} fitted.`);
+    return true;
   }
 
   function survey() {
     if (mode !== 'play') return;
     if(crew.active){crew.requestCampaign({kind:'survey',stage:terraform.stage});return;}
-    hud.toast(terraform.supplySurvey() ? 'Survey sample submitted.' : 'Survey needs more progress or materials.');
+    const keepSurveyFocus = canRetainLocalSoloFocus() && element('submit-survey').matches(':focus-visible');
+    const submitted = terraform.supplySurvey();
+    hud.toast(submitted ? 'Survey sample submitted.' : 'Survey needs more progress or materials.');
+    if (submitted && keepSurveyFocus) {
+      // Focus a non-action in the open Stage details so a held Enter cannot collapse it.
+      const readout = element('stage-metric-readout');
+      readout.tabIndex = -1;
+      readout.addEventListener('blur', () => readout.removeAttribute('tabindex'), { once: true });
+      readout.focus();
+    }
   }
 
   function fieldJob() {
     if (mode !== 'play' || !terraform.completeFieldJob) return;
     if(crew.active){if(roomProjection.readyField!==null)crew.requestCampaign({kind:'field',stage:terraform.stage,job:roomProjection.readyField});return;}
-    if (!terraform.completeFieldJob()) hud.toast('Field job requirements not yet met.');
+    let fullItem;
+    if (!terraform.completeFieldJob(item => { fullItem = item; })) {
+      hud.toast(fullItem ? `Make room for ${ITEMS[fullItem].name} before claiming.` : 'Field job requirements not yet met.');
+    }
   }
 
   function startExpedition(id) {
@@ -897,14 +1042,24 @@ function createGame(hud, bus, engine, orbitScene) {
     return true;
   }
 
+  function findOperationDeposits(routeId, stepIndex) {
+    if (mode !== 'menu' || hud.menu !== 'expedition' || !canRetainLocalSoloFocus()) return [];
+    const entry = expeditions.current();
+    if (!entry || entry.route.id !== routeId || entry.record.step !== stepIndex) return [];
+    return operationDepositHints({ cost: entry.step.cost, inventory, resources, position: player.position,
+      direction, typeOf: item => Object.hasOwn(RESOURCE_TYPES, item) ? RESOURCE_TYPES[item] : null });
+  }
+
   function expeditionAction(choiceId) {
     if (!(mode === 'play' || (mode === 'menu' && hud.menu === 'expedition'))) return false;
     if(crew.active){
       const entry=expeditions.current();
       return Boolean(entry&&crew.requestCampaign({kind:'operation',stage:terraform.stage,route:entry.route.id,step:entry.record.step,running:entry.record.running,...(choiceId===undefined?{}:{choice:choiceId})}));
     }
-    if (!expeditions.perform(choiceId)) {
-      const message = choiceId === undefined ? 'Check the expedition prerequisites.' : 'That choice did not pass. Recheck the observations and site requirements.';
+    let fullItem;
+    if (!expeditions.perform(choiceId, item => { fullItem = item; })) {
+      const message = fullItem ? `Make room for ${ITEMS[fullItem].name} to claim the reward.` :
+        choiceId === undefined ? 'Check the expedition prerequisites.' : 'That choice did not pass. Recheck the observations and site requirements.';
       if (mode === 'menu') hud.menuMessage(message);
       else hud.toast(message);
       return false;
@@ -924,13 +1079,20 @@ function createGame(hud, bus, engine, orbitScene) {
     for (const {building,kw} of gridPreviewLoads) {
       if (!(kw > 0)) continue;
       const group = byKind.get(building.kind) ?? {kind:building.kind,count:0,demand:0,served:0};
-      group.count++; group.demand+=kw; group.served+=kw*factorForLoad(build.power,building);
+      const delivered = factorForLoad(build.power,building);
+      group.count++; group.demand+=kw; group.served+=kw*delivered;
+      if (building.kind === 'oxygen_outpost') {
+        group.meetsRefillPower = group.meetsRefillPower === true || delivered >= BALANCE.power.outpostMinFactor;
+      }
       byKind.set(building.kind,group);
     }
     const groups = [...byKind.values()].map(g => ({ ...g, name:STRUCTURES[g.kind].name,
       tier:gridPriority.tierFor(g.kind),factor:g.served/g.demand }));
-    return { produced, consumed, factor, battery, enabled:gridPriority.enabled, tiers:priority?.tiers,
-      fallback:gridPriority.enabled && !hasPriorityAllocation(build.power), groups };
+    const shortfallKw = canRetainLocalSoloFocus() && build.power.low ? consumed - produced : 0;
+    const almostFullShortfall = canRetainLocalSoloFocus() && build.power.low && Math.round(factor * 100) === 100;
+    return { produced, consumed, factor, battery, showGroupShortfalls:canRetainLocalSoloFocus(), almostFullShortfall, exactBatteryEndpoints:canRetainLocalSoloFocus(), showSupplySources:canRetainLocalSoloFocus(), shortfallKw, enabled:gridPriority.enabled, tiers:priority?.tiers,
+      showBatteryFlow:canRetainLocalSoloFocus(),
+      fallback:gridPriority.enabled && !hasPriorityAllocation(build.power), groups, explainTierEditing:canRetainLocalSoloFocus() };
   }
 
   function gridAction(action, value, tier) {
@@ -946,12 +1108,31 @@ function createGame(hud, bus, engine, orbitScene) {
       .find(control => control.dataset.testid === focus)?.focus({preventScroll:true});
   }
 
-  hud.connect({ inventory, build, settings, actions: {
+  element('game-ui').toggleAttribute('data-local-solo-contrast', canRetainLocalSoloFocus());
+  hud.connect({ inventory, build, settings: viewSettings(settings.touch), actions: {
     start: requestNew, confirmNew, cancelNew: () => { pendingNew = null; hud.closeNewConfirmation(); },
-    continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction,
+    continue: () => start(true), recover: startRecovery, temporary: () => start(false, true), resume, menu, use, craft, craftLock, survey, fieldJob, startExpedition, expeditionAction, findOperationDeposits,
     canRestorePauseButtonFocus: () => !orbitScene && !crew.active && input.touchUI,
     canRetainTouchMenuTabFocus: () => !orbitScene && !crew.active && input.touchUI,
     canRetainLocalSoloFocus,
+    perkedBuildPower: () => {
+      if (!canRetainLocalSoloFocus()) return null;
+      const perks = world.getExpeditionPerks?.();
+      const ratings = {};
+      const daylight = environment.getDaylight();
+      for (const kind of ['wind_turbine', 'thermal_generator', 'heater_t1', 'climate_array', 'vegetube_t1']) {
+        const boosted = perks?.generator?.[kind] > 0;
+        const discounted = perks?.demand?.[kind] > 0;
+        if ((!boosted && !discounted) || !machineUnlocked(kind, terraform.stage)) continue;
+        const { produced, consumed } = computePower([{kind}], daylight, terraform.stage, perks);
+        ratings[kind] = boosted ? { produced } : { consumed };
+      }
+      return ratings;
+    },
+    solarPanelOutput: () => canRetainLocalSoloFocus() && machineUnlocked('solar_panel', terraform.stage)
+      ? computePower([{kind:'solar_panel'}], environment.getDaylight(), terraform.stage, world.getExpeditionPerks?.()).produced
+      : null,
+    outpostRefillRadius,
     authoredRuin: authoredRuinEnabled ? () => ({ ...exploration, x: player.position.x, z: player.position.z }) : null,
     surveyWreck: wreckEnabled ? () => ({ plan:wreckPlan,state:wreck,pose:player.position }) : null,
     retrofitView, retrofitAction, steadyCameraAvailable,
@@ -962,7 +1143,7 @@ function createGame(hud, bus, engine, orbitScene) {
         hud.menuMessage(selected === 'off' ? 'Hunger off for this expedition.' : 'Hunger enabled. Eat Field Rations when food runs low.');
       }
     },
-    growTrayStatus: () => growTray.snapshot(growConditions()), growTrayAction,
+    growTrayStatus: () => ({ ...growTray.snapshot(growConditions()), explainFull: canRetainLocalSoloFocus() }), growTrayAction,
     automationTitle: () => automationTarget?.api.def.name ?? 'Field storage',
     automationRows: () => {
       const selected = automationTarget;
@@ -974,18 +1155,59 @@ function createGame(hud, bus, engine, orbitScene) {
           : automation.transfer(selected, item, quantity, action);
         hud.renderMenu();
         hud.menuMessage(result.text);
-        if (oldFocus) [...element('menu-list').querySelectorAll('button:not(:disabled), select:not(:disabled)')]
-          .find(control => control.dataset.testid === oldFocus)?.focus({ preventScroll: true });
+        if (oldFocus) {
+          const list = element('menu-list');
+          const control = [...list.querySelectorAll('button:not(:disabled), select:not(:disabled)')]
+            .find(control => control.dataset.testid === oldFocus);
+          if (control) control.focus({ preventScroll: true });
+          else if (result.ok && canRetainLocalSoloFocus() && (
+            (isFab && action === 'take' && oldFocus === `fab-take-${item}`) ||
+            (!isFab && (action === 'take' || action === 'put') &&
+              (oldFocus === `automation-${action}-${item}` || (action === 'put' && oldFocus === `automation-put-bulk-${item}`)))
+          )) {
+            // Keep keyboard position without making Enter activate the opposite transfer.
+            const rowId = isFab ? `fab-output-${item}` : `automation-${item}`;
+            const statusId = isFab ? 'fab-status' : 'automation-status';
+            const row = [...list.querySelectorAll('.item[data-testid]')]
+              .find(card => card.dataset.testid === rowId) ?? list.querySelector(`[data-testid="${statusId}"]`);
+            const label = row?.querySelector('b')?.textContent;
+            if (row && label) {
+              row.tabIndex = -1;
+              row.setAttribute('role', 'group');
+              row.setAttribute('aria-label', label);
+              row.focus();
+            }
+          }
+        }
       };
-      return (isFab ? fabricatorRows : automationRows)(inspectStructure(selected), finish);
+      const view = inspectStructure(selected);
+      const ordinarySolo = canRetainLocalSoloFocus();
+      return isFab ? fabricatorRows(view, finish) : automationRows(view, finish, { showCycleMeter: ordinarySolo, showBulkDeposit: ordinarySolo,
+        suitRoom: ordinarySolo ? id => inventory.capacityFor(id) : null });
     },
     gridView, gridAction,
     save: () => persist(true), setting: setPreference,
+    armRecoveryLoad: () => {
+      if (!recoverySession || !canRetainLocalSoloFocus()) return true;
+      recoveryLoadRevision = recoverySession.loadRevision();
+      if (recoveryLoadRevision !== null) return true;
+      hud.menuMessage('No playable recovery copy is available. Your current expedition is still open.');
+      return false;
+    },
     load: () => {
       if(crew.active)return;
       if (orbit) { void orbit.start(true); return; }
       if (temporarySession) return;
-      const data = recoverySession ? recoverySession.loadLatest() : saves.load();
+      const guarded = recoverySession && canRetainLocalSoloFocus();
+      const revision = recoveryLoadRevision;
+      recoveryLoadRevision = null;
+      const data = recoverySession ? recoverySession.loadLatest(guarded ? revision : undefined) : saves.load();
+      if (guarded && !data) {
+        const latest = recoverySession.loadRevision();
+        warnUnreviewedRecoveryLoad(latest);
+        if (latest === null) showRecoveryPauseStatus(true);
+        return;
+      }
       if (!restore(data)) { hud.menuMessage('No valid saved expedition found.'); return; }
       recoveryAutoPaused = false;
       resume();
@@ -1017,8 +1239,16 @@ function createGame(hud, bus, engine, orbitScene) {
   } });
 
   bus.on('terraform:stage', ({ name, stage }) => { resources.setStage(stage); hud.toast(`Stage reached: ${name}`); });
-  bus.on('stats:died', () => { player.respawn(); stats.revive(); hud.toast('Suit failure. Back at the landing pod.'); });
-  bus.on('build:modechange', ({ active }) => hud.setPlacement(active));
+  bus.on('stats:died', ({ depleted } = {}) => {
+    player.respawn();
+    stats.revive();
+    const detail = canRetainLocalSoloFocus() && depleted?.length ? `Depleted: ${depleted.join(', ')}.` : null;
+    hud.toast('Suit failure. Back at the landing pod.', detail ? 'suit-failure' : undefined, detail);
+  });
+  bus.on('build:modechange', ({ active, name }) => {
+    hud.setStructurePlacementName(active && canRetainLocalSoloFocus() ? name : null);
+    hud.setPlacement(active);
+  });
   bus.on('build:ghost', ({ valid }) => hud.setPlacement(true, valid));
   bus.on('ui:craftingrequest', () => menu('craft'));
   bus.on('ui:automationrequest', target => {
@@ -1031,7 +1261,12 @@ function createGame(hud, bus, engine, orbitScene) {
     openRetrofit = building;
     menu('retrofit');
   });
-  bus.on('input:touchmode', ({ touchUI }) => hud.setSettings({ ...settings, touch: touchUI }));
+  bus.on('input:touchmode', ({ touchUI }) => hud.setSettings(viewSettings(touchUI)));
+  reducedCameraMotion.addEventListener('change', () => {
+    if (settings.steadyCamera !== null || !canRetainLocalSoloFocus()) return;
+    player.steadyCamera = steadyCameraEnabled();
+    hud.setSettings(viewSettings(input.touchUI));
+  });
   bus.on('input:pointerlocklost', () => { if (mode === 'play' && !input.touchUI) menu('pause'); });
   bus.on('input:pointerlockerror', () => hud.toast('Mouse capture unavailable. Click to retry or hold left mouse and drag.'));
   bus.on('input:canvasclick', () => {
@@ -1077,7 +1312,7 @@ function createGame(hud, bus, engine, orbitScene) {
     }
     if (document.hidden) {
       menu('pause');
-      hud.menuMessage('Paused while this tab was hidden.');
+      if (!(recoverySession && canRetainLocalSoloFocus() && recoveryPauseStatus !== 'current')) hud.menuMessage('Paused while this tab was hidden.');
     } else {
       input.setActive(true);
       engine.setPaused(false);
@@ -1151,8 +1386,11 @@ function createGame(hud, bus, engine, orbitScene) {
       }
     } else {
       const status = hit.kind==='upper' ? 'Sealed upper deck' : hit.kind==='stair' ? 'Switchback · Follow the marked treads' : hit.room.seal ? 'Sealed' : 'Not sealed';
-      const hint = habitat.layout.insideFootprint(hit.room,camera.position.x,camera.position.z,.25) ? 'Step outside to dismantle' : remove;
-      hud.setPrompt(`<span class="prompt-title">${HABITAT[hit.kind].label}</span> <span class="prompt-sub">${status} · ${hint}</span>`);
+      const stairsBlockRemoval = hit.kind === 'upper' && canRetainLocalSoloFocus() && habitat.layout.stacks.get(hit.room.id)?.stair;
+      const hint = stairsBlockRemoval ? 'Remove stairs first' :
+        habitat.layout.insideFootprint(hit.room,camera.position.x,camera.position.z,.25) ? 'Step outside to dismantle' : remove;
+      const detail = stairsBlockRemoval ? `<span class="upper-stair-deck-status">${status} · </span>${hint}` : `${status} · ${hint}`;
+      hud.setPrompt(`<span class="prompt-title${stairsBlockRemoval ? ' prompt-upper-stair-block' : ''}">${HABITAT[hit.kind].label}</span> <span class="prompt-sub">${detail}</span>`);
       input.consume('interact');
     }
     if (input.consume('deconstruct')) {
@@ -1181,7 +1419,30 @@ function createGame(hud, bus, engine, orbitScene) {
   }, orbitScene);
   if (orbit) void orbit.boot();
   else refreshTitle();
-  window.addEventListener('storage', event => { if ([null, previewSlot ?? PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle(); });
+  function warnUnreviewedRecoveryLoad(latest) {
+    recoveryLoadRevision = null;
+    if (hud.invalidateRecoveryLoad(latest !== null)) {
+      hud.menuMessage(latest === null ? 'No playable recovery copy is available. Your current expedition is still open.'
+        : 'The recovery copy changed. Choose Load recovery copy again to review it.');
+    }
+  }
+  window.addEventListener('storage', event => {
+    if ([null, previewSlot ?? PRIMARY_SOLO_KEY, RECOVERY_SOLO_KEY].includes(event.key)) refreshTitle();
+    if ((event.key === null || event.key === RECOVERY_SOLO_KEY) && recoverySession && mode === 'menu' && hud.menu === 'pause' && canRetainLocalSoloFocus()) {
+      showRecoveryPauseStatus();
+      if (recoveryLoadRevision !== null) {
+        const latest = recoverySession.loadRevision();
+        if (latest !== recoveryLoadRevision) warnUnreviewedRecoveryLoad(latest);
+      }
+    }
+    if ((event.key === null || event.key === PRIMARY_SOLO_KEY) && mode === 'menu' && hud.menu === 'pause' &&
+        !temporarySession && !recoverySession && canRetainLocalSoloFocus()) {
+      const snapshot = saves.load();
+      const available = Boolean(validSave(snapshot));
+      hud.setSaved(available);
+      updatePrimaryPauseSave(snapshot, available);
+    }
+  });
   // A title-only viewpoint. New or continued play always restores the real player pose.
   camera.position.set(11.6, 5.6, 16.8);
   camera.lookAt(-3.7, 1.2, -0.5);

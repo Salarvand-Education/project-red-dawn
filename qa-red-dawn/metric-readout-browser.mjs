@@ -77,6 +77,7 @@ try {
       if (terminal) {
         assert.equal(await page.getByTestId('next-stage').innerText(), 'Planet complete');
         assert.equal(await readout.isVisible(), false);
+        assert.equal(await bar.isVisible(), false, 'Planet complete has no next-stage meter');
         assert.equal(await bar.getAttribute('aria-describedby'), null);
       } else {
         assert.equal(await readout.innerText(), expected);
@@ -104,8 +105,8 @@ try {
   }
   await check({ name: 'metric-50-desktop', profile: desktop, progress: 0.5, expected: 'Metric progress: 50%' });
   await check({ profile: desktop, progress: 0.999, expected: 'Metric progress: 99%' });
-  if (process.env.RD_DESKTOP_ONLY !== '1') await check({ name: 'metric-full-touch', profile: compact, progress: 1, expected: 'Metric targets met. Check other stage requirements.' });
-  else await check({ name: 'metric-full-desktop', profile: desktop, progress: 1, expected: 'Metric targets met. Check other stage requirements.' });
+  if (process.env.RD_DESKTOP_ONLY !== '1') await check({ name: 'metric-full-touch', profile: compact, progress: 1, expected: 'Metric targets met. Complete one operation this phase.' });
+  else await check({ name: 'metric-full-desktop', profile: desktop, progress: 1, expected: 'Metric targets met. Complete one operation this phase.' });
   await check({ profile: desktop, terminal: true });
   console.log('Terraforming metric readout verified at 50%, just below full, full with other requirements, and at the terminal stage; saves unchanged.');
 } finally {

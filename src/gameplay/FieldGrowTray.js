@@ -1,5 +1,6 @@
 const CYCLE = 45; // Full-power active seconds per ration.
 const MAX_OUTPUT = 3;
+export { CYCLE as GROW_TRAY_CYCLE_SECONDS, MAX_OUTPUT as GROW_TRAY_CAPACITY };
 const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
 
 /** One optional expedition grow tray, managed at a station. No change to survival drain. */

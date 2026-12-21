@@ -150,7 +150,7 @@ try {
   blocked.automation.structures[0].items={}; blocked.inventory.items.iron=999;
   await seed(phone,blocked,true);
   await phone.locator('#touch-deconstruct').tap();
-  await phone.getByText('Make room for Iron before dismantling.',{exact:true}).waitFor();
+  await phone.getByText('Make room for Iron: free 3 units.',{exact:true}).waitFor();
   const blockedSave=await saveAs(phone);
   assert.equal(blockedSave.inventory.items.iron,999);
   assert.ok(blockedSave.buildings.some(b=>b.kind==='field_crate'));

@@ -103,3 +103,56 @@ test('touch HUD Tab moves focus without removing gameplay inventory shortcuts', 
   assert.equal(press('Tab', hudButton), true);
   assert.equal(input.consume('inventory'), true);
 });
+
+test('keyboard sprint holds by default and while solo toggle is unavailable', () => {
+  const { input } = inputFixture();
+  const shift = { code: 'ShiftLeft', preventDefault() {} };
+  assert.equal(input.isSprinting(), false);
+  input._onKeyDown(shift);
+  assert.equal(input.isSprinting(), true);
+  input._onKeyUp(shift);
+  assert.equal(input.isSprinting(), false);
+  input.setSprintToggle(true);
+  input._onKeyDown(shift);
+  assert.equal(input.isSprinting(), true);
+  input._onKeyUp(shift);
+  assert.equal(input.isSprinting(), false);
+});
+
+test('solo sprint changes on standalone Shift releases, not repeats or chords, and clears on pause or blur', () => {
+  const { input } = inputFixture({ canUseSprintToggle: () => true });
+  const left = { code: 'ShiftLeft', preventDefault() {} };
+  const right = { ...left, code: 'ShiftRight' };
+  input.setSprintToggle(true);
+  input._onKeyDown(left);
+  assert.equal(input.isSprinting(), false);
+  input._onKeyDown({ ...left, repeat: true });
+  input._onKeyUp(left);
+  assert.equal(input.isSprinting(), true);
+  input._onKeyDown(right);
+  input._onKeyDown({ ...right, code: 'Tab', shiftKey: true });
+  input._onKeyUp(right);
+  assert.equal(input.isSprinting(), true);
+  input._onKeyDown(left);
+  input._onKeyDown(right);
+  input._onKeyUp(left);
+  input._onKeyUp(right);
+  assert.equal(input.isSprinting(), true);
+  input._onKeyDown(right);
+  input._onKeyUp(right);
+  assert.equal(input.isSprinting(), false);
+  input._onKeyDown(left);
+  input._onKeyUp(left);
+  input.setActive(false);
+  input.setActive(true);
+  assert.equal(input.isSprinting(), false);
+  input._onKeyDown(left);
+  input._onKeyUp(left);
+  assert.equal(input.isSprinting(), true);
+  input._onBlur();
+  assert.equal(input.isSprinting(), false);
+  input._onKeyDown(left);
+  input.setSprintToggle(false);
+  input._onKeyUp(left);
+  assert.equal(input.isSprinting(), false);
+});

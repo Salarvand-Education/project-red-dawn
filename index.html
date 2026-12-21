@@ -57,6 +57,8 @@
             <p id="stage-metric-readout" class="detail" hidden></p>
             <progress id="stage-progress" max="1" value="0" aria-label="Next stage progress"></progress>
           </div>
+          <p id="stage-output-note" class="detail" data-tone="warn" hidden></p>
+          <p id="stage-production-rates" class="detail" hidden></p>
           <p id="phase-goal" class="detail"></p>
           <p id="resource-guide" class="detail" hidden></p>
           <ul id="stage-checklist" class="checklist" aria-label="Stage requirements" hidden></ul>
@@ -69,18 +71,20 @@
     </section>
     <section id="telemetry" aria-label="Suit and power grid" hidden>
       <div class="panel telemetry">
+        <span id="health-help" hidden></span>
         <div class="panel-kicker"><span class="signal"></span> SUIT TELEMETRY</div>
         <div class="vital oxygen" data-testid="oxygen-status"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-oxygen"/></svg>Oxygen</span><strong id="oxygen-number">100%</strong><progress id="oxygen" max="100" value="100" aria-label="Oxygen" aria-describedby="oxygen-note"></progress></div>
         <p id="oxygen-note" class="detail"></p>
-        <div class="vital water"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-water"/></svg>Hydration</span><strong id="hydration-number">100%</strong><progress id="hydration" max="100" value="100" aria-label="Hydration"></progress></div>
+        <div class="vital water"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-water"/></svg>Hydration</span><strong id="hydration-number">100%</strong><progress id="hydration" max="100" value="100" aria-label="Hydration"></progress><span id="hydration-help" hidden></span></div>
         <div class="vital health"><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-health"/></svg>Health</span><strong id="health-number">100%</strong><progress id="health" max="100" value="100" aria-label="Health"></progress></div>
-        <div class="vital fuel" id="fuel-row" hidden><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>Jetpack</span><strong id="fuel-number">100%</strong><progress id="fuel" max="100" value="100" aria-label="Jetpack fuel"></progress></div>
+        <div class="vital fuel" id="fuel-row" hidden><span><svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>Jetpack</span><strong id="fuel-number">100%</strong><progress id="fuel" max="100" value="100" aria-label="Jetpack fuel"></progress><span id="fuel-help" hidden>Fuel refills while you are on the ground.</span></div>
         <div class="grid" data-testid="power-status">
           <svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg>
           <div class="power-copy"><strong id="power-label"><span class="power-label-full">Power grid</span><span class="power-label-short" aria-hidden="true">Power</span></strong>
             <p class="detail" id="power-note"><span id="power-mode">Supply / demand</span><span class="power-divider" aria-hidden="true" hidden> · </span><span id="power-status-note" hidden></span><span class="power-divider" aria-hidden="true" hidden> · </span><span id="power-solar" hidden>Solar offline at night</span></p>
           </div>
           <strong class="reading" id="power-number">0 / 0 kW</strong>
+          <span id="power-spoken-reading" hidden></span>
         </div>
       </div>
     </section>
@@ -91,6 +95,7 @@
       <div id="toast" role="status" hidden></div>
     </div>
     <div id="capsule-toast" role="status" hidden></div>
+    <div id="fuel-flight-status" role="status" aria-live="polite" aria-atomic="true" hidden></div>
     <div id="placement-controls" hidden><button type="button" id="place">Place</button><button type="button" id="rotate">Rotate</button><button type="button" id="cancel-placement">Cancel</button></div>
     <div id="quickbar" hidden>
       <div id="shortcuts" aria-label="Game controls">
@@ -106,7 +111,7 @@
       <div id="rd-touch-tools">
         <button type="button" id="flashlight-toggle" aria-label="Flashlight" aria-pressed="false" title="Flashlight (L)"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l-2.5 4v7.5a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8zM7.5 8h5M10 11.5h.01"/></svg><span>Light</span></button>
         <button type="button" id="touch-reset-view" aria-label="Reset view to the horizon">Reset view</button>
-        <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-jump">Jump</button><button type="button" id="touch-interact">Interact / mine</button></div>
+        <div id="touch-actions"><button type="button" id="touch-deconstruct">Remove</button><button type="button" id="touch-jump">Jump <span id="touch-jetpack-hint" hidden>Hold to fly</span></button><button type="button" id="touch-interact">Interact / mine<span id="touch-ready-rations"></span></button></div>
       </div>
     </div>
     <section id="landing" class="landing" aria-labelledby="landing-title">
@@ -125,7 +130,12 @@
             <button type="button" id="rd-coop-entry" hidden>Three-player co-op preview</button>
           </div>
           <div id="new-confirm" hidden>
-            <div class="title-note" id="confirm-start-copy"><strong>Start a new expedition?</strong><p id="new-copy-warning"></p></div>
+            <div class="title-note" id="confirm-start-copy"><strong>Start a new expedition?</strong><p id="new-copy-warning"></p>
+              <dl id="replace-copy-dates" hidden>
+                <dt>Main save</dt><dd><time id="replace-main-date" dir="auto"></time></dd>
+                <dt>Recovery copy</dt><dd><time id="replace-recovery-date" dir="auto"></time></dd>
+              </dl>
+            </div>
             <div class="title-actions">
               <button type="button" id="confirm-new" data-testid="confirm-new-game" aria-describedby="confirm-start-copy">Make recovery copy and start over <svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
               <button type="button" id="cancel-new">Cancel</button>
@@ -168,10 +178,30 @@
         <section id="item-detail" aria-label="Item details"></section>
       </div>
       <section id="guide-content" class="guide-content" data-testid="guide-content" aria-label="How to play" hidden>
-        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg> 01 / FIELD GUIDE</div><h3>Move, aim and interact</h3><p><strong>Touch:</strong> Joystick to move; drag to look. Aim at a deposit and hold <strong>Interact / mine</strong>. Tap a supply to use it.</p><p><strong>Keyboard:</strong> WASD move; mouse look; E interact or mine; Space jump; R level view or rotate placement; L flashlight; B build; X expeditions.</p></article>
-        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-build"/></svg> 02 / FIELD GUIDE</div><h3>Start terraforming</h3><p>Place a Wind Turbine from <strong>Build</strong> on clear, level ground. Power drills for pressure and heaters for heat. Mine nearby deposits for materials.</p><p>Wind works at night. If demand exceeds supply, add power before adding more machines.</p></article>
-        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-map"/></svg> 03 / FIELD GUIDE</div><h3>Track your next goal</h3><p>The <strong>Terraforming</strong> panel shows your next stage and what it needs. Open <strong>Expeditions</strong>, choose an operation and follow the compass, distance and checklist. You can work elsewhere during a commissioning test.</p></article>
-        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-pod"/></svg> 04 / FIELD GUIDE</div><h3>Refill and save</h3><p>Oxygen runs down away from the landing pod. Return to the pod's safe zone to refill, or use an Oxygen Capsule from the quickbar. Carry a Water Bottle for longer trips.</p><p>Open <strong>Pause → Save game</strong>. Choose <strong>Continue saved expedition</strong> next time in the same browser.</p></article>
+        <form id="guide-topic-jump" hidden>
+          <label for="guide-topic">Topic</label>
+          <select id="guide-topic" data-testid="guide-topic"></select>
+          <button id="guide-topic-go" data-testid="guide-topic-go" type="submit" disabled>Jump</button>
+        </form>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-arrow"/></svg> 01 / FIELD GUIDE</div><h3>Move, aim and interact</h3><p><strong>Touch:</strong> Joystick to move; drag to look. Aim at a deposit and <span id="guide-mining-touch-verb">hold</span> <strong>Interact / mine</strong><span id="guide-mining-touch-tail"></span>. Tap a supply to use it.<span id="guide-touch-light" hidden> Tap <strong>Light</strong> to toggle the suit flashlight.</span><span id="guide-touch-reset-view" hidden> Tap <strong>Reset view</strong> to level your view without turning.</span> With a jetpack installed, hold <strong>Jump</strong> to fly.</p><p><strong>Keyboard:</strong> WASD move; <span id="guide-sprint-keyboard" hidden></span>mouse look; <span id="guide-mining-keyboard">E interact or mine</span>; Space jump (hold to fly with a jetpack); R level view or rotate placement; L flashlight; B build; X expeditions; 1, 2 or 3 use supplies.</p></article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-build"/></svg> 02 / FIELD GUIDE</div><h3 id="guide-start-terraforming">Start terraforming</h3><p>Place a Wind Turbine from <strong>Build</strong> on clear, level ground. Power drills for pressure and heaters for heat. Mine nearby deposits for materials.</p><p id="guide-early-grid">Wind works at night. If demand exceeds supply, add power before adding more machines.</p><p id="guide-night-grid" hidden></p><p id="guide-night-battery" hidden></p><p id="guide-placement-controls" hidden>Press R or tap Rotate to turn the preview. Press B or tap Cancel to back out without spending materials.</p></article>
+        <article class="guide-card" id="guide-grid-priority" hidden>
+          <div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-power"/></svg> POWER / FIELD GUIDE</div>
+          <h3>Share power during a shortage</h3>
+          <p>In <strong>Grid</strong>, turn priorities on. Then set a tier for each machine type. <strong>Essential</strong> gets power first, then <strong>Normal</strong>, then <strong>Deferred</strong>.</p>
+          <p>Machines in a tier share what remains. Priorities do not add power.</p>
+          <button type="button" class="guide-grid-jump" data-open="grid" data-testid="guide-open-grid">Open Grid</button>
+        </article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-map"/></svg> 03 / FIELD GUIDE</div><h3>Track your next goal</h3><p>The <strong>Terraforming</strong> panel shows your next stage and what it needs. Open <strong>Expeditions</strong>, choose an operation and follow the compass, distance and checklist. You can work elsewhere during a commissioning test.</p><p id="guide-commissioning" hidden>A running commissioning test pauses if site equipment, grid power, or another test requirement fails. Fix the issue and the timer picks up where it left off.</p><div id="guide-expeditions-shortcut" hidden><p>If a stage offers operations, complete one to meet its operation requirement.</p><button type="button" data-open="expedition" data-testid="guide-open-expeditions">Open Expeditions</button></div></article>
+        <article class="guide-card"><div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-pod"/></svg> 04 / FIELD GUIDE</div><h3>Refill and save</h3><p id="guide-refill-default">Oxygen runs down away from the landing pod. Return to the pod's safe zone to refill, or use an Oxygen Capsule from the quickbar. Carry a Water Bottle for longer trips.</p><p id="guide-refill-solo" hidden>Refill oxygen near the pod, in a dry, sealed habitat room, or near an Oxygen Outpost with enough power. Use an Oxygen Capsule from the quickbar. Carry a Water Bottle.</p><span id="guide-health-anchor" hidden></span><p id="guide-suit-failure" hidden>If health reaches zero, you return to the landing pod. You keep your inventory and construction.</p><p id="guide-save-primary">Open <strong>Pause → Save game</strong>. Choose <strong>Continue saved expedition</strong> next time in the same browser.</p><p id="guide-save-recovery" hidden>Open <strong>Pause → Save recovery copy</strong>. Next time in this browser, choose <strong>Continue recovery copy</strong>. This leaves the main expedition save unchanged.</p><p id="guide-save-temporary" hidden>This temporary expedition cannot be saved. Playing here does not replace your existing save.</p></article>
+        <article id="guide-food" class="guide-card" hidden aria-labelledby="guide-food-heading"><div class="panel-code">FIELD GUIDE / FOOD</div><h3 id="guide-food-heading">Restore food</h3><p id="guide-food-ration"></p><p id="guide-food-pod"></p></article>
+        <article class="guide-card" id="guide-outpost" hidden>
+          <div class="panel-code"><svg class="hud-icon" aria-hidden="true"><use href="#icon-oxygen"/></svg> OXYGEN / FIELD GUIDE</div>
+          <h3>Refill at an Oxygen Outpost</h3>
+          <p id="guide-outpost-range"></p>
+          <p id="guide-outpost-power"></p>
+          <button type="button" data-open="grid" data-testid="guide-outpost-open-grid">Open Grid</button>
+        </article>
       </section>
       <div id="pause-actions" hidden>
         <section class="field-card pause-save">
@@ -180,14 +210,18 @@
           <p id="recovery-slot-label" hidden>RECOVERY COPY · separate from the main save</p>
           <p id="pause-save-status" class="save-status" role="status" hidden></p>
           <div class="save-actions"><button type="button" id="resume" class="menu-primary">Resume</button><button type="button" id="save" data-testid="save-game">Save game</button><button type="button" id="load" data-testid="load-game">Load game</button></div>
+          <p id="pause-recovery-save-date" class="controls-help" hidden>Recovery copy saved: <time dir="auto"></time></p>
+          <p id="pause-no-load" class="controls-help" hidden>No saved expedition is available to load.</p>
+          <p id="pause-last-save" class="controls-help" hidden>Main save: <time></time></p>
           <div id="load-confirm" hidden><p id="load-copy-warning">Load saved expedition? This replaces unsaved progress.</p><div class="save-actions"><button type="button" id="confirm-load" class="menu-primary" data-testid="confirm-load-game">Load saved game</button><button type="button" id="cancel-load">Cancel</button></div></div>
         </section>
         <section class="field-card pause-settings"><div class="panel-code">Preferences</div><h3>Settings</h3>
-          <div id="steady-camera-setting" hidden><label class="setting"><span>Steady camera</span><input type="checkbox" id="steady-camera" aria-describedby="steady-camera-help"></label><p id="steady-camera-help" class="controls-help">Turn off walking bob and sprint zoom.</p></div>
-          <div class="game-settings"><label class="setting"><span>Mute audio</span><input type="checkbox" id="mute"></label><label class="setting"><span>Capture mouse</span><input type="checkbox" id="pause-pointer-lock" checked></label><label class="setting"><span>Show touch controls</span><input type="checkbox" id="touch-setting"></label><label class="setting"><span>Render shadows</span><input type="checkbox" id="shadows" checked></label></div>
+          <p class="controls-help" id="shadows-help" hidden>Turn off shadows to reduce graphics work.</p>
+          <div id="steady-camera-setting" hidden><label class="setting"><span>Steady camera</span><input type="checkbox" id="steady-camera" aria-describedby="steady-camera-help"></label><p id="steady-camera-help" class="controls-help">Turn off walking bob and sprint zoom.<span id="steady-camera-device-mode" hidden></span></p><button type="button" id="steady-camera-use-device" hidden>Use device setting</button></div>
+          <div class="game-settings"><label class="setting"><span>Mute audio</span><input type="checkbox" id="mute"></label><label class="setting"><span>Capture mouse</span><input type="checkbox" id="pause-pointer-lock" checked></label><label class="setting"><span>Show touch controls</span><input type="checkbox" id="touch-setting"></label><label class="setting"><span>Render shadows</span><input type="checkbox" id="shadows" checked></label><label class="setting" id="low-resolution-setting" hidden><span>Lower 3D resolution</span><input type="checkbox" id="low-resolution" aria-describedby="low-resolution-help"></label><span id="low-resolution-help" hidden>Reduces 3D rendering work on high-density displays. Interface text stays sharp.</span><label class="setting" id="sprint-toggle-setting" hidden><span>Toggle sprint with Shift</span><input type="checkbox" id="sprint-toggle" aria-describedby="sprint-toggle-help"></label><span id="sprint-toggle-help" hidden>Tap Shift to start or stop forward sprinting. Pausing or leaving the window stops it.</span></div>
         </section>
-        <p class="controls-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>E</kbd> Interact / hold to mine · <kbd>F</kbd> Remove · <kbd>R</kbd> Rotate · <kbd>Space</kbd> Jump · <kbd>Shift</kbd> Sprint · <kbd>L</kbd> Flashlight · <kbd>1</kbd><kbd>2</kbd> Use supplies</p>
-        <p class="controls-help">If mouse capture is off or unavailable, drag in the world to look. On touch devices, use the joystick and drag the world to aim.</p>
+        <p class="controls-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>E</kbd> Interact / hold to mine · <kbd>F</kbd> Remove · <kbd>R</kbd> Level view / rotate placement · <kbd>Space</kbd> Jump / hold to fly with a jetpack · <kbd>Shift</kbd> Sprint · <kbd>L</kbd> Flashlight · <kbd>1</kbd>, <kbd>2</kbd> or <kbd>3</kbd> Use supplies</p>
+        <p class="controls-help"><span id="pause-mouse-capture-help">If mouse capture is off or unavailable, drag in the world to look.</span> On touch devices, use the joystick and drag the world to aim.</p>
       </div>
     </dialog>
   </main>

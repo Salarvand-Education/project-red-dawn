@@ -1,5 +1,6 @@
 const PERIOD = 60; // Active, fully powered game seconds per bottle.
 const CAPACITY = 4;
+export { PERIOD as CONDENSER_BOTTLE_SECONDS, CAPACITY as CONDENSER_BOTTLE_CAPACITY };
 const KIND = 'condenser';
 const EPSILON = 1e-8;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -37,8 +38,10 @@ export class CondenserWater {
     if (building?.kind !== KIND) return null;
     const { bottles, progress } = this.states.get(building.id) ?? { bottles:0, progress:0 };
     const output = Number.isInteger(stage) && stage >= 2 && Number.isFinite(factor) ? clamp(factor,0,1) : 0;
+    const running = output > 0 && bottles < CAPACITY;
     return { bottles, capacity:CAPACITY, percent:Math.min(99,Math.floor(progress/PERIOD*100)),
-      running:output > 0 && bottles < CAPACITY, power:Math.round(output*100) };
+      running, power:Math.round(output*100),
+      secondsUntilBottle:running ? (PERIOD - progress) / output : null };
   }
 
   draw(building, inventory) {

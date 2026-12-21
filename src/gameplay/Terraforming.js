@@ -72,33 +72,63 @@ export class Terraforming {
       const heading = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(Math.round(Math.atan2(dx, -dz) * 4 / Math.PI) + 8) % 8];
       check(position && distance <= BALANCE.fieldZoneRadius, `Visit sector ${x}, ${z} (${Math.ceil(distance)} m ${heading}).`);
     }
+    const requirePoweredOutpost = job.nearby === 'oxygen_outpost' && this.options.requirePoweredFieldRefill?.() === true;
     if (job.nearby) {
-      check(position && this.buildSystem.buildings.some((b) => b.kind === job.nearby &&
-        Math.hypot(b.x - position.x, b.z - position.z) <= BALANCE.survival.outpostRadius), 'Approach an Oxygen Outpost.');
+      const checkRadius = BALANCE.survival.outpostRadius;
+      const nearby = position ? this.buildSystem.buildings.filter(b => b.kind === job.nearby &&
+        Math.hypot(b.x - position.x, b.z - position.z) <= checkRadius) : [];
+      const guidance = this.options.localFieldDetails?.()
+        ? `Move within ${checkRadius} m of an Oxygen Outpost for this check.`
+        : 'Approach an Oxygen Outpost.';
+      check(nearby.length > 0, guidance);
+      if (requirePoweredOutpost && nearby.length) {
+        // Use the same delivered-load factor and threshold as suit refill, but keep the assignment's 7 m check.
+        check(nearby.some(b => machineUnlocked(b.kind, this.stage) &&
+          factorForLoad(this.buildSystem.power, b) >= BALANCE.power.outpostMinFactor), 'Field job requirements not yet met.');
+      }
     }
-    if (job.power !== undefined) check(power >= job.power, `Supply at least ${Math.round(job.power * 100)}% grid power.`);
-    if (job.daylight !== undefined) check(daylight >= job.daylight, 'Run the check in full daylight.');
+    if (job.power !== undefined && !requirePoweredOutpost) check(power >= job.power, `Supply at least ${Math.round(job.power * 100)}% grid power.`);
+    if (job.daylight !== undefined) check(daylight >= job.daylight, this.options.localFieldDetails?.()
+      ? 'Try again around 12:00 on the field clock for full daylight.'
+      : 'Run the check in full daylight.');
     if (job.darkness !== undefined) check(daylight <= job.darkness, 'Run the check at night.');
+    let generatorProgress = null;
     if (job.generators) {
       const total = this.buildSystem.buildings.filter(({ kind }) => machineUnlocked(kind, this.stage) && MACHINES[kind].powerProduce > 0).length;
-      check(total >= job.generators, `Install ${job.generators} generators that work through the night.`);
+      if (this.options.localFieldDetails?.()) generatorProgress = `Generators installed: ${total}/${job.generators}.`;
+      check(total >= job.generators, generatorProgress ? null : `Install ${job.generators} generators that work through the night.`);
     }
     for (const [kind, n] of Object.entries(job.needs ?? {})) {
       check((this.counts[kind] ?? 0) >= n, `Install ${n} ${kind.replaceAll('_', ' ')}.`);
     }
     if (job.deposit) check(this.inventory?.canAfford(job.deposit),
       `Bring ${Object.entries(job.deposit).map(([id, n]) => `${n} ${id}`).join(', ')}.`);
-    return { index, job, report: { title: job.title, detail: steps.join(' ') || 'Ready to log the assignment.',
+    const protectedReward = this.options.protectFieldRewards?.() === true;
+    const fit = ready && protectedReward ? this.inventory?.exchange({ debit: job.deposit, credit: job.reward }, { dryRun: true }) : null;
+    const rewardFull = fit?.reason === 'output_full' ? fit.item : undefined;
+    if (rewardFull) ready = false;
+    const detail = [generatorProgress, ...steps, ready && 'Ready to log the assignment.'].filter(Boolean).join(' ');
+    return { index, job, protectedReward, report: { title: job.title, rewardFull, detail,
       progress: incomplete.length ? (jobs.length - incomplete.length) / jobs.length : 1,
-      ready, reward: { ...job.reward }, zone: job.zone ?? null } };
+      ready, reward: { ...job.reward }, zone: job.zone ?? null,
+      ...(job.deposit ? { deposit: { ...job.deposit } } : {}),
+    } };
   }
 
-  completeFieldJob() {
+  completeFieldJob(onFull) {
     const field = this.#fieldJob();
-    if (!field?.report.ready || !this.inventory || this.inactive) return false;
-    if (field.job.deposit && !this.inventory.pay(field.job.deposit)) return false;
+    if (!field || !this.inventory || this.inactive) return false;
+    if (field.report.rewardFull) onFull?.(field.report.rewardFull);
+    if (!field.report.ready) return false;
+    if (field.protectedReward) {
+      const exchange = this.inventory.exchange({ debit: field.job.deposit, credit: field.job.reward });
+      if (!exchange.ok) {
+        if (exchange.reason === 'output_full') onFull?.(exchange.item);
+        return false;
+      }
+    } else if (field.job.deposit && !this.inventory.pay(field.job.deposit)) return false;
     this.fieldJobsDone.push(field.index);
-    this.inventory.refund(field.job.reward);
+    if (!field.protectedReward) this.inventory.refund(field.job.reward);
     const phase = STAGES[this.stage];
     for (const [key, limit] of Object.entries(phase.gate)) {
       if (this.rates[key] <= 0) continue;
@@ -170,6 +200,7 @@ export class Terraforming {
       nextStage: next?.name ?? null, nextProgress, goal: phase.goal,
       thresholds: phase.gate, requiredMachines: phase.machines, built: { ...this.counts },
       expeditionQualified: this.options.expeditions?.qualifies(this.stage) ?? true,
+      fieldAssignments: { logged: this.fieldJobsDone.length, total: FIELD_JOBS[this.stage].length },
       fieldJob: this.#fieldJob()?.report ?? null, inactive: this.inactive, survey: phase.survey, surveyDone: this.surveyDone, surveyReady: nextProgress >= BALANCE.surveyStartsAt,
     });
   }

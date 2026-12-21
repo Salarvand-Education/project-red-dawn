@@ -24,7 +24,7 @@ function change(items,item,n) {
 export const isAutomationStructure = kind => kinds.has(kind);
 
 export class SoloAutomation {
-  constructor({resources, buildings, inventory, corePower, stage, submerged = () => false, names = {}, externalHold = () => 0}) {
+  constructor({resources, buildings, inventory, corePower, stage, submerged = () => false, names = {}, externalHold = () => 0, showCrateCapacity = () => false}) {
     this.resources=resources;
     this.buildings=buildings;
     this.inventory=inventory;
@@ -33,6 +33,7 @@ export class SoloAutomation {
     this.submerged=submerged;
     this.names=names;
     this.externalHold=externalHold;
+    this.showCrateCapacity=showCrateCapacity;
     this.powerLeft=0;
     this.priority=43;
     this.nodes=new Map(resources.nodes.map(n=>[n.id,n]));
@@ -159,6 +160,19 @@ export class SoloAutomation {
     this.powerLeft=Math.max(0,spare);
   }
 
+  readyExtractorOutputCount(building) {
+    const r=building?.kind===RIG && this.stage()>=AUTOMATION[RIG].stage && this.records.get(building);
+    if (!r) return null;
+    let total=0;
+    for (const id of BASE_ORES) total+=count(r.items,id);
+    return total;
+  }
+
+  storedCrateUnits(building) {
+    const r=building?.kind===CRATE && this.stage()>=AUTOMATION[CRATE].stage && this.records.get(building);
+    return r ? volume(r.items) : null;
+  }
+
   inspect(building) {
     const r=this.record(building);
     if (!r) return null;
@@ -167,11 +181,13 @@ export class SoloAutomation {
     const node=this.nodes.get(r.vein);
     const blocker=kind===RIG ? this.blocked(building,r) : null;
     const isRig=kind===RIG;
+    const used=volume(r.items);
+    const fullCrate=kind===CRATE&&used>=config.capacity&&this.showCrateCapacity();
     // Report allocation, not grid capacity alone: an earlier extractor may be using the spare.
     const noPower=isRig&&!blocker&&!r.powered;
     const status=!isRig?'Ready.':blocker?.text??(noPower?'Waiting for 3 kW of spare power.':'Extracting.');
-    return {kind, status, code:blocker?.code??(noPower?'no_power':null), enabled:r.enabled,
-      ore:node?.type??null, oreName:node?this.label(node.type):null, used:volume(r.items), capacity:config.capacity, progress:r.progress, cycle:config.cycle??null,
+    return {kind, status, fullCrate, code:blocker?.code??(noPower?'no_power':null), enabled:r.enabled,
+      ore:node?.type??null, oreName:node?this.label(node.type):null, used, capacity:config.capacity, progress:r.progress, cycle:config.cycle??null,
       items:BASE_ORES.map(id=>({id,name:this.label(id),stored:count(r.items,id),carried:this.inventory.count(id),held:isRig?0:this.externalHold(building,id)}))};
   }
 

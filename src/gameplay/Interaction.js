@@ -1,10 +1,15 @@
+import { AUTOMATION } from './SoloAutomation.js';
 import * as THREE from 'three';
 import { RESOURCE_TYPES } from './Resources.js';
 import { STRUCTURES, describeStructure } from './Machines.js';
 
+import { factorForLoad } from './GridPriorityRuntime.js';
 import { BALANCE } from './TerraformBalance.js';
 import { DRILL_RETROFITS, drillRetrofitMode, projectMachineDefinition, RETROFIT_BENCH } from './MachineRetrofits.js';
+const solarKilowatts = new Intl.NumberFormat('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const { reach: RESOURCE_REACH, buildReach: BUILDING_REACH, interval: MINE_INTERVAL } = BALANCE.mining;
+
+export const miningUnitsLabel = (units, showLastUnit) => units === 1 && showLastUnit ? 'Last unit' : `${units} left`;
 
 /**
  * Main interaction coordinator: raycast targeting (machines first, then
@@ -22,7 +27,12 @@ export class Interaction {
     this.particles = deps.particles;
     this.hud = deps.hud;
     this.scene = deps.scene;
+    this.showSoloVegetubePower = deps.showSoloVegetubePower;
     this.waterSupply = deps.waterSupply;
+    this.showSoloClimateArrayPower = deps.showSoloClimateArrayPower;
+    this.getSolarOutput = deps.getSolarOutput;
+    this.getReadyRations = deps.getReadyRations;
+    this.getWindBonus = deps.getWindBonus;
     this.priority = 48;
     this.enabled = true;
 
@@ -40,6 +50,7 @@ export class Interaction {
 
     this._miningNode = null;
     this._mining = false;
+    this._tapMiningNode = null;
 
     this._modeName = null;
     this._ghostValid = false;
@@ -47,6 +58,7 @@ export class Interaction {
 
     this._buildBeam();
 
+    this.bus.on('input:reset', () => { if (this._tapMiningNode) this._stopMining(); });
     this.bus.on('build:modechange', (payload) => {
       if (payload.active) {
         this._modeName = payload.name;
@@ -102,8 +114,8 @@ export class Interaction {
   _updatePlacementPrompt() {
     if (!this._modeName) return;
     const validText = this._ghostValid
-      ? `<span class="prompt-ok">${this._ghostReason || 'Valid spot'}</span>`
-      : `<span class="prompt-bad">${this._ghostReason}</span>`;
+      ? `<span id="structure-placement-status" class="prompt-ok">${this._ghostReason || 'Valid spot'}</span>`
+      : `<span id="structure-placement-status" class="prompt-bad">${this._ghostReason}</span>`;
     let html;
     if (this.input.touchUI) {
       html = `<span class="prompt-title">Place ${this._modeName}</span> ${validText}`;
@@ -133,6 +145,7 @@ export class Interaction {
   }
 
   _stopMining() {
+    this._tapMiningNode = null;
     if (!this._mining) {
       this.beam.visible = false;
       return;
@@ -158,7 +171,7 @@ export class Interaction {
     this._beamDir.normalize();
     this.beam.quaternion.setFromUnitVectors(this._yAxis, this._beamDir);
     this.beam.position.copy(this._muzzle).addScaledVector(this._beamDir, length * 0.5);
-    const flicker = 1 + Math.sin(elapsed * 46) * 0.22;
+    const flicker = this.reduceMiningMotion?.() ? 1 : 1 + Math.sin(elapsed * 46) * 0.22;
     this.beamOuter.scale.set(0.055 * flicker, length, 0.055 * flicker);
     this.beamInner.scale.set(0.022, length, 0.022);
   }
@@ -201,13 +214,36 @@ export class Interaction {
       this._stopMining();
       this._setTarget(b, { kind: isStation ? 'station' : 'building', id: b.id, name: def.name });
 
-      const info = describeStructure(b.kind);
+      const windBonus = b.kind === 'wind_turbine' ? this.getWindBonus?.() : 0;
+      const info = describeStructure(b.kind, windBonus);
+      const solarOutput = b.kind === 'solar_panel' ? this.getSolarOutput?.() : null;
       const water = this.waterSupply?.inspect(b);
       if (water) {
+        const fullSuit = water.bottles > 0 && this.waterSupply.showSuitRoom?.() &&
+          this.inventory.capacityFor('water_bottle') === 0;
+        const seconds = !water.bottles && this.waterSupply.showNextBottleEta?.() ? water.secondsUntilBottle : null;
+        // Round up in five-second steps so current-power estimates never imply a finished bottle.
+        const bucket = seconds === null ? null : Math.max(5, Math.ceil(seconds / 5) * 5);
+        const next = bucket === null ? `${water.percent}%` : bucket > 600 ? '~10m+' : bucket < 60
+          ? `~${bucket}s` : `~${Math.floor(bucket / 60)}m${bucket % 60 ? ` ${bucket % 60}s` : ''}`;
         const status = water.bottles === water.capacity ? 'Buffer full' : water.running
-          ? `Next bottle ${water.percent}% · Grid ${water.power}%` : 'Collection paused · No operating power';
+          ? `Next bottle ${next} · Grid ${water.power}%` : 'Collection paused · No operating power';
         const keys = this.input.touchUI ? 'Tap Interact to draw' : '<kbd>E</kbd> Draw water · <kbd>F</kbd> Dismantle';
-        this.hud.setPrompt(`<span class="prompt-title">${def.name} · Water ${water.bottles}/${water.capacity}</span> <span class="prompt-sub">${status} · ${keys}</span>`);
+        if (water.bottles > 0 && this.input.touchUI && this.waterSupply.showCompactStock?.() && this.inventory.capacityFor('water_bottle') > 0) {
+          const compactStatus = water.bottles === water.capacity ? 'Buffer full' : water.running ? `Filling ${water.percent}%` : 'No power';
+          this.hud.setPrompt(`<span class="prompt-title prompt-condenser-stocked">${def.name} · Water ${water.bottles}/${water.capacity}</span> <span class="prompt-sub">${compactStatus}<br>Draw water first</span>`);
+        } else if (fullSuit) {
+          const help = this.input.touchUI ? 'Water stack full' : 'Suit water stack full. Make room before drawing.';
+          this.hud.setPrompt(`<span class="prompt-title${this.input.touchUI ? ' prompt-machine prompt-condenser-suit-full' : ''}">${def.name} · Water ${water.bottles}/${water.capacity}</span> <span class="prompt-sub">${help}</span>`);
+        } else if (water.bottles > 0 && this.waterSupply.showRemovalHint?.()) {
+          const draw = this.input.touchUI ? 'Interact: draw before removal' : '<kbd>E</kbd> Draw before removal';
+          const progress = water.bottles === water.capacity || (water.running && !this.input.touchUI) ? status
+            : water.running ? `Next ${water.percent}% · Grid ${water.power}%`
+            : this.input.touchUI ? 'No power' : 'Collection paused (no power)';
+          this.hud.setPrompt(`<span class="prompt-title${this.input.touchUI ? ' prompt-machine' : ''}">${def.name} · Water ${water.bottles}/${water.capacity}</span> <span class="prompt-sub">${progress} · ${draw}</span>`);
+        } else {
+          this.hud.setPrompt(`<span class="prompt-title">${def.name} · Water ${water.bottles}/${water.capacity}</span> <span class="prompt-sub">${status} · ${keys}</span>`);
+        }
         if (pressedDeconstruct) this.buildSystem.remove(b,{refund:true});
         else if (pressedInteract) {
           const result = this.waterSupply.draw(b);
@@ -219,9 +255,26 @@ export class Interaction {
           }
         }
       } else if (this.buildSystem.world.isAutomationStructure?.(b.kind)) {
-        this.hud.setPrompt(this.input.touchUI
-          ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Open storage</span>`
-          : `<kbd>E</kbd> Inspect ${def.name} · <kbd>F</kbd> Deconstruct`);
+        const ore = b.kind === 'extractor_t1' ? this.buildSystem.world.readyExtractorOutput?.(b) : null;
+        const stored = this.buildSystem.world.storedCrateUnits?.(b);
+        if (Number.isInteger(stored)) {
+          const stock = `<span class="prompt-sub">Stored ${stored}/${AUTOMATION.field_crate.capacity}</span>`;
+          const stocked = stored > 0;
+          this.hud.setPrompt(this.input.touchUI
+            ? `<span class="prompt-title prompt-machine prompt-crate-stock${stocked ? ' prompt-crate-removal' : ''}">${def.name}</span> ${stock} <span class="prompt-sub">${stocked ? 'Empty to remove' : 'Open storage'}</span>`
+            : `<kbd>E</kbd> Inspect ${def.name} · ${stock} · ${stocked ? '<span class="prompt-sub prompt-crate-removal">Empty before removal</span>' : '<kbd>F</kbd> Deconstruct'}`);
+        } else if (Number.isInteger(ore)) {
+          const stock = `<span class="prompt-sub">Ore ${ore}/${AUTOMATION.extractor_t1.capacity}</span>`;
+          this.hud.setPrompt(this.input.touchUI
+            ? `<span class="prompt-title prompt-machine prompt-extractor-stock">${def.name}</span> ${stock} <span class="prompt-sub">Open storage</span>`
+            : `<kbd>E</kbd> Inspect ${def.name} · ${stock} · <kbd>F</kbd> Deconstruct`);
+        } else {
+          const ready = this.buildSystem.world.readyFabricatorOutput?.(b);
+          const output = ready == null ? '' : `<span class="prompt-sub prompt-fab-output">${ready === 0 ? 'No output ready' : `${ready} item${ready === 1 ? '' : 's'} ready`}</span>`;
+          this.hud.setPrompt(this.input.touchUI
+            ? `<span class="prompt-title">${def.name}</span>${output ? `<br>${output} · ` : ' '}<span class="prompt-sub">Open storage</span>`
+            : `<kbd>E</kbd> Inspect ${def.name} · <kbd>F</kbd> Deconstruct${output ? ` · ${output}` : ''}`);
+        }
         if (pressedDeconstruct) this.buildSystem.remove(b, { refund: true });
         else if (pressedInteract) this.bus.emit('ui:automationrequest', b);
       } else if (b.kind === 'drill_t1') {
@@ -235,18 +288,33 @@ export class Interaction {
         else if (pressedInteract) this.bus.emit('ui:retrofitrequest',b);
       } else if (b.kind === RETROFIT_BENCH.kind) {
         const dismantle = this.input.touchUI ? 'Remove to dismantle' : '<kbd>F</kbd> Dismantle';
-        this.hud.setPrompt(`<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Aim at a drill within 8 m of this bench · ${dismantle}</span>`);
+        const showRanges = this.showSoloBenchRanges?.();
+        const { benchRange } = RETROFIT_BENCH;
+        const directions = showRanges && this.input.touchUI
+          ? `Aim at drill · You and drill within ${benchRange} m`
+          : showRanges ? `Aim at drill · You and drill within ${benchRange} m of bench · ${dismantle}`
+          : `Aim at a drill within ${benchRange} m of this bench · ${dismantle}`;
+        this.hud.setPrompt(`<span class="prompt-title${showRanges && this.input.touchUI ? ' prompt-machine' : ''}">${def.name}</span> <span class="prompt-sub">${directions}</span>`);
         if (pressedDeconstruct) this.buildSystem.remove(b,{refund:true});
       } else if (isStation) {
+        const ready = this.getReadyRations?.() ?? 0;
+        const tray = ready > 0 ? `${ready} Field Ration${ready === 1 ? '' : 's'} ready` : '';
+        const detail = tray && info ? `${info} · ${tray}` : tray || info;
         const prompt = this.input.touchUI
-          ? `<span class="prompt-title">${def.name}</span> <span class="prompt-sub">${info}</span>`
-          : `<kbd>E</kbd> Use ${def.name} <span class="prompt-sub">${info}</span>`;
-        this.hud.setPrompt(prompt);
+          ? `<span class="prompt-title${tray ? ' prompt-machine' : ''}">${def.name}</span>${tray ? '<br>' : ' '}<span class="prompt-sub">${detail}</span>`
+          : `<kbd>E</kbd> Use ${def.name} <span class="prompt-sub">${detail}</span>`;
+        this.hud.setPrompt(prompt, this.input.touchUI ? ready : 0);
         if (pressedInteract) this.bus.emit('ui:craftingrequest');
       } else {
+        const climateIdle = b.kind === 'climate_array' && this.showSoloClimateArrayPower?.() &&
+          !this.buildSystem.lockReason(b.kind) && factorForLoad(this.buildSystem.power, b) <= 0;
+        const detail = climateIdle ? 'No power' : Number.isFinite(solarOutput) ? `${solarKilowatts.format(solarOutput)} kW now`
+          : b.kind === 'vegetube_t1' && this.showSoloVegetubePower?.() &&
+          factorForLoad(this.buildSystem.power, b) <= 0 && !this.buildSystem.lockReason(b.kind)
+          ? 'No operating power' : info;
         const prompt = this.input.touchUI
-          ? `<span class="prompt-title${b.kind === 'wind_turbine' ? ' prompt-machine prompt-wind-output' : b.kind === 'vegetube_t1' ? ' prompt-machine' : ''}">${def.name}</span> <span class="prompt-sub">${info}</span>`
-          : `<kbd>F</kbd> Deconstruct ${def.name} <span class="prompt-sub">${info}</span>`;
+          ? `<span class="prompt-title${b.kind === 'wind_turbine' ? ' prompt-machine prompt-wind-output' : Number.isFinite(solarOutput) ? ' prompt-machine prompt-wind-output prompt-solar-output' : climateIdle ? ' prompt-machine prompt-wind-output prompt-climate-idle' : b.kind === 'vegetube_t1' ? ' prompt-machine' : ''}">${def.name}</span> <span class="prompt-sub">${detail}</span>`
+          : `<kbd>F</kbd> Deconstruct ${def.name} <span class="prompt-sub">${detail}</span>`;
         this.hud.setPrompt(prompt);
         if (pressedDeconstruct) {
           this.buildSystem.remove(b, { refund: true });
@@ -258,25 +326,40 @@ export class Interaction {
     }
 
     if (resourceHit) {
+      const tapMining = Boolean(this.tapMiningEnabled?.());
       const node = resourceHit.node;
       const def = RESOURCE_TYPES[node.type];
       this._setTarget(node, { kind: 'resource', id: node.id, type: node.type, name: def.name });
 
-      const action = this.input.touchUI ? 'Hold MINE' : 'Hold E / left mouse';
-      this.hud.setPrompt(`<span class="prompt-title">${action} · ${def.name}</span> <span class="prompt-sub">${node.remaining} left</span><progress id="mine-progress" max="1" value="0" aria-label="Progress to next mined unit"></progress>`);
+      const action = tapMining ? (this.input.touchUI ? 'Tap Interact to mine' : 'Tap E / click to mine')
+        : this.input.touchUI ? 'Hold MINE' : 'Hold E / left mouse';
+      const remaining = miningUnitsLabel(node.remaining, node.remaining === 1 && this.showLastMiningUnit?.());
+      const suitCount = this.showMiningSuitCount?.() ? ` <span class="prompt-suit-count">· ${this.inventory.count(def.item)} in suit</span>` : '';
+      const showFull = this.showMiningCapacityCue?.() && this.inventory.capacityFor(def.item) === 0;
+      if (showFull) {
+        const warning = this.input.touchUI ? 'Stack full' : 'Suit storage is full. Make room before mining.';
+        this.hud.setPrompt(`<span class="prompt-title prompt-mining-capacity">${def.name} · ${remaining}</span> <span class="prompt-sub">${warning}</span>`);
+      } else {
+        this.hud.setPrompt(`<span class="prompt-title">${action} · ${def.name}</span> <span class="prompt-sub">${remaining}</span>${suitCount}<progress id="mine-progress" max="1" value="0" aria-label="Progress to next mined unit"></progress>`);
+      }
 
-      const holding = this.input.isInteractHeld() || pressedInteract;
+      if (this._tapMiningNode && (!tapMining || this._tapMiningNode !== node)) this._stopMining();
+      if (tapMining && pressedInteract) this._tapMiningNode = node;
+      const holding = tapMining ? this._tapMiningNode === node : this.input.isInteractHeld() || pressedInteract;
       const interval = MINE_INTERVAL / (1 + (this.buildSystem.world.getExpeditionPerks?.()?.mining ?? 0));
       if (holding && this.inventory.capacityFor(def.item) < 1) {
         this._stopMining();
-        this.hud.setPrompt(`<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Suit storage is full</span>`);
+        if (tapMining && pressedInteract) this.bus.emit('toast', 'Suit storage is full.');
+        if (!showFull) this.hud.setPrompt(`<span class="prompt-title">${def.name}</span> <span class="prompt-sub">Suit storage is full</span>`);
       } else if (holding) {
         if (this._miningNode !== node) this._startMining(node);
         // Progress belongs to the ore, not to the held input or the current target.
         node.mineProgress += dt / interval;
+        if (tapMining) node.mineProgress = Math.min(1, node.mineProgress);
         while (node.mineProgress >= 1 && node.alive) {
           node.mineProgress -= 1;
           this._mineUnit(node, def, resourceHit.point, elapsed);
+          if (tapMining) { this._stopMining(); break; }
         }
       } else {
         this._stopMining();

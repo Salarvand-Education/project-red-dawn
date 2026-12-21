@@ -34,6 +34,7 @@ export class BuildSystem {
     this.nextId = 1;
     this.power = { produced: 0, consumed: 0, factor: 1, low: false };
     this._powerTimer = 0;
+    this.reportedDaylight = null;
 
     this._forward = new THREE.Vector3();
     this._lastGhostKey = '';
@@ -182,7 +183,7 @@ export class BuildSystem {
       const ghostMaterial = this._ghostMaterial(ghost);
       if (ghostMaterial) {
         ghostMaterial.color.setHex(check.valid ? 0x3dff8a : 0xff4d4d);
-        ghostMaterial.opacity = 0.38 + 0.1 * Math.sin(elapsed * 6);
+        ghostMaterial.opacity = this.world.reducePlacementMotion?.() ? 0.38 : 0.38 + 0.1 * Math.sin(elapsed * 6);
       }
 
       const ghostKey = `${check.valid ? 1 : 0}|${check.reason}|${this.placing.kind}`;
@@ -220,6 +221,7 @@ export class BuildSystem {
     this._powerTimer += dt;
     if (this._powerTimer >= 0.25) {
       this._powerTimer = 0;
+      this.reportedDaylight = daylight;
       this.bus.emit('power:change', power);
     }
   }
@@ -327,7 +329,12 @@ export class BuildSystem {
         if (!opts.silent) {
           this.bus.emit('audio:denied');
           const item = ITEMS[result.item]?.name;
-          this.bus.emit('toast', item ? `Make room for ${item} before dismantling.` : 'Unable to return materials. Structure kept.');
+          const shortfall = item && result.reason === 'output_full' && this.world.detailedRefundAdvice?.()
+            ? cost[result.item] - this.inventory.capacityFor(result.item) : 0;
+          const advice = shortfall > 0 ? `Make room for ${item}: free ${shortfall} ${shortfall === 1 ? 'unit' : 'units'}.`
+            : item ? `Make room for ${item} before dismantling.` : 'Unable to return materials. Structure kept.';
+          if (shortfall > 0 && this.world.showRefundCapacityWarning) this.world.showRefundCapacityWarning(advice);
+          else this.bus.emit('toast', advice);
         }
         return false;
       }
@@ -386,6 +393,7 @@ export class BuildSystem {
   }
 
   restore(saved) {
+    this.reportedDaylight = null;
     this.clearAll();
     if (!Array.isArray(saved)) return;
     const allowRetrofits = !retrofitResearchLock(this.stage,this.world.hasRetrofitResearch?.());

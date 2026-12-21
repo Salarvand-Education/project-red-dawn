@@ -30,13 +30,13 @@ test('partial power scales the timer, zero and locked stages pause, and the outp
   const water = new CondenserWater(), c = unit(1);
   water.update(100,[c],{stage:1,factor:1});
   water.update(100,[c],{stage:2,factor:0});
-  assert.deepEqual(water.inspect(c,{...full,factor:0}),{bottles:0,capacity:4,percent:0,running:false,power:0});
+  assert.deepEqual(water.inspect(c,{...full,factor:0}),{bottles:0,capacity:4,percent:0,running:false,power:0,secondsUntilBottle:null});
   water.update(60,[c],{stage:2,factor:0.5});
   assert.equal(water.inspect(c,full).percent,50);
   water.update(30,[c],full);
   assert.equal(water.inspect(c,full).bottles,1);
   water.update(360,[c],full);
-  assert.deepEqual(water.inspect(c,full),{bottles:4,capacity:4,percent:0,running:false,power:100});
+  assert.deepEqual(water.inspect(c,full),{bottles:4,capacity:4,percent:0,running:false,power:100,secondsUntilBottle:null});
 });
 
 test('a full pocket does not lose a bottle or the saved buffer; drawing works without grid power', () => {
@@ -72,4 +72,15 @@ test('buffers and partial production reload on stable placements, not recycled r
   assert.equal(reloaded.inspect(va,full).bottles,0);
   reloaded.restore({schema:1,entries:[{key:'2200:1800:0',bottles:5,progress:0}]},[vb]);
   assert.equal(reloaded.serialize([vb]),undefined);
+});
+
+test('next bottle estimate uses saved work and exact delivered power without advancing production', () => {
+  const water = new CondenserWater(), c = unit(1);
+  water.restore({schema:1, entries:[{key:'1400:1800:0', bottles:0, progress:45}]}, [c]);
+  const saved = water.serialize([c]);
+  assert.equal(water.inspect(c, full).secondsUntilBottle, 15);
+  assert.equal(water.inspect(c, {...full, factor:0.375}).secondsUntilBottle, 40);
+  assert.equal(water.inspect(c, {...full, factor:0.025}).secondsUntilBottle, 600);
+  assert.equal(water.inspect(c, {...full, stage:1}).secondsUntilBottle, null);
+  assert.deepEqual(water.serialize([c]), saved);
 });

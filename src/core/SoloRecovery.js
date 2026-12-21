@@ -32,12 +32,24 @@ export function createSoloRecovery(getStorage) {
     let cursor = first.recovery;
     return {
       initial,
-      loadLatest() {
+      loadRevision() {
         const latest = snapshot();
+        return latest.ok && decodeRecovery(latest.recovery, accepted) ? latest.recovery : null;
+      },
+      loadLatest(expectedRevision) {
+        const latest = snapshot();
+        if (expectedRevision !== undefined && (!latest.ok || latest.recovery !== expectedRevision)) return null;
         const data = latest.ok && decodeRecovery(latest.recovery, accepted);
         if (!data) return null;
         cursor = latest.recovery;
         return data;
+      },
+      inspect() {
+        const latest = snapshot();
+        if (!latest.ok) return { state:'unreadable', checkpoint:null };
+        const checkpoint = decodeRecovery(latest.recovery, accepted);
+        if (!checkpoint) return { state:'unavailable', checkpoint:null };
+        return { state:latest.recovery === cursor ? 'current' : 'changed', checkpoint };
       },
       hasValid() {
         const latest = snapshot();

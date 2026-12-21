@@ -70,12 +70,15 @@ try {
         await page.addInitScript(fixture => {
           localStorage.setItem('project-red-dawn:save:v1', JSON.stringify(fixture));
           localStorage.setItem('project-red-dawn:settings:v1', JSON.stringify({ mute: true, pointerLock: false, shadows: false }));
-        }, { ...save, buildings: powered ? [{ kind: 'wind_turbine', x: 27, z: 16 }] : [],
+        }, { ...save, terraform: powered ? { ...save.terraform, stage: 1, values: { pressure: 64, heat: 50 } } : save.terraform,
+          // Include the actual dormant Solar Panel so the night note exercises the final scroll row.
+          buildings: powered ? [{ kind: 'wind_turbine', x: 27, z: 16 }, { kind: 'solar_panel', x: 34, z: 19 }] : [],
           stats: { ...save.stats, oxygen: normal ? 100 : 18 } });
         await page.goto(`${url}${path}`);
         await page.getByTestId('continue-game').tap();
         await page.locator('#fuel-row').waitFor();
         await powerDetails(page).getByText(powered ? '5.7 / 0 kW' : '0 / 0 kW', { exact: true }).waitFor();
+        if (group === 'candidate' && powered) assert.equal(await page.locator('#power-solar').evaluate(node => node.hidden), false, 'night solar is registered');
         if (!normal) await page.locator('#oxygen-note[data-tone=warn]').waitFor();
         if (name === 'rotated-440-power' || name === 'rotated-440') await page.locator('#toast').waitFor({ state: 'hidden' });
         const result = await geometry(page);

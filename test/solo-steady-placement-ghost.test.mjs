@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGame } from '../qa-red-dawn/harness.mjs';
+
+test('placement reduced motion makes the real material steady without changing blocked or valid states', () => {
+  const g = createGame();
+  g.inventory.restore({ items: { iron: 4, silicon: 1 } });
+  let reduce = false;
+  g.build.world.reducePlacementMotion = () => reduce;
+  g.pose(0, 0, [0, 1.65, -4.6]);
+  const before = g.inventory.serialize();
+  assert.equal(g.build.startPlacement('wind_turbine'), true);
+  const material = g.build.placing.ghost.children[0].material;
+  const paint = elapsed => { g.build.update(0, elapsed, g.camera); return material.opacity; };
+  assert.equal(paint(Math.PI / 12), .48);
+  assert.equal(g.build.placing.valid, false);
+  assert.equal(g.build.placing.reason, 'Too close to the landing pod');
+  assert.equal(material.color.getHex(), 0xff4d4d);
+  reduce = true;
+  for (const elapsed of [0, Math.PI / 12, Math.PI / 4]) assert.equal(paint(elapsed), .38);
+  assert.equal(material.color.getHex(), 0xff4d4d);
+  assert.equal(g.build.confirm(), false);
+  assert.deepEqual(g.inventory.serialize(), before);
+  g.pose(22, 18, [22, 1.65, 13.4]);
+  assert.equal(paint(Math.PI / 12), .38);
+  assert.equal(g.build.placing.valid, true);
+  assert.equal(material.color.getHex(), 0x3dff8a);
+  reduce = false;
+  assert.ok(Math.abs(paint(Math.PI / 4) - .28) < 1e-9);
+  assert.equal(material.color.getHex(), 0x3dff8a);
+  assert.equal(g.build.confirm(), true);
+  assert.equal(g.inventory.count('iron'), 0);
+  assert.equal(g.inventory.count('silicon'), 0);
+  assert.equal(g.build.buildings[0].kind, 'wind_turbine');
+});

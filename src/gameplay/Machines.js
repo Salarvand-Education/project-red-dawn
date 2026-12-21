@@ -401,6 +401,8 @@ export function createGhost(kind) {
   return built.group;
 }
 
+export const generatorOutput = (def, daylight, bonus = 0) => def.powerProduce + def.powerProduceDay * daylight + bonus;
+
 /** Power grid summary for all built structures. */
 export function computePower(buildings, daylight, stage = 0, perks = null, onLoad = null) {
   let produced = 0;
@@ -410,7 +412,7 @@ export function computePower(buildings, daylight, stage = 0, perks = null, onLoa
     const kind = building.kind;
     if (!machineUnlocked(kind, stage)) continue;
     const def = projectMachineDefinition(building, STRUCTURES[kind]);
-    produced += def.powerProduce + def.powerProduceDay * daylight + (perks?.generator?.[kind] ?? 0);
+    produced += generatorOutput(def, daylight, perks?.generator?.[kind] ?? 0);
     const demand = Math.max(0, def.powerUse - (perks?.demand?.[kind] ?? 0));
     consumed += demand;
     onLoad?.(building, demand);
@@ -426,7 +428,7 @@ export function computePower(buildings, daylight, stage = 0, perks = null, onLoa
 }
 
 /** Human-readable machine label, e.g. "+1.00 nPa/s  +0.50 g/s | -1.0 kW". */
-export function describeStructure(kind) {
+export function describeStructure(kind, generatorBonus = 0) {
   const def = STRUCTURES[kind];
   if (!def) return '';
   const parts = [];
@@ -436,7 +438,7 @@ export function describeStructure(kind) {
   if (o.heat) parts.push(`+${o.heat.toFixed(2)} pK/s`);
   if (o.oxygen) parts.push(`+${o.oxygen.toFixed(2)} ppq/s O2`);
   if (o.biomass) parts.push(`+${o.biomass.toFixed(2)} g/s bio`);
-  if (def.powerProduce) parts.push(`+${def.powerProduce.toFixed(1)} kW`);
+  if (def.powerProduce) parts.push(`+${(def.powerProduce + generatorBonus).toFixed(1)} kW`);
   if (def.powerProduceDay) parts.push(`+${def.powerProduceDay.toFixed(1)} kW day`);
   if (def.powerUse) parts.push(`-${def.powerUse.toFixed(1)} kW`);
   if (def.automationKw) parts.push(`${def.automationKw.toFixed(1)} kW spare`);

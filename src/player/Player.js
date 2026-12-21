@@ -16,6 +16,9 @@ const JETPACK_THRUST = 34;
 const JETPACK_MAX_RISE = 6.2;
 const JETPACK_BURN = 0.3;
 const JETPACK_REFILL = 0.5;
+const JETPACK_USABLE_FUEL = 0.02;
+// Warn about one second of remaining continuous thrust before cutoff.
+const JETPACK_LOW_AIR_FUEL = JETPACK_USABLE_FUEL + JETPACK_BURN;
 
 const MOUSE_SENSITIVITY = 0.0022;
 const TOUCH_SENSITIVITY = 0.0066; // Radians per CSS pixel of touch drag.
@@ -142,7 +145,7 @@ export class Player {
     }
 
     // Jetpack upgrade: hold Space / JUMP while airborne to thrust upward.
-    if (this.jetpackUnlocked && input.isJumpHeld() && !this.grounded && this.jetpackFuel > 0.02) {
+    if (this.jetpackUnlocked && input.isJumpHeld() && !this.grounded && this.jetpackFuel > JETPACK_USABLE_FUEL) {
       this.velocity.y = Math.min(this.velocity.y + JETPACK_THRUST * dt, JETPACK_MAX_RISE);
       this.jetpackFuel = Math.max(0, this.jetpackFuel - JETPACK_BURN * dt);
       this.grounded = false;
@@ -281,7 +284,8 @@ export class Player {
     if (this._fuelTimer >= 0.1 || Math.abs(this.jetpackFuel - this._fuelSent) > 0.05) {
       this._fuelTimer = 0;
       this._fuelSent = this.jetpackFuel;
-      this.bus.emit('player:fuel', { fuel: this.jetpackFuel, unlocked: this.jetpackUnlocked });
+      const lowInFlight = !this.grounded && this.jetpackFuel <= JETPACK_LOW_AIR_FUEL;
+      this.bus.emit('player:fuel', { fuel: this.jetpackFuel, unlocked: this.jetpackUnlocked, lowInFlight });
     }
   }
 

@@ -5,7 +5,7 @@ export const HUNGER_MODES = Object.freeze({
 });
 export const RATION_FOOD = 35;
 export const LOW_FOOD = 22;
-const SAFE_FOOD = 30;
+export const POD_FOOD_RECOVERY_LIMIT = 30;
 const RECOVERY_RATE = 2;
 const clamp = n => Math.min(100,Math.max(0,n));
 const known = name => typeof name==='string' && Object.hasOwn(HUNGER_MODES,name);
@@ -26,7 +26,7 @@ export class Hunger {
   tick(dt,inPod) {
     if (!this.active || !Number.isFinite(dt) || dt<=0) return 0;
     if (inPod) {
-      if (this.food<SAFE_FOOD) this.food=Math.min(SAFE_FOOD,this.food+RECOVERY_RATE*dt);
+      if (this.food<POD_FOOD_RECOVERY_LIMIT) this.food=Math.min(POD_FOOD_RECOVERY_LIMIT,this.food+RECOVERY_RATE*dt);
       return 0;
     }
     const rule=HUNGER_MODES[this.mode];

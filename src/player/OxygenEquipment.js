@@ -15,6 +15,10 @@ export function tankCapacity(base, tier) {
   return base + TANKS[tankTier(tier)].extra;
 }
 
+export function oxygenRefillUnits(capacity, percent) {
+  return capacity * percent / 100;
+}
+
 export function tankLock(target, current, stage) {
   const tier = tankTier(target);
   if (tier === 0) return 'Unknown tank upgrade';

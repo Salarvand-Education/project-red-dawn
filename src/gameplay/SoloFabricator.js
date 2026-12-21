@@ -12,9 +12,10 @@ const blocked=(code,text)=>({ok:false,code,text});
 const signature=r=>JSON.stringify([r.id,r.output,r.qty,Object.entries(r.cost).sort()]);
 const amount=(r,id)=>Object.hasOwn(r.output,id)?r.output[id]:0;
 const used=r=>Object.values(r.output).reduce((n,c)=>n+c,0);
+const batchShortfall=(need,stock,held,keep)=>need-(stock-held-keep);
 export class SoloFabricator {
-  constructor({buildings,readStock,spendStock,sparePower,stage,submerged=()=>false,inventory,recipes,names={}}) {
-    Object.assign(this,{buildings,readStock,spendStock,sparePower,stage,submerged,inventory,names});
+  constructor({buildings,readStock,spendStock,sparePower,stage,submerged=()=>false,showInputShortfall=()=>true,inventory,recipes,names={}}) {
+    Object.assign(this,{buildings,readStock,spendStock,sparePower,stage,submerged,showInputShortfall,inventory,names});
     this.priority=43.2;
     this.recipes=Object.fromEntries(Object.entries(recipes).filter(([id,r])=>ALLOWED.has(id)&&!r.unique&&id===r.output&&int(r.qty,1,FABRICATOR.capacity)
       &&r.cost&&Object.entries(r.cost).length>0&&Object.entries(r.cost).every(([,n])=>int(n,1,24))));
@@ -78,7 +79,7 @@ export class SoloFabricator {
   }
   stockDenial(b,r,crate,recipe) {
     for(const [item,n] of Object.entries(recipe.cost)) {
-      if (this.readStock(crate,item)-this.held(crate,item,b)-this.floor(crate,item)<n)
+      if (batchShortfall(n,this.readStock(crate,item),this.held(crate,item,b),this.floor(crate,item))>0)
         return blocked('no_inputs',`Needs ${n} ${this.label(item)} above the crate reserve.`);
     }
     return null;
@@ -118,16 +119,26 @@ export class SoloFabricator {
     }
     this.powerLeft=Math.max(0,spare);
   }
+  readyOutputCount(b) {
+    const record=this.records.get(b);
+    return record ? used(record) : null;
+  }
   inspect(b) {
     const r=this.records.get(b);
     if (!r) return null;
     const crate=this.findSource(b,r), chosen=this.recipes[r.recipe];
     const status=this.conditions(b,r)??r.status??blocked('no_power','Waiting for 4 kW of spare power.');
+    const showMissing=crate&&!r.hold&&status.code==='no_inputs'&&this.showInputShortfall();
     return {status:status.text,blockCode:status.code??null,recipe:r.recipe,source:r.source,progress:r.progress,enabled:r.enabled,target:r.target,keep:r.keep,
       reserved:!!r.hold,used:used(r),capacity:FABRICATOR.capacity,cycle:FABRICATOR.cycle,
       recipes:Object.entries(this.recipes).map(([id,r])=>({id,name:r.name})),
       sources:this.sources(b).map(c=>({id:anchor(c),name:`Field Crate · ${Math.round(range(b,c))} m · grid ${Math.round(c.x)}, ${Math.round(c.z)}`})),
-      inputs:chosen?Object.entries(chosen.cost).map(([id,n])=>({name:this.label(id),perBatch:n,available:crate?this.readStock(crate,id):0,held:crate?this.held(crate,id):0,floor:crate?this.floor(crate,id):r.keep})):[],
+      inputs:chosen?Object.entries(chosen.cost).map(([id,n])=>{
+        const available=crate?this.readStock(crate,id):0;
+        const held=crate?this.held(crate,id):0, floor=crate?this.floor(crate,id):r.keep;
+        const missing=showMissing?Math.max(0,batchShortfall(n,available,held,floor)):0;
+        return {name:this.label(id),perBatch:n,available,held,floor,missing};
+      }):[],
       output:Object.entries(r.output).map(([id,n])=>({id,name:this.label(id),quantity:n}))};
   }
   serialize() {

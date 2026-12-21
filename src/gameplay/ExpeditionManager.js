@@ -1,7 +1,17 @@
+import { ITEMS } from '../player/Inventory.js';
 import { BALANCE, EXPEDITIONS, EXPEDITION_SITES, MACHINES, clamp01, machineUnlocked } from './TerraformBalance.js';
 
 const routes = new Map(EXPEDITIONS.map(route => [route.id, route]));
 const sites = new Map(EXPEDITION_SITES.map(site => [site.id, site]));
+const stageRouteNumbers = new Map();
+{
+  const counts = new Map();
+  for (const { id, stage } of EXPEDITIONS) {
+    const number = (counts.get(stage) ?? 0) + 1;
+    counts.set(stage, number);
+    stageRouteNumbers.set(id, number);
+  }
+}
 const initial = () => ({ step: 0, elapsed: 0, running: false });
 const pointDistance = (a, b) => a ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const words = (name) => name.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
@@ -70,7 +80,10 @@ export class ExpeditionManager {
       const p = getPlayerPosition();
       add('range', pointDistance(p, site) <= Math.min(site.radius, BALANCE.expedition.interactRadius), `Reach ${site.title}`);
       const minimum = step.oxygen ?? BALANCE.expedition.minimumOxygen;
-      add('oxygen', getVitals().oxygen >= minimum, `Suit oxygen ≥ ${minimum}%`);
+      const { oxygen, oxygenCapacity } = getVitals();
+      const upgradedReadout = oxygenCapacity > BALANCE.survival.vitalsMax && this.deps.showUpgradedOperationOxygen?.() && Number.isFinite(oxygen);
+      add('oxygen', oxygen >= minimum, `Suit oxygen ≥ ${minimum}%`);
+      if (upgradedReadout) checks.at(-1).menuLabel = `Suit oxygen: ${Math.floor(oxygen)} / ${minimum} units needed`;
     }
     if (step.cost) add('stock', inventory.canAfford(step.cost), `Carry ${amounts(step.cost)}`);
     if (step.local) {
@@ -85,18 +98,45 @@ export class ExpeditionManager {
     return checks;
   }
 
+  #finishesRoute(entry) {
+    return entry.record.step === entry.route.steps.length - 1 &&
+      (entry.step.kind !== 'commission' || entry.record.running);
+  }
+
   #assessment(entry) {
     const { route, record, step } = entry;
     const position = this.deps.getPlayerPosition();
     const site = sites.get(step.site);
     const checks = this.#checks(route, step, { positioning: true, weather: false });
+    if (step.grid !== undefined && this.deps.localChecklistDetails?.()) {
+      const powerCheck = checks.find(({ id }) => id === 'power');
+      const factor = this.deps.buildSystem.power.factor;
+      if (powerCheck && Number.isFinite(factor)) {
+        const supplied = Math.round(factor * 100);
+        const required = Math.round(step.grid * 100);
+        powerCheck.label = !powerCheck.ok && supplied >= required
+          ? `Grid supply just below the ${required}% requirement`
+          : `Grid supply ${supplied}% / ${required}% required`;
+      }
+    }
     const ready = checks.every(check => check.ok) && (!record.running || (record.elapsed >= step.seconds));
+    const fit = ready && this.deps.protectRouteRewards?.() && this.#finishesRoute(entry)
+      ? this.deps.inventory.exchange({ debit: step.cost, credit: route.reward }, { dryRun: true }) : null;
+    const rewardFull = fit?.reason === 'output_full' ? fit.item : undefined;
+    if (rewardFull) checks.push({ id: 'reward-room', ok: false, label: `Make room for ${ITEMS[rewardFull].name} to claim the reward.` });
     const angle = Math.atan2(site.x - (position?.x ?? 0), -(site.z - (position?.z ?? 0)));
     const heading = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(Math.round(angle * 4 / Math.PI) + 8) % 8];
-    const reportChecks = step.kind === 'commission' && record.running && record.elapsed < step.seconds
-      ? [...checks, ...this.#checks(route, step, { positioning: false }).filter(c => c.id === 'darkness')] : checks;
+    const timerChecks = step.kind === 'commission' && record.running && record.elapsed < step.seconds
+      ? this.#checks(route, step, { positioning: false }) : null;
+    const reportChecks = timerChecks ? [...checks, ...timerChecks.filter(check => check.id === 'darkness')] : checks;
+    const timerBlockers = timerChecks && this.deps.showCommissioningHold?.()
+      ? timerChecks.filter(check => !check.ok).map(check => check.id) : null;
+    const supplyCounts = step.cost && this.deps.showOperationSupplyCounts?.()
+      ? Object.entries(step.cost).map(([id, need]) => ({ id, have: this.deps.inventory.count(id), need })) : null;
     return { kind: step.kind, title: step.title, detail: step.detail, site: { ...site },
-      distance: pointDistance(position, site), heading, ready, choices: step.options ? step.options.map(option => ({ ...option })) : [],
+      ...(supplyCounts?.length ? { supplyCounts } : {}),
+      distance: pointDistance(position, site), heading, ready: ready && !rewardFull, rewardFull, choices: step.options ? step.options.map(option => ({ ...option })) : [],
+      ...(timerBlockers?.length ? { timerBlockers } : {}),
       checks: reportChecks, progress: step.seconds ? clamp01(record.elapsed / step.seconds) : 0,
       running: record.running, seconds: step.seconds ?? null, elapsed: record.elapsed,
       actionLabel: step.kind === 'commission' ? (record.running ? 'Verify test result' : 'Begin live test') :
@@ -111,10 +151,34 @@ export class ExpeditionManager {
       stepIndex: entry.record.step, totalSteps: entry.route.steps.length, step: this.#assessment(entry),
       reward: { ...entry.route.reward }, perk: entry.route.perk?.label ?? null, steps: entry.route.steps.map(({ kind, title }, index) => ({ kind, title, done: index < entry.record.step })),
     } : null;
+    const showBackgroundTests = this.deps.showBackgroundTests?.();
+    const completedRoutes = EXPEDITIONS.filter(route => this.isComplete(route));
+    const completedThisStage = this.deps.showCompletedOperationLog?.()
+      ? completedRoutes.filter(route => route.stage === stage).map(({ id, title, perk }) => ({ id, title, perk: perk?.label ?? null }))
+      : null;
+    const earlierUpgrades = this.deps.showEarlierOperationUpgrades?.()
+      ? completedRoutes.filter(route => route.stage < stage && route.perk?.label).map(({ id, title, perk }) => ({ id, title, label: perk.label }))
+      : null;
+    const stageRoutes = EXPEDITIONS.filter(route => route.stage === stage);
+    const remainingRoutes = stageRoutes.filter(route => !this.isComplete(route));
+    const emptyOperationState = this.deps.showExpeditionEmptyStatus?.() && !remainingRoutes.length
+      ? (stageRoutes.length ? 'all-completed' : 'none-authored') : null;
+    const showStableRouteNumbers = this.deps.showStableRouteNumbers?.();
     return { current, stage, qualifies: this.qualifies(stage), acceleration: this.acceleration(stage),
-      available: EXPEDITIONS.filter(route => route.stage === stage && !this.isComplete(route))
-        .map(({ id, title, summary, steps, reward, perk }) => ({ id, title, summary, perk: perk?.label ?? null, reward: { ...reward }, stepIndex: this.progress.get(id)?.step ?? 0, totalSteps: steps.length })),
-      completed: EXPEDITIONS.filter(route => this.isComplete(route)).map(route => route.id),
+      ...(emptyOperationState ? { emptyOperationState } : {}),
+      available: remainingRoutes
+        .map(({ id, title, summary, steps, reward, perk }) => {
+          const record = this.progress.get(id);
+          const report = { id, title, summary, ...(showStableRouteNumbers ? { routeNumber: stageRouteNumbers.get(id) } : {}), perk: perk?.label ?? null, reward: { ...reward }, stepIndex: record?.step ?? 0, totalSteps: steps.length };
+          if (showBackgroundTests && id !== current?.id && record?.running) {
+            const step = steps[record.step];
+            if (step?.kind === 'commission') report.backgroundTest = { elapsed: record.elapsed, seconds: step.seconds };
+          }
+          return report;
+        }),
+      completed: completedRoutes.map(route => route.id),
+      ...(earlierUpgrades?.length ? { earlierUpgrades } : {}),
+      ...(completedThisStage?.length ? { completedThisStage } : {}),
     };
   }
 
@@ -150,16 +214,26 @@ export class ExpeditionManager {
 
   publish() { this.bus.emit('expedition:status', this.status()); }
 
-  perform(choiceId) {
+  perform(choiceId, onFull) {
     const entry = this.current();
-    if (!entry || !this.#assessment(entry).ready) return false;
+    if (!entry) return false;
+    const assessment = this.#assessment(entry);
+    if (assessment.rewardFull) onFull?.(assessment.rewardFull);
+    if (!assessment.ready) return false;
     const { route, record, step } = entry;
     if (step.options && choiceId !== step.correct) {
       if (step.options.some(choice => choice.id === choiceId)) this.bus.emit('toast', 'That setting does not explain the readings. Review the observations and try again.');
       return false;
     }
     if (!step.options && choiceId !== undefined) return false;
-    if (step.cost && !this.deps.inventory.pay(step.cost)) return false;
+    const protectReward = this.deps.protectRouteRewards?.() && this.#finishesRoute(entry);
+    if (protectReward) {
+      const result = this.deps.inventory.exchange({ debit: step.cost, credit: route.reward });
+      if (!result.ok) {
+        if (result.reason === 'output_full') onFull?.(result.item);
+        return false;
+      }
+    } else if (step.cost && !this.deps.inventory.pay(step.cost)) return false;
     if (step.kind === 'commission' && !record.running) {
       record.running = true;
       record.elapsed = 0;
@@ -171,7 +245,7 @@ export class ExpeditionManager {
       if (this.isComplete(route)) {
         this.active = null;
         this.#addPerk(route.perk);
-        this.deps.inventory.refund(route.reward);
+        if (!protectReward) this.deps.inventory.refund(route.reward);
         this.bus.emit('expedition:completed', { id: route.id, stage: route.stage, reward: { ...route.reward }, acceleration: this.acceleration(route.stage) });
         this.bus.emit('toast', `${route.title} complete. ${route.perk?.label ?? 'Production boost awarded'}.`);
         this.bus.emit('audio:stageup');

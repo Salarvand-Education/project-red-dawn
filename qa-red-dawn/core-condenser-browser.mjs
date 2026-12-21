@@ -46,7 +46,7 @@ try {
     };
     await load(fixture);
     await waitText('#prompt','Water 1/4');
-    await waitText('#prompt','Collection paused');
+    await waitText('#prompt',touch ? 'No power' : 'Collection paused');
     await action('draw');
     await waitText('#toast','Make room');
     await action('remove');

@@ -5,6 +5,23 @@
 #telemetry{position:absolute;inset:clamp(8px,1.6vw,24px) clamp(8px,1.6vw,24px) auto auto;display:grid;gap:8px;width:min(260px,39vw)}.telemetry{padding:12px 14px}.vital{--fill:var(--ok);display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25rem;font-size:.76rem;margin-top:.52rem}.vital strong,.reading{font-family:var(--mono);font-weight:700}.vital.water{--fill:#a5cee6}.vital.health{--fill:#ebb39f}.vital.fuel{--fill:#e9d083}.vital progress{grid-column:1/-1;height:4px}.vital.oxygen[data-state=low]{--fill:var(--bad);color:var(--bad)}progress{display:block;width:100%;height:5px;appearance:none;border:0;border-radius:1px;background:#463833;--fill:var(--accent);color:var(--fill)}progress::-webkit-progress-bar{background:#463833;border-radius:1px}progress::-webkit-progress-value{background:var(--fill);border-radius:1px}progress::-moz-progress-bar{background:var(--fill);border-radius:1px}progress:indeterminate{opacity:.5}.detail{color:var(--muted);font-size:.75rem;line-height:1.4;margin:.4rem 0 0}.detail[data-tone=warn]{color:var(--warn)}.detail[data-tone=good]{color:var(--ok)}.reading{font-size:1.12rem;margin-top:.32rem}.grid[data-state=low] .reading{color:var(--bad)}
 #crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24px;height:24px;border:1px solid #fff7df9e;border-radius:50%;box-shadow:0 0 6px #110c09aa}#crosshair i{position:absolute;inset:9px;border-radius:50%;background:#fff7df}#crosshair[data-target=resource],#crosshair[data-target=station],#crosshair[data-target=build]{color:var(--ok);border-color:currentColor}#crosshair[data-target=resource] i,#crosshair[data-target=build] i{background:currentColor}#crosshair[data-target=building]{border-color:var(--accent)}
 #prompt,#toast{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:min(92vw,590px);text-align:center;background:#171312f2;border:1px solid var(--border);border-radius:3px;padding:.52rem .75rem;font-size:.82rem;line-height:1.65;box-shadow:0 5px 28px #160e0a80}#prompt{top:calc(50% + 25px)}#toast{bottom:107px;border-left:3px solid var(--accent)}.prompt-ok{color:var(--ok)}.prompt-bad{color:var(--bad)}.prompt-sub{color:var(--muted);margin-left:.25rem}.prompt-title{font-weight:750}kbd{font:650 .66rem var(--mono);display:inline-block;border:1px solid #967867;border-radius:3px;padding:.09rem .26rem;background:#181515;color:var(--ink);vertical-align:.06em;margin:.05rem .08rem}
+/* The local solo field notices follow the device preference without changing layout. */
+@media (prefers-contrast: more) and (forced-colors: none) {
+  html:not(.rd-coop-on,.rd-coop-preview) #field-feedback[data-local-solo-contrast] > :is(#prompt,#toast) {
+    --ink:#fff;
+    --muted:#f0f0f0;
+    --border:#e0e0e0;
+    --accent:#ffab73;
+    --ok:#b7f4cb;
+    --bad:#ffb7a9;
+    color:var(--ink);
+    background:#101010;
+  }
+  html:not(.rd-coop-on,.rd-coop-preview) #field-feedback[data-local-solo-contrast] #prompt kbd {
+    background:#171717;
+    border-color:var(--border);
+  }
+}
 #quickbar{position:absolute;inset:auto 0 16px;display:grid;justify-items:center;gap:.52rem}#hotbar,#shortcuts,#placement-controls{display:flex;justify-content:center;gap:.46rem}#hotbar button,#shortcuts button,#placement-controls button{background:#221b19f2;font-size:.74rem}#hotbar button{padding:.33rem .52rem}#hotbar strong{color:var(--ok);margin-left:.35rem}#placement-controls{position:absolute;top:calc(50% + 90px);left:50%;transform:translateX(-50%);width:max-content}#touch-controls{display:none;position:absolute;inset:auto 10px 103px;justify-content:space-between;align-items:flex-end;gap:1rem}.show-touch #touch-controls{display:flex}#touch-actions{display:grid;grid-template-columns:repeat(2,auto);gap:5px;touch-action:none}#touch-actions button{font-size:.72rem}#touch-interact{grid-column:1/-1}#joystick{width:95px;height:95px;border:1px solid #f0d8c7a3;border-radius:100%;background:#1a131245;position:relative;touch-action:none;pointer-events:auto}#joystick i{position:absolute;left:50%;top:50%;width:33px;height:33px;margin:-16.5px;border-radius:50%;background:#ff9d6680;border:1px solid var(--accent)}
 .landing{position:absolute;inset:0;display:grid;align-content:stretch;background:linear-gradient(90deg,#140e0de8 0%,#190f0b9c 45%,#160d0a10 78%),linear-gradient(0deg,#150d0dca,transparent 30%);padding:clamp(10px,2vw,28px)}.landing-frame{display:flex;flex-direction:column;justify-content:space-between;min-height:0;border:1px solid #dcac9270;padding:clamp(12px,3.1vw,48px)}.landing-brand{display:flex;align-items:center;gap:.65rem;color:var(--ink);font-size:.73rem}.brand-mark{display:block;width:28px;height:25px;background:linear-gradient(150deg,#fec098 10%,#dc7039 95%);clip-path:polygon(50% 0,100% 91%,77% 91%,50% 43%,22% 91%,0 91%)}.landing-copy{max-width:625px;padding:14px 0}.landing-kicker{font-size:clamp(.58rem,1.1vw,.8rem)}.landing h1{font-size:clamp(3.4rem,min(16vw,23vh),11.5rem);line-height:.79;letter-spacing:-.085em;font-weight:950;margin:.22em 0 .17em;text-shadow:0 6px 60px #1a0d09a8}.landing h1 em{font-style:normal;color:var(--accent)}.landing p{max-width:39ch;margin:.7rem 0 1.2rem;color:#f4ddd1;font-size:clamp(.8rem,1.6vw,1.1rem);line-height:1.45}.landing-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}.landing-actions button span{margin-left:.55rem}.setting{display:flex;align-items:center;gap:.3rem;margin-top:.6rem;color:var(--muted);font-size:.76rem;width:max-content;max-width:100%}.setting input{accent-color:var(--accent);width:1rem;height:1rem}.landing-footer{display:flex;justify-content:space-between;gap:.55rem;color:#f3c1a6;font-size:clamp(.48rem,.85vw,.64rem)}#startup-error{color:var(--bad)}
 #game-menu{background:#221b18;color:var(--ink);border:1px solid #92644b;border-top:3px solid var(--accent);border-radius:4px;padding:clamp(13px,2.6vw,26px);width:min(620px,calc(100vw - 24px));max-height:min(85dvh,760px);box-shadow:0 22px 85px #060402c9;overflow:auto}#game-menu::backdrop{background:#130e0ccb;backdrop-filter:blur(3px)}.menu-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.menu-header h2{margin:.3rem 0 0;font-size:1.8rem;letter-spacing:-.04em}#close-menu{font-size:1.3rem;padding:.18rem .59rem}.menu-tabs,.save-actions{display:flex;gap:.46rem;flex-wrap:wrap;margin-top:.72rem}.menu-tabs button{font-size:.78rem}.menu-tabs button[aria-pressed=true]{background:#604133;border-color:#f29e73}.menu-list{margin-top:.72rem;display:grid;gap:6px}.item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.45rem .65rem;border:1px solid #684b3d;padding:.55rem .68rem;background:#2d231f;border-radius:3px}.item b{font-size:.87rem}.item p{grid-column:1/-1;font-size:.73rem;color:var(--muted);margin:0;line-height:1.42}.item button,.item .amount{grid-row:1;grid-column:2;font-size:.73rem;padding:.31rem .53rem}.item[data-locked=true] .requirements{color:var(--warn)}.item[data-locked=false] .requirements{color:var(--ok)}.game-settings{display:grid;grid-template-columns:repeat(2,1fr);margin:.7rem 0;gap:.05rem .5rem}#load-confirm{align-items:center;border:1px solid #92644b;padding:8px;font-size:.75rem}.controls-help{font-size:.78rem;line-height:1.6;color:var(--muted)}
@@ -109,6 +126,9 @@
 .guide-card h3{margin:0;color:var(--accent);font-size:.86rem;line-height:1.25}
 .guide-card p{margin:.44rem 0 0;color:#ead9ce;font-size:.78rem;line-height:1.4}
 .guide-card strong{color:var(--ink)}
+.guide-grid-jump{margin-top:.55rem;min-height:36px;font-size:.75rem}
+.show-touch #game-menu #guide-grid-priority{grid-column:1/-1;padding-block:6px}
+.show-touch #guide-grid-priority .guide-grid-jump {margin-top:.3rem}
 @media(max-width:540px){.guide-content{grid-template-columns:1fr;gap:6px}.guide-card{padding:.48rem .6rem}}
 @media (orientation:landscape) and (max-height:560px){
   .show-touch #game-ui{
@@ -394,12 +414,13 @@
 /* Text stays next to the icon; the fixed icon slot preserves count alignment. */
 .inventory-name {display:flex;align-items:center;gap:.5rem;min-width:0;overflow-wrap:anywhere}
 .inventory-icon {width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+.prompt-suit-count {color:var(--muted);white-space:nowrap}
 #mine-progress {height:5px;margin:3px 0 2px;--fill:#a3e6bd}
 @media (orientation:landscape) and (max-height:560px), (orientation:portrait) and (max-width:560px) {
   html.phone-landscape .show-touch #mission .checklist li :is(span,b) {font-size:.59rem}
   html.phone-landscape .show-touch #telemetry .grid .panel-kicker {font-size:.53rem;letter-spacing:.025em;gap:.22rem;white-space:nowrap}
   html.phone-landscape .show-touch #telemetry #clock {font-size:.5rem;letter-spacing:.015em}
-  html.phone-landscape .show-touch #game-ui:has(#prompt:not([hidden]) #mine-progress) #toast {
+  html.phone-landscape .show-touch #game-ui:has(#prompt:not([hidden]) #mine-progress) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     inset:calc(var(--hud-t) + 31px) auto auto 50%;max-width:calc(var(--play-w) * .38);
   }
 }
@@ -471,6 +492,11 @@
 #hud-brand::before {content:'';width:15px;height:11px;background:repeating-linear-gradient(120deg,var(--hud-amber) 0 2px,transparent 2px 4px);clip-path:polygon(20% 0,100% 0,81% 100%,0 100%)}
 #hud-brand span {border-left:1px solid #f2c8a280;padding-left:.65rem}
 #game-ui > #clock {right:var(--hud-side);color:var(--ink);font:600 .67rem var(--mono);text-transform:uppercase}
+#clock .clock-short {display:none}
+@media (orientation:landscape) and (max-width:560px), (orientation:portrait) and (max-height:560px) {
+  html.phone-landscape .show-touch #clock .clock-full {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  html.phone-landscape .show-touch #clock .clock-short {display:inline;font-size:min(1em,.61rem);letter-spacing:.015em}
+}
 #game-ui #mission,#game-ui #telemetry {position:absolute;inset:var(--hud-top) var(--hud-side) auto auto;max-height:var(--hud-panel-height);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;pointer-events:auto}
 #game-ui #mission,#game-ui #telemetry > .panel,#open-pause,#quickbar {
   background:var(--hud-glass);border:1px solid var(--hud-edge);backdrop-filter:blur(10px);box-shadow:0 6px 22px #170b073d;
@@ -497,6 +523,7 @@
 #telemetry #power-note {margin:1px 0 0;font-size:.64rem}
 #telemetry #power-number {font-size:.75rem;color:#ffd0a4;white-space:nowrap;margin:0}
 #telemetry .grid[data-state=low] #power-number {color:var(--bad)}
+#telemetry #power-spoken-reading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 #game-ui #mission h2 {font:500 .73rem/1.2 system-ui,sans-serif;letter-spacing:0;color:#ead7c7;margin:8px 0 4px}
 #objective-title {margin:0;font:400 clamp(1.28rem,2.4vw,1.95rem)/1.04 Georgia,serif;letter-spacing:-.03em;color:#fff5e9}
 #game-ui #mission #next-objective {margin:7px 0 1px;font-size:.8rem;line-height:1.38}
@@ -572,6 +599,11 @@
 .catalog-icon {width:19px;height:19px;flex:none;object-fit:contain}
 :is(#build-list,#item-catalog) .catalog-label small {font:650 .57rem var(--mono);text-transform:uppercase;letter-spacing:.06em}
 :is(#build-list,#item-catalog) .catalog-power {color:var(--menu-muted);white-space:nowrap;font:.65rem var(--mono)}
+/* The shortest Build catalog may have just one readable line at enlarged text. */
+@media (orientation:landscape) and (max-width:499px) and (max-height:259px),
+       (orientation:portrait) and (max-height:499px) and (max-width:259px) {
+  #build-list .catalog-label small[data-testid=solar-build-output-now] {font-size:clamp(10px,.57rem,14px);line-height:1.15;letter-spacing:0;white-space:nowrap}
+}
 :is(#build-list,#item-catalog) .catalog-row[data-locked=true] {background:#1b2222;color:#abbbb7}
 :is(#build-list,#item-catalog) .catalog-row[aria-pressed=true] {background:#46382b;border-color:#9e7653;box-shadow:inset 2px 0 var(--menu-warm)}
 :is(#build-list,#item-catalog) .catalog-row[aria-pressed=true] :is(.catalog-power,small) {color:var(--menu-warm)}
@@ -580,6 +612,23 @@
 .build-schematic > .catalog-schematic {display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .build-schematic small {justify-self:end;font:inherit}
 .build-spec {min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+
+/* Keep Build's heading from using almost the whole short catalog at enlarged text. */
+@media (orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px) {
+  html.phone-landscape .show-touch #game-menu[data-local-solo-build] .menu-header {padding-block:2px}
+  html.phone-landscape .show-touch #game-menu[data-local-solo-build] .menu-tabs > button {padding-inline:6px;min-width:44px}
+  html.phone-landscape .show-touch #game-menu[data-local-solo-build] .menu-header .panel-kicker {
+    position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap;
+  }
+  html.phone-landscape .show-touch #game-menu[data-local-solo-build] .menu-header h2 {font-size:max(24px,1.16rem)}
+  html.phone-landscape .show-touch #game-menu[data-local-solo-build] #build-list .catalog-row:has(> .catalog-power) {
+    display:grid;grid-template-columns:19px minmax(0,1fr);row-gap:2px;
+  }
+  html.phone-landscape .show-touch #game-menu[data-local-solo-build] #build-list .catalog-row > .catalog-power {
+    grid-column:2;white-space:normal;overflow-wrap:anywhere;font-size:clamp(10px,.65rem,14px);line-height:1.15;
+  }
+}
 
 /* Put material requirements before descriptive details where display height is scarce. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
@@ -625,6 +674,34 @@
 .build-footer .build-select {min-height:44px;padding:0 12px;border-radius:0;background:var(--menu-warm);color:#22170d;border:1px solid #ffd4ae;font-size:.76rem;box-shadow:inset 0 -3px #a85c263b;flex:none}
 .build-footer .build-select::after {content:'→';margin-left:18px;font-size:1rem}
 .build-footer .build-select:hover:not(:disabled) {background:#ffcd9f}
+
+/* Give the shortest solo Build detail one scrollport instead of squeezing its nested sections. */
+@media (orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px) {
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail {
+    display:flex;flex-direction:column;padding:6px 8px;overscroll-behavior:contain;overflow-wrap:anywhere;
+  }
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail :is(.build-spec,.build-footer) {display:contents}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail :is(.build-schematic,.build-spec > *,.build-footer > *) {flex:none}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-spec > h3 {order:-5;font-size:max(20px,.9rem)}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-footer .build-select {
+    order:-4;flex:none;min-height:44px;margin-block:5px;padding:4px 6px;
+  }
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-footer .build-select::after {content:none}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-footer > p {order:-3;margin:0 0 4px;font-size:.76rem}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-materials {font-size:clamp(13px,.69rem,22px)}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-materials thead th {
+    font-size:clamp(10px,.48rem,15px);overflow-wrap:normal;
+  }
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-schematic {
+    display:block;order:1;padding:2px 4px;margin-top:4px;background:none;border:0;
+  }
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-schematic > :is(img,small) {display:none}
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-grid {
+    grid-template-columns:auto minmax(0,1fr);padding:6px;gap:4px;margin-block:6px;
+  }
+  html.phone-landscape .show-touch #game-menu[data-menu=build][data-local-solo-build] #build-detail .build-grid strong {grid-column:2}
+}
 
 @media (max-width:960px),(max-height:560px) {
   #game-ui {--hud-side:clamp(11px,2.6vw,23px);--hud-top:54px;--hud-panel-height:calc(100dvh - 162px)}
@@ -982,6 +1059,7 @@
 #game-menu :is(.expedition-routes,.expedition-active,#pause-actions,#guide-content) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 #game-menu .expedition-qualification {padding:9px 12px;margin:0;font-size:.76rem;background:#253633;color:var(--menu-muted);border:1px solid var(--menu-edge)}
 #game-menu .expedition-qualification[data-qualified=true] {color:#d3efe3}
+#game-menu .expedition-rate-bonus {display:block;margin-top:4px}
 #game-menu .route-card {display:flex;flex-direction:column;align-items:flex-start}
 #game-menu .route-card button {margin-top:auto}
 #game-menu .route-card p:last-of-type {margin-bottom:12px}
@@ -989,12 +1067,20 @@
 #game-menu .expedition-choices button {text-align:left;padding:7px 10px}
 #game-menu .expedition-choices small {display:block;margin-top:3px;font-size:.72rem;font-weight:400}
 #game-menu .expedition-plan,#game-menu .expedition-checks {font-size:.78rem;line-height:1.45;color:var(--menu-muted)}
+/* Give local-solo checklist glyphs plain-language alternatives without changing their display. */
+.expedition-checks-spoken li[data-done=false]::before {content:'○' / 'Not met.'}
+.expedition-checks-spoken li[data-done=true]::before {content:'✓' / 'Met.'}
 #game-menu .expedition-plan [aria-current=step] {color:var(--menu-warm)}
+.expedition-plan-completion li[data-done=true]::after {
+  content:' ✓' / ' Completed.';white-space:nowrap;
+}
 #game-menu .expedition-meter {display:block;width:100%;height:8px;border:0;background:#1a211e;accent-color:var(--menu-warm)}
+.expedition-waypoint-alt {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #game-menu #pause-actions,#game-menu #guide-content {margin-top:9px}
 #game-menu #pause-actions .controls-help {grid-column:1/-1;margin:0;font-size:.73rem;color:var(--menu-muted)}
 #game-menu #pause-actions .game-settings {display:grid;margin:0;gap:0}
 #game-menu #pause-actions .setting {display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--menu-edge);min-height:37px;margin:0;padding:4px 0;color:var(--menu-ink);font-size:.78rem}
+#game-menu #pause-actions #shadows-help {margin:4px 0;color:var(--muted);font-size:.7rem;line-height:1.25}
 #game-menu #pause-actions .setting input {appearance:none;position:relative;margin:0;width:30px;height:17px;border:1px solid #8ca19a;border-radius:12px;background:#1b2422;flex:none}
 #game-menu #pause-actions .setting input::after {content:'';position:absolute;width:8px;height:8px;top:3px;left:3px;background:#d0d9d3;border-radius:50%}
 #game-menu #pause-actions .setting input:checked {background:#3a6158}
@@ -1036,8 +1122,13 @@
 @media (orientation:landscape) and (min-width:500px) and (max-width:540px) and (max-height:330px), (orientation:portrait) and (min-height:500px) and (max-height:540px) and (max-width:330px) {
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-menu[data-menu=guide] #guide-content {grid-template-columns:minmax(0,1fr)}
 }
+/* Below the sticky touch Guide layout, give each solo card the full reading width. */
+@media (orientation:landscape) and (width < 500px) and (max-height:330px), (orientation:portrait) and (height < 500px) and (max-width:330px) {
+  html.phone-landscape .show-touch #game-menu[data-menu=guide] #guide-content[data-local-solo-guide] {grid-template-columns:minmax(0,1fr)}
+}
 #game-menu[data-menu=pause] #menu-note {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 #game-menu #pause-actions .game-settings {grid-template-columns:minmax(0,1fr)}
+#game-menu #pause-actions .game-settings #low-resolution-setting {grid-column:1/-1}
 /* Fit the compact solo settings in the initial Pause view, including with touch controls off. */
 @media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
   html.phone-landscape:not(.rd-coop-on) #game-menu #pause-actions {margin-top:4px}
@@ -1190,6 +1281,11 @@
     width:max-content;max-width:max(88px,calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-first-objective-width) - min(154px,calc(var(--touch-width) * .32)) - 16px));
     margin:0;padding:5px 8px;overflow-wrap:anywhere;border:1px solid var(--hud-edge);border-radius:8px;background:#261d19f2;pointer-events:none;
   }
+  /* The solo safety cue must use the same suit width as the actual telemetry card. */
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open])) #urgent-guide:not([hidden]) {
+    max-width:calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-first-objective-width) - var(--rd-tiny-telemetry-width) - 16px);
+    text-wrap:balance;
+  }
 }
 
 /* Keep compact solo catalog controls large enough to tap without changing the pane scrolls. */
@@ -1247,7 +1343,7 @@
   html.phone-landscape .show-touch #game-ui:has(#placement-controls:not([hidden])) #prompt {
     top:auto;bottom:calc(var(--compact-placement-bottom) + 40px);
   }
-  html.phone-landscape .show-touch #game-ui:has(#placement-controls:not([hidden])) #toast {
+  html.phone-landscape .show-touch #game-ui:has(#placement-controls:not([hidden])) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     top:calc(50% - 14px);bottom:auto;
   }
 }
@@ -1328,7 +1424,7 @@
     overflow-wrap:anywhere;font-size:.72rem;line-height:1.35;transition:opacity .62s ease-out;
   }
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui #toast[data-fading] {opacity:0}
-  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#placement-controls:not([hidden]),#mission-details[open]) #toast {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#placement-controls:not([hidden]),#mission-details[open]) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     inset:var(--touch-panel-top) var(--touch-right) auto auto;transform:none;
     max-width:min(176px,calc(var(--touch-width) * .23 - var(--touch-right)));
   }
@@ -1351,7 +1447,7 @@
     align-items:center;
     gap:3px;
   }
-  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #field-feedback:has(#prompt:not([hidden])) :is(#prompt,#toast) {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:not(:has(#placement-controls:not([hidden]))) #field-feedback:has(#prompt:not([hidden])) :is(#prompt,#toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle]))) {
     position:relative;
     inset:auto;
     transform:none;
@@ -1389,7 +1485,7 @@
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#objective-build:not([hidden])):not(:has(#placement-controls:not([hidden]),#mission-details[open])) #field-feedback:has(#prompt:not([hidden])) {
     inset-block:var(--touch-top) auto;
   }
-  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#objective-build:not([hidden])):not(:has(#placement-controls:not([hidden]),#mission-details[open])) #field-feedback:has(#prompt:not([hidden])) #toast {
+  html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#objective-build:not([hidden])):not(:has(#placement-controls:not([hidden]),#mission-details[open])) #field-feedback:has(#prompt:not([hidden])) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     position:absolute;
     inset:0 auto auto calc(100% + 8px);
     max-width:calc(var(--field-right) - var(--touch-right) - 64px);
@@ -1401,6 +1497,21 @@
     transform:none;
   }
   html.phone-landscape:not(.rd-coop-on) .show-touch #game-ui:has(#objective-build:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#placement-controls:not([hidden]),#mission-details[open])) #compass #heading {display:none}
+}
+
+/* An upper-room teardown blocker clears the controls once other feedback has cleared. */
+@media (orientation:landscape) and (440px <= width < 500px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height < 500px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]))) #prompt:has(.prompt-upper-stair-block) {
+    inset:calc(var(--touch-top) + 49px) calc(var(--touch-right) + var(--touch-width) * .45) auto calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);
+    transform:none;width:auto;max-width:none;padding:3px;line-height:1.16;overflow-wrap:anywhere;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]))) #prompt:has(.prompt-upper-stair-block) .prompt-sub {
+    display:block;margin-left:0;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]))) #prompt:has(.prompt-upper-stair-block) .upper-stair-deck-status {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
 }
 
 /* Local recovery controls keep the current title and independent Online slot. */
@@ -1435,7 +1546,7 @@
 
 @media (orientation:landscape) and (440px <= width < 500px) and (max-height:292px),
        (orientation:portrait) and (440px <= height < 500px) and (max-width:292px) {
-  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#mission #objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) #toast {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#mission #objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);transform:none;
     max-width:calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-first-objective-width) - var(--rd-tiny-telemetry-width) - 12px);
     padding-inline:5px;
@@ -1470,6 +1581,21 @@
   }
 }
 
+/* Keep full supply counts inside their own target on short solo touch screens. */
+@media (orientation:landscape) and (440px <= width <= 575px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height <= 575px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar:not(:empty) {
+    --rd-supply-space:calc(var(--touch-width) - var(--touch-quickbar-left) - var(--touch-quickbar-right));
+    width:min(var(--rd-supply-space),145px);gap:1px;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar:has(button:nth-child(3)) {width:min(var(--rd-supply-space),210px)}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button {
+    display:grid;flex:1 1 0;align-content:center;justify-items:center;gap:1px;min-width:40px;padding-inline:4px;line-height:1.15;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar .inventory-icon {display:none}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button+button::before {left:-2px;top:calc(50% - 8px)}
+}
+
 /* Leave room for the existing right-side notice while Stage details is open. */
 @media (orientation:landscape) and (440px <= width < 480px) and (max-height:292px),
        (orientation:portrait) and (440px <= height < 480px) and (max-width:292px) {
@@ -1479,7 +1605,7 @@
   html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #mission:has(#mission-details[open]) {
     width:var(--rd-open-stage-width);
   }
-  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission-details[open]) #toast {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission-details[open]) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     max-width:calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-tiny-telemetry-width) - var(--rd-open-stage-width) - 14px);
     padding-inline:4px;
   }
@@ -1517,7 +1643,7 @@
     position:absolute;top:0;right:calc(100% + 6px);width:max-content;max-width:var(--rd-progressed-corridor);
     margin:0;padding:4px 6px;border-radius:6px;background:#261b16e8;
   }
-  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) #toast {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);transform:none;
     max-width:var(--rd-progressed-corridor);padding-inline:5px;
   }
@@ -1534,9 +1660,19 @@
 }
 @media (orientation:landscape) and (480px <= width <= 560px) and (260px <= height <= 292px),
        (orientation:portrait) and (480px <= height <= 560px) and (260px <= width <= 292px) {
-  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):has(#mission-details[open]) #toast {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):has(#mission-details[open]) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     max-width:min(176px,calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-tiny-telemetry-width) - 228px));
     padding-inline:4px;
+  }
+}
+
+/* Keep the habitat readout in the existing gap beside the wider objective card. */
+@media (orientation:landscape) and (440px <= width < 500px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height < 500px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#toast[data-kind=resume]:not([hidden]))) #habitat-level:not([hidden]) {
+    position:relative;
+    left:calc((var(--touch-left) + var(--rd-tiny-telemetry-width) - var(--touch-right) - var(--rd-progressed-card-width)) / 2);
+    max-width:min(100%,var(--rd-progressed-corridor));
   }
 }
 
@@ -1551,7 +1687,7 @@
     inset:var(--touch-top) var(--rd-narrow-field-right) auto var(--rd-narrow-field-left);transform:none;
     width:auto;max-width:none;padding:3px;line-height:1.18;overflow-wrap:anywhere;
   }
-  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #toast {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]):not([data-kind=resume]))):has(#prompt:not([hidden]) .prompt-machine) #toast:not(:where([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle])) {
     inset:var(--touch-top) calc(var(--touch-right) + 64px) auto auto;transform:none;
     max-width:calc(var(--rd-narrow-field-right) - var(--touch-right) - 64px);
     padding:2px 5px;font-size:.65rem;line-height:1.18;
@@ -1579,6 +1715,37 @@
   html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#mission-details[open]):not(:has(#placement-controls:not([hidden]))) #toast[data-kind=resume] {
     max-width:calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-tiny-telemetry-width) - var(--rd-open-stage-width,214px) - 14px);
     padding-inline:4px;
+  }
+}
+
+/* Keep the starter safety cue and live field prompt clear of the saved-game notice. */
+@media (orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px),
+       (orientation:portrait) and (500px <= height <= 560px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) #toast[data-kind=resume] {
+    position:fixed;inset:var(--touch-top) calc(var(--touch-right) + 70px) auto auto;transform:none;
+    max-width:calc(var(--touch-width) * .5 - min(126px,calc(var(--touch-width) * .22)) * .5 - var(--touch-right) - 85px);
+    padding:2px 5px;font-size:.65rem;line-height:1.25;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) > #clock {
+    top:calc(var(--touch-top) + 36px);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) #compass {top:calc(var(--touch-top) + 34px)}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) #compass-tape {height:14px}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#urgent-guide:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#mission-details[open],#placement-controls:not([hidden]))) > #clock {
+    left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);right:auto;
+  }
+}
+
+/* When the notice rail is clear, keep the narrow progressed wind readout above the touch buttons. */
+@media (orientation:landscape) and (440px <= width < 500px) and (260px <= height <= 292px),
+       (orientation:portrait) and (440px <= height < 500px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]))) #prompt:not([hidden]):has(.prompt-wind-output) {
+    inset:auto calc(var(--touch-right) + var(--rd-progressed-card-width) + 6px) calc(50% + 11px) calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);
+    transform:none;width:max-content;max-width:var(--rd-progressed-corridor);margin-inline:auto;
+    padding:1px 3px;font-size:.66rem;line-height:1.1;overflow-wrap:anywhere;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission :is(#objective-build[hidden],#expedition-panel:not([hidden])[data-idle=false])):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]),#toast:not([hidden]))) #prompt:has(.prompt-wind-output) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
   }
 }
 
@@ -1614,6 +1781,24 @@
 }
 
 .mission-kicker-short {display:none}
+
+/* A healthy starter's load notice belongs on the header rail, not on the Build goal. */
+@media (orientation:landscape) and (500px <= width < 640px) and (260px <= height <= 292px),
+       (orientation:portrait) and (500px <= height < 640px) and (260px <= width <= 292px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#urgent-guide:not([hidden]),#mission-details[open],#placement-controls:not([hidden]))) #toast[data-kind=resume] {
+    position:fixed;inset:var(--touch-top) calc(var(--touch-right) + 67px) auto auto;transform:none;
+    max-width:calc(var(--touch-width) * .5 - min(126px,calc(var(--touch-width) * .22)) * .5 - var(--touch-right) - 77px);
+    padding:2px 5px;font-size:.65rem;line-height:1.25;text-wrap:balance;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):not(:has(#urgent-guide:not([hidden]),#mission-details[open],#placement-controls:not([hidden]))) > #clock {
+    top:calc(var(--touch-top) + 35px);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#urgent-guide:not([hidden]),#mission-details[open],#placement-controls:not([hidden]))) #compass {top:calc(var(--touch-top) + 36px)}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#urgent-guide:not([hidden]),#mission-details[open],#placement-controls:not([hidden]))) #compass-tape {height:14px}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):has(#toast[data-kind=resume]:not([hidden])):has(#field-feedback #prompt:not([hidden])):not(:has(#urgent-guide:not([hidden]),#mission-details[open],#placement-controls:not([hidden]))) > #clock {
+    left:calc(var(--touch-left) + var(--rd-tiny-telemetry-width) + 6px);right:auto;
+  }
+}
 
 /* In the shortest expanded Stage view, keep the time readable in the card header. */
 @media (orientation:landscape) and (500px <= width <= 560px) and (260px <= height <= 292px),
@@ -1667,6 +1852,10 @@
   }
 }
 
+.stage-checklist-status li b::before {display:inline-block;min-width:1em;margin-inline-end:.24em;text-align:center}
+.stage-checklist-status li[data-done=false] b::before {content:'○' / 'Not met. '}
+.stage-checklist-status li[data-done=true] b::before {content:'✓' / 'Met. '}
+
 .stage-scroll-cue {display:none}
 /* Extend the scroll pane into the card gutter without changing its text width. */
 @supports (container-type:scroll-state) {
@@ -1699,5 +1888,395 @@
   }
   html.phone-landscape .show-touch #game-ui #capsule-toast[data-dock=bottom] {
     bottom:max(1px,var(--touch-safe-bottom));
+  }
+}
+
+/* Keep Jump's hit box while making held jetpack flight discoverable. */
+.show-touch #game-ui #touch-jump:has(#touch-jetpack-hint:not([hidden])) {
+  display:grid;align-content:center;gap:1px;
+}
+#touch-jetpack-hint:not([hidden]) {
+  contain:inline-size;min-width:0;font-size:.63rem;font-weight:600;line-height:1.05;white-space:normal;
+}
+
+/* On the shortest touch screens, show ready stock inside the existing Interact target. */
+#touch-ready-rations {display:none}
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch[data-mode=play] #prompt[data-touch-rations] {display:none}
+  html.phone-landscape .show-touch[data-mode=play] #touch-ready-rations:not(:empty) {
+    display:block;font-size:.64rem;font-weight:650;line-height:1.18;pointer-events:none;
+  }
+}
+
+/* The shortest touch view has no room below the reticle for a generator readout. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-solar-output) {
+    position:fixed;inset:calc(50% - 53px) auto auto 47%;transform:translateX(-50%);
+    width:max-content;max-width:104px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  /* Reading the expanded Stage card takes priority on these shortest layouts. */
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-solar-output) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-solar-output) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
+  }
+}
+
+/* Keep a keyboard-focused locker row outline inside its scrollable list. */
+#game-menu[data-menu=locker] #menu-list .item[tabindex="-1"]:focus-visible {outline-offset:-2px}
+
+/* Give the idle Climate Array cue room above the action dock at the touch minima. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-climate-idle) {
+    position:fixed;inset:calc(50% - 53px) auto auto 47%;transform:translateX(-50%);
+    width:max-content;max-width:104px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-climate-idle) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-climate-idle) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
+  }
+}
+
+/* Keep the Extractor's stock above the action dock on the shortest touch screens. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-extractor-stock) {
+    position:fixed;inset:calc(50% - 53px) auto auto 47%;transform:translateX(-50%);
+    width:max-content;max-width:104px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-extractor-stock) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-extractor-stock) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
+  }
+}
+
+/* Keep the crate occupancy above the action dock in either minimum touch orientation. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-crate-stock) {
+    position:fixed;inset:calc(50% - 53px) auto auto 47%;transform:translateX(-50%);
+    width:max-content;max-width:104px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-crate-stock) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-crate-stock) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
+  }
+}
+
+#guide-expeditions-shortcut button {margin-top:.45rem;min-height:44px;font-size:.75rem}
+/* Keep Stage details beside the active route on the shortest solo touch views. */
+@media (orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#expedition-panel:not([hidden])[data-idle=false]):not(:has(#mission-details[open],#placement-controls:not([hidden]),#urgent-guide:not([hidden]))) {
+    --rd-active-route-card-width: min(170px, calc(var(--touch-width) * .39));
+    & #mission {
+      display:grid;grid-template-columns:minmax(0,1fr) minmax(0,62px);align-items:start;gap:4px;
+      width:var(--rd-active-route-card-width);padding:5px 6px;
+    }
+    & #mission-overview {display:contents}
+    & #expedition-panel[data-idle=false] {grid-column:1;margin:0;min-width:0}
+    & #expedition-current {margin:0;overflow-wrap:anywhere}
+    & #expedition-panel:has(#expedition-live-action:not([hidden])) #expedition-current {
+      max-height:2lh;overflow:auto;touch-action:auto;scrollbar-width:thin;
+    }
+    & #expedition-live-action {padding-inline:2px;white-space:normal;line-height:1.15}
+    & #mission-details {grid-column:2;margin:0;min-width:0;align-self:stretch}
+    & #mission-details summary {
+      display:block;min-height:44px;padding:2px 2px 1px;border-top:0;border-left:1px solid var(--hud-edge);
+      font-size:.66rem;line-height:1.15;
+    }
+    & #next-stage {display:block;margin:3px 0 0;overflow-wrap:anywhere}
+    & #toast[data-kind=resume] {
+      position:fixed;inset:var(--touch-panel-top) calc(var(--touch-right) + var(--rd-active-route-card-width) + 5px) auto auto;
+      transform:none;padding-inline:3px;font-size:.67rem;
+      max-width:calc(var(--touch-width) - var(--touch-left) - var(--touch-right) - var(--rd-active-route-card-width) - var(--rd-tiny-telemetry-width) - 12px);
+    }
+  }
+}
+
+/* Keep all three supplies legible in the shortest solo touch quickbar. */
+@media (orientation:landscape) and (440px <= width <= 575px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height <= 575px) and (240px <= width < 260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar:has(button:nth-child(3)) {
+    width:min(210px,calc(var(--touch-width) - var(--touch-quickbar-left) - var(--touch-quickbar-right)));
+    flex-wrap:nowrap;gap:1px;padding-inline:1px;
+    & button {
+      display:grid;flex:1 1 0;min-width:40px;align-content:center;justify-items:center;
+      gap:1px;padding-inline:1px;line-height:1.15;
+    }
+    & .inventory-icon {display:none}
+    & button+button::before {left:-2px;top:calc(50% - 8px)}
+  }
+}
+
+/* Keep both starting actions above the dock in the shortest solo touch views. */
+@media (orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #mission:has(#expedition-panel[data-idle=true]):has(#objective-build:not([hidden])):not(:has(#mission-details[open],#urgent-guide:not([hidden]),#placement-controls:not([hidden]))) {
+    align-items:start;row-gap:0;
+    & #objective-build {
+      padding-inline:3px;font-size:.64rem;line-height:1.12;
+    }
+    & #objective-build .objective-build-goal {
+      font-size:.72rem;line-height:1.1;margin-block-end:2px;
+    }
+    & #mission-details summary {
+      display:block;padding:4px 2px 0;font-size:.63rem;line-height:1.13;
+    }
+    & #mission-details summary::before {margin-inline-end:2px}
+    & #mission-details summary #next-stage {display:block;margin:3px 0 0}
+  }
+}
+
+/* Keep the condenser capacity warning above the action dock at the touch minima. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-condenser-suit-full) {
+    position:fixed;inset:calc(50% - 53px) auto auto 47%;transform:translateX(-50%);
+    width:max-content;max-width:104px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-condenser-suit-full) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-condenser-suit-full) .prompt-sub {
+    display:block;margin-left:0;white-space:nowrap;
+  }
+}
+
+/* Keep a full mining stack visible above the action dock on short touch screens. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-mining-capacity) {
+    position:fixed;inset:calc(50% - 53px) auto auto 43.5%;transform:translateX(-50%);
+    width:max-content;max-width:88px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-mining-capacity) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-mining-capacity) .prompt-sub {display:block;margin-left:0}
+}
+
+/* Leave the short crate warning clear of the mission and action controls. */
+@media (orientation:landscape) and (width < 500px) and (height < 260px),
+       (orientation:portrait) and (height < 500px) and (width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-crate-removal) {
+    position:fixed;inset:calc(50% - 53px) auto auto 43.5%;transform:translateX(-50%);
+    width:max-content;max-width:88px;padding:2px 4px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-crate-removal) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-crate-removal) .prompt-sub {
+    display:block;margin-left:0;white-space:normal;
+  }
+}
+
+#hydration-number[data-refilling]::before {content:"↑ ";color:var(--ok)}
+
+#fuel-number[data-low-in-flight]::before {content:"! ";color:var(--warn)}
+
+/* Keep the field panels legible against bright terrain without changing their layout. */
+@media (prefers-contrast: more) and (forced-colors: none) {
+  html:not(.rd-coop-on,.rd-coop-preview) #game-ui[data-local-solo-contrast] #mission,
+  html:not(.rd-coop-on,.rd-coop-preview) #game-ui[data-local-solo-contrast] #telemetry > .panel {
+    background-color:#141414;
+    border-color:#c7c7c7;
+    backdrop-filter:none;
+  }
+}
+
+/* A light ring and dark edge keep keyboard focus visible over both the HUD and terrain. */
+@media (prefers-contrast: more) and (forced-colors: none) {
+  html:not(.rd-coop-on,.rd-coop-preview) #game-ui[data-local-solo-contrast] :is(#open-pause,#quickbar button):focus-visible {
+    outline:2px solid #fff;
+    outline-offset:1px;
+    box-shadow:0 0 0 4px #161616;
+  }
+}
+
+/* Keep the device-motion reset reachable in the compact settings grid. */
+#game-menu #steady-camera-use-device {
+  grid-column:1/-1;
+  justify-self:start;
+  min-height:44px;
+  margin-block:4px;
+  padding:4px 10px;
+  font-size:.75rem;
+}
+
+/* Preserve useful Stage details at Living Planet when no next-stage meter remains. */
+@media (max-width:720px), (max-height:560px) {
+  #mission-details[open] #stage-readings:has(> #stage-metric-meter[hidden]) #metrics {display:grid!important;padding-bottom:8px}
+}
+
+/* The filled condenser prompt needs the gap above the controls on the shortest touch layouts. */
+@media (orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px) {
+  html.phone-landscape .show-touch #game-ui #field-feedback #prompt:has(.prompt-condenser-stocked) {
+    position:fixed;inset:calc(50% - 65px) auto auto 47%;transform:translateX(-50%);
+    width:106px;max-width:106px;padding:2px 3px;font-size:.66rem;line-height:1.16;
+  }
+  html.phone-landscape .show-touch #game-ui:has(#mission-details[open]) #prompt:has(.prompt-condenser-stocked) {display:none}
+  html.phone-landscape .show-touch #game-ui #prompt:has(.prompt-condenser-stocked) .prompt-sub {display:block;margin-left:0}
+}
+
+#replace-copy-dates {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 8px;margin:7px 0 0;line-height:1.35}
+#replace-copy-dates dt {font-weight:700}
+#replace-copy-dates dd {margin:0}
+@media (max-height:360px), (max-width:320px) {
+  /* Keep both decisions in view when the two checkpoints add a row of context. */
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) :is(.landing-kicker,.landing-copy > .title-switch,.landing-footer) {display:none}
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) h1 {font-size:clamp(30px,7.5vw,42px);margin-block:4px 6px}
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) h1 br {display:none}
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) h1 em {margin-inline-start:.16em}
+}
+@media (orientation:landscape) and (max-height:360px) {
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) .landing-brand {display:none}
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) .landing-frame {grid-template-rows:1fr}
+  #landing:has(#new-confirm:not([hidden]) #replace-copy-dates:not([hidden])) h1 {margin-block:0 2px}
+  #landing #confirm-start-copy:has(#replace-copy-dates:not([hidden])) p {max-width:none}
+  #landing #confirm-start-copy:has(#replace-copy-dates:not([hidden])) {max-width:372px}
+}
+
+.suit-failure-compact {display:none}
+@media (orientation:landscape) and (max-height:330px), (orientation:portrait) and (max-width:330px) {
+  html.phone-landscape .show-touch .suit-failure-compact {display:inline}
+  html.phone-landscape .show-touch .suit-failure-message {
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+    clip-path:inset(50%);white-space:nowrap;
+  }
+}
+
+@media (orientation:landscape) and (440px <= width < 500px) and (max-height:260px),
+       (orientation:portrait) and (440px <= height < 500px) and (max-width:260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast[data-kind=suit-failure] {
+    position:fixed;top:calc(var(--touch-top) + 51px);bottom:auto;
+    left:calc(var(--touch-width) * .337);max-width:calc(var(--touch-width) * .198);transform:none;
+    padding:3px 4px;font-size:.69rem;line-height:1.14;
+  }
+  /* Use the compass/clock band for the brief notice at larger text sizes. */
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast[data-expanded-suit-failure] {
+    inset:var(--touch-top) calc(var(--touch-right) + 61px) auto calc(var(--touch-width) * .414);
+    width:auto;max-width:none;padding:1px;font-size:min(.69rem,14.4px);line-height:1.1;
+    overflow-wrap:normal;letter-spacing:-.008em;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#toast[data-expanded-suit-failure]:not([hidden])) > :is(#clock,#compass) {opacity:0}
+}
+
+/* Keep the full-tank confirmation between the compass and touch controls. */
+@media (orientation:landscape) and (440px <= width < 500px) and (max-height:260px),
+       (orientation:portrait) and (440px <= height < 500px) and (max-width:260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast:is([data-kind=full-oxygen-capsule],[data-kind=full-water-bottle]) {
+    position:fixed;top:calc(var(--touch-top) + 51px);bottom:auto;
+    left:calc(var(--touch-width) * .337);max-width:calc(var(--touch-width) * .198);transform:none;
+    padding:3px 4px;font-size:.69rem;line-height:1.14;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast:is([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle]) {
+    inset:var(--touch-top) calc(var(--touch-right) + 62px) auto calc(var(--touch-width) * .55);
+    width:auto;max-width:none;padding:1px 3px;font-size:14.4px;line-height:1;white-space:normal;overflow-wrap:normal;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#toast:is([data-expanded-full-oxygen-capsule],[data-expanded-full-water-bottle]):not([hidden])) > :is(#clock,#compass) {opacity:0}
+}
+
+/* Give the enlarged solo refund warning the compass band without moving controls. */
+@media (orientation:landscape) and (440px <= width < 500px) and (max-height:260px),
+       (orientation:portrait) and (440px <= height < 500px) and (max-width:260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast[data-expanded-refund-capacity] {
+    position:fixed;inset:var(--touch-top) calc(var(--touch-right) + 62px) auto calc(var(--touch-width) * .414);
+    transform:none;width:auto;max-width:none;padding:2px 5px;
+    font-size:16px;line-height:1.12;white-space:normal;overflow-wrap:anywhere;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#toast[data-expanded-refund-capacity]:not([hidden])) > :is(#clock,#compass) {opacity:0}
+}
+
+/* Keep successful capsule feedback just below the compass on the shortest solo touch layouts. */
+@media (orientation:landscape) and (440px <= width < 500px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 500px) and (240px <= width < 260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast[data-kind=capsule-refill-minima] {
+    position:fixed;top:calc(var(--touch-top) + 51px);bottom:auto;
+    left:calc(var(--touch-width) * .337);max-width:calc(var(--touch-width) * .198);transform:none;
+    padding:3px 4px;font-size:.69rem;line-height:1.14;overflow-wrap:normal;
+  }
+}
+
+/* Keep each supply label and count inside its target in compact forced colors. */
+@media (forced-colors: active) and (orientation:landscape) and (440px <= width < 500px) and (240px <= height <= 260px),
+       (forced-colors: active) and (orientation:portrait) and (440px <= height < 500px) and (240px <= width <= 260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button {
+    display:grid;align-content:center;justify-items:center;gap:1px;
+    padding:1px 3px;line-height:1;font-size:min(.7rem,13px);
+    forced-color-adjust:none;color:ButtonText;background:ButtonFace;border-color:ButtonText;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button > strong {
+    font-size:min(.66rem,16px);
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar .inventory-icon,
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button+button::before {display:none}
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button:disabled {
+    color:GrayText;border-color:GrayText;opacity:1;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #quickbar #hotbar button:focus-visible {
+    outline:2px solid Highlight;outline-offset:-2px;
+  }
+}
+
+/* Preserve whole words when text is enlarged in the starter's narrow resume lane. */
+@media (orientation:landscape) and (440px <= width < 480px) and (240px <= height < 260px),
+       (orientation:portrait) and (440px <= height < 480px) and (240px <= width < 260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#mission #expedition-panel[data-idle=true]):has(#mission #objective-build:not([hidden])):not(:has(#urgent-guide:not([hidden]),#prompt:not([hidden]),#mission-details[open],#placement-controls:not([hidden]))) #toast[data-kind=resume][data-expanded-resume] {
+    top:calc(var(--touch-top) + 58px);bottom:auto;
+    max-width:82px;padding:0 1px;line-height:1;font-size:11px;
+    overflow-wrap:normal;text-wrap:wrap;
+  }
+}
+
+/* A polite announcement for the low-flight cue, not another visible panel. */
+#fuel-flight-status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+
+/* Keep a refused ration readable without moving touch controls. */
+@media (orientation:landscape) and (440px <= width < 500px) and (max-height:260px),
+       (orientation:portrait) and (440px <= height < 500px) and (max-width:260px) {
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast[data-kind=full-field-ration]:not([hidden]) {
+    position:fixed;top:calc(var(--touch-top) + 51px);bottom:auto;
+    left:calc(var(--touch-width) * .337);max-width:calc(var(--touch-width) * .198);transform:none;
+    padding:3px 4px;font-size:.69rem;line-height:1.14;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui #field-feedback #toast[data-kind=full-field-ration][data-expanded-field-ration]:not([hidden]) {
+    /* The existing starter, placement and Stage lanes use more specific toast selectors. */
+    position:fixed!important;inset:var(--touch-top) calc(var(--touch-right) + 81px) auto calc(var(--touch-width) * .355)!important;
+    width:auto!important;max-width:none!important;transform:none!important;
+    padding:2px 4px;font-size:16px;line-height:1.12;white-space:normal;overflow-wrap:normal;
+  }
+  html.phone-landscape:not(.rd-coop-on,.rd-coop-preview) .show-touch #game-ui:has(#toast[data-expanded-field-ration]:not([hidden])) > :is(#clock,#compass) {opacity:0}
+}
+
+@media (prefers-contrast: more) and (forced-colors: none) {
+  html:not(.rd-coop-on,.rd-coop-preview) #field-feedback > #toast[data-kind=full-field-ration] {
+    --border:#e0e0e0;--accent:#ffab73;
+    color:#fff;background:#101010;
+  }
+}
+
+#game-menu #guide-topic-jump:not([hidden]) {
+  grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:8px;padding:4px 0;color:var(--menu-ink,var(--ink));font-size:.78rem;
+}
+#game-menu #guide-topic-jump :is(select,button) {min-height:44px;min-width:0;font:inherit}
+#game-menu #guide-topic {
+  width:100%;border:1px solid var(--menu-edge,var(--border));border-radius:3px;padding:4px 6px;
+  background:var(--surface);color:var(--menu-ink,var(--ink));
+}
+#game-menu #guide-topic-jump button {padding:4px 10px}
+#game-menu #guide-content .guide-card h3[tabindex="-1"] {scroll-margin-block-start:7px;overflow-wrap:anywhere;hyphens:auto}
+#game-menu #guide-content .guide-card h3[tabindex="-1"]:focus {outline:2px solid var(--accent);outline-offset:2px}
+#game-menu #guide-topic-back {
+  min-height:44px;max-width:100%;margin:2px 0;padding:4px 10px;
+  font-size:.74rem;line-height:1.14;white-space:normal;overflow-wrap:anywhere;
+}
+
+/* Show actual natural recovery without changing the meter's numeric reading. */
+#telemetry .vital.health:has(#health-number[data-recovering]) {container:health-status / inline-size}
+/* At enlarged type sizes the short HUD cannot fit an extra glyph. Keep the meter's aid in AX. */
+@container health-status (inline-size >= 7rem) {
+  #health-number[data-recovering] {white-space:nowrap}
+  #health-number[data-recovering]::before {content:"↑ ";color:var(--ok)}
+  @media (prefers-contrast: more) and (forced-colors: none) {
+    #health-number[data-recovering]::before {color:#b7f4cb}
   }
 }
