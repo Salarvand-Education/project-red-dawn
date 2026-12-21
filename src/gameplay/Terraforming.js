@@ -20,6 +20,7 @@ export class Terraforming {
     this.values = blank();
     this.rates = blank();
     this.counts = {};
+    this.fieldCountsSampled = false;
     this.stage = 0;
     this.ti = 0;
     this.surveyDone = false;
@@ -99,7 +100,10 @@ export class Terraforming {
       check(total >= job.generators, generatorProgress ? null : `Install ${job.generators} generators that work through the night.`);
     }
     for (const [kind, n] of Object.entries(job.needs ?? {})) {
-      check((this.counts[kind] ?? 0) >= n, `Install ${n} ${kind.replaceAll('_', ' ')}.`);
+      const installed = this.counts[kind] ?? 0;
+      if (installed >= n) continue;
+      const name = this.fieldCountsSampled ? this.options.fieldMachineName?.(kind) : null;
+      check(false, name ? `${name} installed: ${installed}/${n}.` : `Install ${n} ${kind.replaceAll('_', ' ')}.`);
     }
     if (job.deposit) check(this.inventory?.canAfford(job.deposit),
       `Bring ${Object.entries(job.deposit).map(([id, n]) => `${n} ${id}`).join(', ')}.`);
@@ -160,6 +164,7 @@ export class Terraforming {
       const delivered = dispatch ? (this.inactive ? 0 : clamp01(factorForLoad(power,building))) : 1;
       for (const key in outputs) rates[key] += outputs[key] * delivered;
     }
+    this.fieldCountsSampled = true;
     for (const key of METRICS) {
       if (!(key in phase.gate) || this.values[key] >= phase.gate[key]) { rates[key] = 0; continue; }
       // Apply shortage to generation first, so reserve machinery can recover a small brownout.
