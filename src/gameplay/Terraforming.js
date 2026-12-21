@@ -88,7 +88,15 @@ export class Terraforming {
           factorForLoad(this.buildSystem.power, b) >= BALANCE.power.outpostMinFactor), 'Field job requirements not yet met.');
       }
     }
-    if (job.power !== undefined && !requirePoweredOutpost) check(power >= job.power, `Supply at least ${Math.round(job.power * 100)}% grid power.`);
+    if (job.power !== undefined && !requirePoweredOutpost && !(power >= job.power)) {
+      const minimum = Math.round(job.power * 100);
+      let guidance = `Supply at least ${minimum}% grid power.`;
+      if (!job.nearby && Number.isFinite(power) && this.options.showFieldGridReading?.()) {
+        const shown = Number((power * 100).toFixed(1));
+        guidance = shown < minimum ? `Grid power: ${shown}%; need at least ${minimum}%.` : `Grid power is below ${minimum}%.`;
+      }
+      check(false, guidance);
+    }
     if (job.daylight !== undefined) check(daylight >= job.daylight, this.options.localFieldDetails?.()
       ? 'Try again around 12:00 on the field clock for full daylight.'
       : 'Run the check in full daylight.');
