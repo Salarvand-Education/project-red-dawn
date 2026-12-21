@@ -46,7 +46,9 @@ try {
       let flying=null,landed=null,geometry=null;
       if(!unlocked) assert.equal(initial.ignored,true);
       else {
-        assert.equal(initial.description,guidance);
+        if (variant==='composed' && show && initial.value>40 && initial.value<100) {
+          assert.ok([guidance,'Jetpack fuel is recharging.'].includes(initial.description));
+        } else assert.equal(initial.description,guidance);
         if(options.hasTouch){
           const b=await page.locator('#touch-jump').boundingBox();
           await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
@@ -71,7 +73,7 @@ try {
           if(options.hasTouch) await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
           else await page.keyboard.up('Space');
         }
-        await page.waitForFunction(()=>document.getElementById('fuel').value>36,undefined,{timeout:45000});
+        await page.waitForFunction(()=>document.getElementById('fuel').value===100,undefined,{timeout:45000});
         landed=await read();assert.equal(landed.description,guidance);
         assert.equal(await meter.getAttribute('data-low-in-flight'),null);
       }

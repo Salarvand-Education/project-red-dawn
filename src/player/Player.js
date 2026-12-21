@@ -144,6 +144,7 @@ export class Player {
       this.bus.emit('audio:jump');
     }
 
+    const fuelBefore = this.jetpackFuel;
     // Jetpack upgrade: hold Space / JUMP while airborne to thrust upward.
     if (this.jetpackUnlocked && input.isJumpHeld() && !this.grounded && this.jetpackFuel > JETPACK_USABLE_FUEL) {
       this.velocity.y = Math.min(this.velocity.y + JETPACK_THRUST * dt, JETPACK_MAX_RISE);
@@ -152,7 +153,7 @@ export class Player {
     } else if (this.grounded) {
       this.jetpackFuel = Math.min(1, this.jetpackFuel + JETPACK_REFILL * dt);
     }
-    this._emitFuel(dt);
+    this._emitFuel(dt, this.jetpackFuel > fuelBefore && this.jetpackFuel < 1);
 
     // A built loft creates a real depth column; preserve the old x/z
     // controller everywhere else, including all ordinary saves and rooms.
@@ -279,13 +280,13 @@ export class Player {
     }
   }
 
-  _emitFuel(dt) {
+  _emitFuel(dt, recharging = false) {
     this._fuelTimer += dt;
     if (this._fuelTimer >= 0.1 || Math.abs(this.jetpackFuel - this._fuelSent) > 0.05) {
       this._fuelTimer = 0;
       this._fuelSent = this.jetpackFuel;
       const lowInFlight = !this.grounded && this.jetpackFuel <= JETPACK_LOW_AIR_FUEL;
-      this.bus.emit('player:fuel', { fuel: this.jetpackFuel, unlocked: this.jetpackUnlocked, lowInFlight });
+      this.bus.emit('player:fuel', { fuel: this.jetpackFuel, unlocked: this.jetpackUnlocked, lowInFlight, recharging });
     }
   }
 

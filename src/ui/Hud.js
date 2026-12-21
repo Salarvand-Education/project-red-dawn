@@ -160,7 +160,7 @@ export class Hud {
     on('stats:change', this.updateVitals);
     on('power:change', this.updatePower);
     on('toast', this.toast);
-    on('player:fuel', ({ fuel, unlocked, lowInFlight }) => this.updateFuel(fuel, unlocked, lowInFlight));
+    on('player:fuel', ({ fuel, unlocked, lowInFlight, recharging }) => this.updateFuel(fuel, unlocked, lowInFlight, recharging));
     on('time:change', ({ label, daylight }) => {
       this.updateClock(label, daylight);
       this.daylight = daylight;
@@ -733,7 +733,7 @@ export class Hud {
     text(el(`${id}-number`), `${reserveFull && amount < 100 ? Math.min(99, rounded) : rounded}%`);
   }
 
-  updateFuel(fuel, unlocked, lowInFlight = false) {
+  updateFuel(fuel, unlocked, lowInFlight = false, recharging = false) {
     el('fuel-row').hidden = !unlocked;
     const hint = el('touch-jetpack-hint');
     const hideHint = !(unlocked && this.actions?.canRetainLocalSoloFocus?.());
@@ -748,7 +748,7 @@ export class Hud {
     // Change the live region only on threshold transitions, never on fuel ticks.
     text(status, warning);
     const meter = el('fuel');
-    const message = warning || (local ? 'Fuel refills while you are on the ground.' : '');
+    const message = warning || (local ? (recharging ? 'Jetpack fuel is recharging.' : 'Fuel refills while you are on the ground.') : '');
     if (message) {
       text(el('fuel-help'), message);
       if (!meter.hasAttribute('aria-describedby')) meter.setAttribute('aria-describedby', 'fuel-help');
